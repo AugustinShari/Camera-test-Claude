@@ -33,7 +33,59 @@ class Settings(context: Context) {
         get() = p.getBoolean("front", false)
         set(v) = p.edit().putBoolean("front", v).apply()
 
-    val storageConfigured get() = webdavUrl.startsWith("https://") || webdavUrl.startsWith("http://")
+    // --- Chiffrement de bout en bout (Q23) : seules des clés PUBLIQUES age sont gardées sur le téléphone ---
+    var ageRecipients: List<String>
+        get() = (p.getString("age_recipients", "") ?: "").lines().map { it.trim() }.filter { it.startsWith("age1") }
+        set(v) = p.edit().putString("age_recipients", v.joinToString("\n")).apply()
+    val encrypt get() = ageRecipients.isNotEmpty()
+
+    // --- Version légère d'abord (Q22) ---
+    var lightFirst: Boolean
+        get() = p.getBoolean("light_first", true)
+        set(v) = p.edit().putBoolean("light_first", v).apply()
+    var fullOnMobile: Boolean
+        get() = p.getBoolean("full_on_mobile", false)
+        set(v) = p.edit().putBoolean("full_on_mobile", v).apply()
+
+    // --- Stockage compatible S3 (Q19C) : MinIO, Garage, Backblaze B2, Cloudflare R2, AWS… ---
+    var s3Endpoint: String
+        get() = p.getString("s3_endpoint", "") ?: ""
+        set(v) = p.edit().putString("s3_endpoint", v.trim().trimEnd('/')).apply()
+    var s3Region: String
+        get() = p.getString("s3_region", "us-east-1") ?: "us-east-1"
+        set(v) = p.edit().putString("s3_region", v.trim().ifEmpty { "us-east-1" }).apply()
+    var s3Bucket: String
+        get() = p.getString("s3_bucket", "") ?: ""
+        set(v) = p.edit().putString("s3_bucket", v.trim()).apply()
+    var s3AccessKey: String
+        get() = p.getString("s3_access", "") ?: ""
+        set(v) = p.edit().putString("s3_access", v.trim()).apply()
+    var s3SecretKey: String
+        get() = p.getString("s3_secret", null)?.let { decrypt(it) } ?: ""
+        set(v) = p.edit().putString("s3_secret", encrypt(v)).apply()
+
+    // --- Protection de l'arrêt (Q10) et alerte aux proches (Q11) ---
+    var stopPin: String
+        get() = p.getString("stop_pin", "") ?: ""
+        set(v) = p.edit().putString("stop_pin", v.filter { it.isDigit() }).apply()
+    var duressPin: String
+        get() = p.getString("duress_pin", "") ?: ""
+        set(v) = p.edit().putString("duress_pin", v.filter { it.isDigit() }).apply()
+    var alertNumbers: String
+        get() = p.getString("alert_numbers", "") ?: ""
+        set(v) = p.edit().putString("alert_numbers", v.trim()).apply()
+    var alertMessage: String
+        get() = p.getString("alert_msg", null) ?: "J'ai besoin d'aide, je filme ce qui se passe. Ma position :"
+        set(v) = p.edit().putString("alert_msg", v).apply()
+
+    // --- Horodatage certifié (Q24) : autorité gratuite ---
+    var tsaUrl: String
+        get() = p.getString("tsa_url", null) ?: "https://freetsa.org/tsr"
+        set(v) = p.edit().putString("tsa_url", v.trim()).apply()
+
+    val webdavConfigured get() = webdavUrl.startsWith("https://") || webdavUrl.startsWith("http://")
+    val s3Configured get() = s3Endpoint.startsWith("http") && s3Bucket.isNotEmpty() && s3AccessKey.isNotEmpty()
+    val storageConfigured get() = webdavConfigured || s3Configured
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

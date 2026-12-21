@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -39,4 +39,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Cryptographie (age : X25519, ChaCha20-Poly1305, HKDF) et horodatage RFC 3161 — licence MIT
+    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
+    implementation("com.google.zxing:core:3.5.3") // QR code de la clé de secours (Apache-2.0)
+    testImplementation("junit:junit:4.13.2")
 }

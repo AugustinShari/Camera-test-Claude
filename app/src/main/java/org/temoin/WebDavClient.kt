@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
  * Gratuit, sans API payante : seulement des requêtes HTTP(S) standard.
  * Droit d'écriture seul suffisant : l'app ne supprime jamais rien côté serveur (Q10C).
  */
-class WebDavClient(private val baseUrl: String, user: String, pass: String) {
+class WebDavClient(private val baseUrl: String, user: String, pass: String) : Destination {
+    override val id = "webdav"
+    override val label = "NAS / WebDAV"
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass) else null
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -28,7 +30,7 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String) {
     private fun req(path: String) = Request.Builder().url("$baseUrl/$path").apply { auth?.let { header("Authorization", it) } }
 
     /** Crée les dossiers parents (MKCOL), en ignorant ceux qui existent déjà. */
-    fun ensureDir(path: String) {
+    override fun ensureDir(path: String) {
         var acc = ""
         for (part in path.split('/').filter { it.isNotEmpty() }) {
             acc = if (acc.isEmpty()) part else "$acc/$part"
@@ -41,15 +43,19 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String) {
         }
     }
 
-    fun put(remotePath: String, file: File) {
-        val type = if (file.name.endsWith(".json")) "application/json" else "video/mp4"
+    override fun put(remotePath: String, file: File) {
+        val type = when {
+            file.name.endsWith(".json") -> "application/json"
+            file.name.endsWith(".mp4") -> "video/mp4"
+            else -> "application/octet-stream"
+        }
         http.newCall(req(remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("PUT ${file.name} : HTTP ${r.code}")
         }
     }
 
     /** Test de configuration : écrit un petit fichier dans le dossier de l'app. */
-    fun test(): String = runCatching {
+    override fun test(): String = runCatching {
         ensureDir(ROOT)
         http.newCall(req("$ROOT/test-connexion.txt").put("Témoin : connexion OK".toRequestBody("text/plain".toMediaType())).build())
             .execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}") }

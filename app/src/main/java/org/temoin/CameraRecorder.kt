@@ -48,44 +48,43 @@ class CameraRecorder(
 
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
-    private var encoder: MediaCodec? = null
-    private var encoderSurface: Surface? = null
+    /** Une sortie vidéo = un encodeur + sa surface + son découpeur en segments. */
+    private class VideoOut(val name: String, val codec: MediaCodec, val surface: Surface, val muxer: SegmentMuxer)
+    private val outs = mutableListOf<VideoOut>()
+    private var light: VideoOut? = null
     private var audioEncoder: MediaCodec? = null
     private var audioRecord: AudioRecord? = null
-    private var muxer: SegmentMuxer? = null
     private var previewSurface: Surface? = null
     @Volatile private var running = false
     private var realtimeClock = false
     var codecName = ""; private set
 
+    /** Vrai si la version légère (envoyée en priorité) a pu être activée. */
+    val hasLight get() = light != null
+
     @SuppressLint("MissingPermission")
-    fun start(withAudio: Boolean) {
+    fun start(withAudio: Boolean, withLight: Boolean, lightDir: File?, onLightSegment: (File) -> Unit) {
         val camId = pickCamera()
         val ch = cm.getCameraCharacteristics(camId)
         realtimeClock = ch.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
             CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
-        val size = pickSize(ch)
         val sensor = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
         val orientation = if (front) (360 - sensor) % 360 else sensor // téléphone tenu en portrait
 
-        val mime = if (hasEncoder(MediaFormat.MIMETYPE_VIDEO_HEVC)) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-        codecName = if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) "HEVC" else "H.264"
-        val pixels = size.width * size.height
-        val bitrate = (if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) 3.0 else 5.0).times(pixels).toInt() // ≈6 / 10 Mb/s en 1080p
-        val vf = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // une image clé par seconde : coupes précises
+        val hevc = hasEncoder(MediaFormat.MIMETYPE_VIDEO_HEVC)
+        codecName = if (hevc) "HEVC" else "H.264"
+        val full = pickSize(ch, 1920)
+        outs += makeOut("full", if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC,
+            full, if (hevc) 3.0 else 5.0, outDir, orientation, withAudio, onSegment) // ≈6 / 10 Mb/s en 1080p
+        if (withLight && lightDir != null) {
+            // Version légère : H.264 (lisible partout), ≈0,7 Mb/s en 640×360, pour passer même en 4G faible.
+            runCatching {
+                makeOut("light", MediaFormat.MIMETYPE_VIDEO_AVC, pickSize(ch, 640), 3.0, lightDir, orientation, withAudio, onLightSegment)
+            }.onSuccess { light = it; outs += it }
+                .onFailure { Log.w("Temoin", "version légère indisponible", it) }
         }
-        muxer = SegmentMuxer(outDir, segmentSeconds * 1_000_000L, orientation, withAudio, onSegment)
-        val enc = MediaCodec.createEncoderByType(mime)
-        enc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        encoderSurface = enc.createInputSurface()
-        enc.start()
-        encoder = enc
         running = true
-        thread(name = "video-drain") { drain(enc, video = true) }
+        outs.forEach { o -> thread(name = "drain-${o.name}") { drain(o.codec, video = true, target = listOf(o.muxer)) } }
         if (withAudio) startAudio()
 
         cm.openCamera(camId, camExecutor, object : CameraDevice.StateCallback() {
@@ -93,6 +92,23 @@ class CameraRecorder(
             override fun onDisconnected(d: CameraDevice) { d.close(); device = null; onError("Caméra déconnectée (utilisée par une autre app ?)") }
             override fun onError(d: CameraDevice, error: Int) { d.close(); device = null; onError("Erreur caméra $error") }
         })
+    }
+
+    private fun makeOut(name: String, mime: String, size: Size, bitsPerPixel: Double, dir: File, orientation: Int,
+                        audio: Boolean, cb: (File) -> Unit): VideoOut {
+        val vf = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, (bitsPerPixel * size.width * size.height).toInt())
+            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1) // une image clé par seconde : coupes précises
+        }
+        val enc = MediaCodec.createEncoderByType(mime)
+        try {
+            enc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val surface = enc.createInputSurface()
+            enc.start()
+            return VideoOut(name, enc, surface, SegmentMuxer(dir, segmentSeconds * 1_000_000L, orientation, audio, cb))
+        } catch (e: Exception) { enc.release(); throw e }
     }
 
     /** Branche ou débranche l'aperçu à l'écran sans interrompre le fichier en cours. */
@@ -105,9 +121,9 @@ class CameraRecorder(
 
     private fun configureSession() {
         val d = device ?: return
-        val enc = encoderSurface ?: return
+        if (outs.isEmpty()) return
         runCatching { session?.close() }
-        val targets = listOfNotNull(enc, previewSurface?.takeIf { it.isValid })
+        val targets = outs.map { it.surface } + listOfNotNull(previewSurface?.takeIf { it.isValid })
         val cfg = SessionConfiguration(
             SessionConfiguration.SESSION_REGULAR,
             targets.map { OutputConfiguration(it) },
@@ -124,11 +140,23 @@ class CameraRecorder(
                         .onFailure { onError("Impossible de démarrer la capture : ${it.message}") }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
-                    if (previewSurface != null) { previewSurface = null; configureSession() } // repli sans aperçu
-                    else onError("Configuration caméra refusée")
+                    // Replis successifs : d'abord sans aperçu, puis sans version légère. L'enregistrement principal passe avant tout.
+                    when {
+                        previewSurface != null -> { previewSurface = null; configureSession() }
+                        light != null -> { dropLight(); configureSession() }
+                        else -> onError("Configuration caméra refusée")
+                    }
                 }
             })
         runCatching { d.createCaptureSession(cfg) }.onFailure { onError("Session caméra : ${it.message}") }
+    }
+
+    private fun dropLight() {
+        val l = light ?: return
+        light = null
+        outs.remove(l)
+        onError("Version légère désactivée sur ce téléphone : envoi en pleine qualité uniquement")
+        thread { runCatching { l.codec.signalEndOfInputStream() }; Thread.sleep(300); runCatching { l.codec.stop(); l.codec.release() }; l.muxer.finish() }
     }
 
     @SuppressLint("MissingPermission")
@@ -166,30 +194,30 @@ class CameraRecorder(
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
-        thread(name = "audio-drain") { drain(aenc, video = false) }
+        thread(name = "audio-drain") { drain(aenc, video = false, target = outs.map { it.muxer }) }
     }
 
     private fun nowUs() = (if (realtimeClock) SystemClock.elapsedRealtimeNanos() else System.nanoTime()) / 1000
 
-    private fun drain(codec: MediaCodec, video: Boolean) {
+    private fun drain(codec: MediaCodec, video: Boolean, target: List<SegmentMuxer>) {
         val info = MediaCodec.BufferInfo()
-        val m = muxer ?: return
         while (true) {
             val idx = try { codec.dequeueOutputBuffer(info, 10_000) } catch (e: IllegalStateException) { break }
             when {
                 idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
-                    if (video) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat)
+                    target.forEach { m -> if (video) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat) }
                 idx >= 0 -> {
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        buf.position(info.offset); buf.limit(info.offset + info.size)
-                        runCatching { if (video) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
-                            .onFailure { Log.e("Temoin", "mux", it) }
+                        for (m in target) {
+                            buf.position(info.offset); buf.limit(info.offset + info.size)
+                            runCatching { if (video) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
+                                .onFailure { Log.e("Temoin", "mux", it) }
+                        }
                     }
                     codec.releaseOutputBuffer(idx, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
-                !running && video -> {} // attend la fin de flux
             }
         }
     }
@@ -199,14 +227,16 @@ class CameraRecorder(
         runCatching { session?.stopRepeating(); session?.close() }
         runCatching { device?.close() }
         session = null; device = null
-        runCatching { encoder?.signalEndOfInputStream() }
+        outs.forEach { runCatching { it.codec.signalEndOfInputStream() } }
         runCatching { audioRecord?.stop(); audioRecord?.release() }
         Thread.sleep(400) // laisse les fils de vidage écrire les dernières images
-        runCatching { encoder?.stop(); encoder?.release() }
+        outs.forEach { o ->
+            runCatching { o.codec.stop(); o.codec.release() }
+            runCatching { o.surface.release() }
+        }
         runCatching { audioEncoder?.stop(); audioEncoder?.release() }
-        runCatching { encoderSurface?.release() }
-        muxer?.finish()
-        encoder = null; audioEncoder = null; audioRecord = null; muxer = null
+        outs.forEach { it.muxer.finish() }
+        outs.clear(); light = null; audioEncoder = null; audioRecord = null
         camThread.quitSafely()
     }
 
@@ -216,12 +246,12 @@ class CameraRecorder(
             ?: cm.cameraIdList.first()
     }
 
-    private fun pickSize(ch: CameraCharacteristics): Size {
+    private fun pickSize(ch: CameraCharacteristics, maxWidth: Int): Size {
         val map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
         val sizes = map.getOutputSizes(MediaCodec::class.java)?.toList().orEmpty()
-        return sizes.firstOrNull { it.width == 1920 && it.height == 1080 }
-            ?: sizes.filter { it.width * 9 == it.height * 16 && it.width <= 1920 }.maxByOrNull { it.width }
-            ?: sizes.filter { it.width <= 1920 }.maxByOrNull { it.width * it.height }
+        return sizes.filter { it.width * 9 == it.height * 16 && it.width <= maxWidth }.maxByOrNull { it.width }
+            ?: sizes.filter { it.width <= maxWidth }.maxByOrNull { it.width * it.height }
+            ?: sizes.minByOrNull { it.width * it.height }
             ?: Size(1280, 720)
     }
 

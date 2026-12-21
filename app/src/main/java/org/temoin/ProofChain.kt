@@ -11,10 +11,12 @@ import java.security.MessageDigest
  * un segment casse la chaîne. Le manifeste est renvoyé après chaque segment.
  * À venir : horodatage RFC 3161 (serveurs gratuits) et C2PA.
  */
-class ProofChain(private val sessionDir: File) {
+class ProofChain(private val sessionDir: File, private val encrypted: Boolean, private val variant: String) {
     private val manifest = File(sessionDir, "manifest.json")
     private val segments = JSONArray()
     private var chain = ByteArray(32)
+
+    val manifestFile get() = manifest
 
     @Synchronized
     fun add(segment: File): File {
@@ -28,8 +30,10 @@ class ProofChain(private val sessionDir: File) {
             put("closedAtMs", System.currentTimeMillis())
         })
         val doc = JSONObject().apply {
-            put("app", "Témoin 0.1.0")
-            put("session", sessionDir.name)
+            put("app", "Témoin 0.2.0")
+            put("session", if (variant == "light") sessionDir.parentFile!!.name else sessionDir.name)
+            put("variant", variant) // "full" (pleine qualité) ou "light" (version légère)
+            put("encrypted", if (encrypted) "age v1 (X25519) — les empreintes portent sur la vidéo déchiffrée" else "non")
             put("algorithm", "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls")
             put("segments", segments)
         }

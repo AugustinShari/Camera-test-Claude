@@ -44,10 +44,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Rec = Color(0xFFFF453A)
-private val Bg = Color(0xFF0E1013)
-private val Panel = Color(0xFF1B1F25)
-private val Mute = Color(0xFFAAB1BC)
+internal val Rec = Color(0xFFFF453A)
+internal val Bg = Color(0xFF0E1013)
+internal val Panel = Color(0xFF1B1F25)
+internal val Mute = Color(0xFFAAB1BC)
 
 class MainActivity : ComponentActivity() {
     private var recordWhenReady = false
@@ -90,6 +90,14 @@ class MainActivity : ComponentActivity() {
         RecorderService.send(this, RecorderService.ACTION_STOP)
     }
 
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Alert.open(this, Settings(this)) }
+
+    /** Alerte SMS aux proches (Q11D) ; demande la position la première fois, l'alerte part même si elle est refusée. */
+    fun sendAlert() {
+        if (Alert.hasLocationPermission(this)) Alert.open(this, Settings(this))
+        else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
     fun setDim(on: Boolean) {
         window.attributes = window.attributes.apply { screenBrightness = if (on) 0.01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
     }
@@ -122,6 +130,12 @@ private fun HomeScreen(onSettings: () -> Unit) {
     val upErr by RecorderState.uploadError.collectAsState()
     val err by RecorderState.error.collectAsState()
     val codec by RecorderState.codec.collectAsState()
+    val decoy by RecorderState.decoy.collectAsState()
+    val light by RecorderState.lightActive.collectAsState()
+    val encrypted by RecorderState.encrypted.collectAsState()
+    val waitingWifi by RecorderState.waitingWifi.collectAsState()
+    val settings = remember { Settings(act) }
+    var askPin by remember { mutableStateOf(false) }
     var dim by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recording) { while (recording) { now = System.currentTimeMillis(); delay(500) } }
@@ -143,32 +157,53 @@ private fun HomeScreen(onSettings: () -> Unit) {
         return
     }
 
+    if (askPin) PinDialog(
+        onDismiss = { askPin = false },
+        onPin = { pin ->
+            when {
+                pin == settings.stopPin -> { askPin = false; act.stopRecording(); null }
+                settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
+                    // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
+                    askPin = false; RecorderState.decoy.value = true; null
+                }
+                else -> "Code incorrect"
+            }
+        })
+    val showRecording = recording && !decoy
+    val requestStop = { if (settings.stopPin.isEmpty()) act.stopRecording() else askPin = true }
+
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Témoin", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
             TextButton(onClick = onSettings, enabled = !recording) { Text("Réglages") }
         }
         val status = when {
-            recording -> "● Enregistrement ${fmt((now - startedAt) / 1000)} · $segments morceaux · $codec"
-            pending > 0 -> "Envoi : $pending morceau(x) en attente"
+            showRecording -> "● Enregistrement ${fmt((now - startedAt) / 1000)} · $segments morceaux · $codec"
+            pending > 0 && !decoy -> "Envoi : $pending fichier(s) en attente"
             else -> "Prêt"
         }
-        Text(status, color = if (recording) Rec else Mute, fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
-        Text("Envoyés : $uploaded · en attente : $pending", color = Mute, fontSize = 13.sp)
-        (err ?: upErr)?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        Text(status, color = if (showRecording) Rec else Mute, fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
+        if (!decoy) {
+            val flags = listOfNotNull(if (encrypted) "chiffré" else null, if (light) "version légère d'abord" else null,
+                if (waitingWifi) "pleine qualité en attente du Wi-Fi" else null).joinToString(" · ")
+            Text("Envoyés : $uploaded · en attente : $pending" + if (flags.isNotEmpty()) " · $flags" else "", color = Mute, fontSize = 13.sp)
+            (err ?: upErr)?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+        }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-            if (recording) CameraPreview() else
+            if (showRecording) CameraPreview() else
                 Text("L'aperçu apparaît pendant l'enregistrement.\nRaccourcis : tuile « Filmer », widget, appui long sur l'icône.",
                     color = Mute, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(24.dp))
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { dim = true; act.setDim(true) }, enabled = recording) { Text("Assombrir") }
-            RecordButton(recording, onStart = { act.requestRecord() }, onStop = { act.stopRecording() })
-            Spacer(Modifier.width(110.dp))
+            OutlinedButton(onClick = { dim = true; act.setDim(true) }, enabled = showRecording, modifier = Modifier.width(120.dp)) { Text("Assombrir") }
+            RecordButton(showRecording,
+                onStart = { if (decoy) RecorderState.decoy.value = false else act.requestRecord() },
+                onStop = requestStop)
+            OutlinedButton(onClick = { act.sendAlert() }, enabled = settings.alertNumbers.isNotBlank(), modifier = Modifier.width(120.dp)) { Text("Alerter") }
         }
-        Text(if (recording) "Maintenir le bouton pour arrêter" else "Toucher pour filmer",
+        Text(if (showRecording) "Maintenir le bouton pour arrêter" else "Toucher pour filmer",
             color = Mute, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
     }
 }
@@ -207,48 +242,20 @@ private fun CameraPreview() {
 }
 
 @Composable
-private fun SettingsScreen(onBack: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val s = remember { Settings(ctx) }
-    var url by remember { mutableStateOf(s.webdavUrl) }
-    var user by remember { mutableStateOf(s.webdavUser) }
-    var pass by remember { mutableStateOf(s.webdavPassword) }
-    var seg by remember { mutableFloatStateOf(s.segmentSeconds.toFloat()) }
-    var del by remember { mutableStateOf(s.deleteAfterUpload) }
-    var front by remember { mutableStateOf(s.useFrontCamera) }
-    var result by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
-    fun save() { s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.segmentSeconds = seg.toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front }
-    BackHandler { save(); onBack() }
-
-    Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        Text("Stockage WebDAV : NAS (Synology, QNAP, TrueNAS), Nextcloud…", color = Mute, fontSize = 14.sp)
-        OutlinedTextField(url, { url = it }, label = { Text("Adresse (https://…)") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-        OutlinedTextField(user, { user = it }, label = { Text("Utilisateur") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(pass, { pass = it }, label = { Text("Mot de passe") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        Text("Conseil : créez sur le NAS un compte réservé à l'app, avec un droit d'écriture seul sur un dossier. Si le téléphone est saisi, ses identifiants ne permettront pas d'effacer les vidéos.",
-            color = Mute, fontSize = 13.sp)
-        Button(onClick = {
-            save(); result = "Test en cours…"
-            scope.launch { result = withContext(Dispatchers.IO) { WebDavClient(s.webdavUrl, s.webdavUser, s.webdavPassword).test() } }
-        }) { Text("Tester l'envoi") }
-        if (result.isNotEmpty()) Text(result, color = Color.White, fontSize = 14.sp)
-
-        HorizontalDivider()
-        Text("Durée des morceaux envoyés : ${seg.toInt()} s", color = Color.White)
-        Slider(seg, { seg = it }, valueRange = 1f..6f, steps = 4)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Caméra avant par défaut", color = Color.White, modifier = Modifier.weight(1f)); Switch(front, { front = it })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Supprimer du téléphone après envoi confirmé", color = Color.White, modifier = Modifier.weight(1f)); Switch(del, { del = it })
-        }
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = { save(); onBack() }, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer") }
-    }
+private fun PinDialog(onDismiss: () -> Unit, onPin: (String) -> String?) {
+    var pin by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Code d'arrêt") },
+        text = {
+            Column {
+                OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, singleLine = true, label = { Text("Code") },
+                    visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                msg?.let { Text(it, color = Color(0xFFFFB4AB)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { msg = onPin(pin); pin = "" }) { Text("Arrêter") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Continuer à filmer") } })
 }
 
 private fun fmt(s: Long) = "%02d:%02d".format(s / 60, s % 60)

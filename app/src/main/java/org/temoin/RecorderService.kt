@@ -20,6 +20,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -36,7 +38,11 @@ class RecorderService : Service() {
     private lateinit var uploader: Uploader
     private var recorder: CameraRecorder? = null
     private var proof: ProofChain? = null
+    private var lightProof: ProofChain? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    /** Empreinte + chiffrement de chaque segment, hors des fils vidéo (qui ne doivent jamais attendre). */
+    private var segExec = Executors.newSingleThreadExecutor()
+    private val createdAt = System.currentTimeMillis()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -44,7 +50,8 @@ class RecorderService : Service() {
         super.onCreate()
         instance = this
         settings = Settings(this)
-        uploader = Uploader(sessionsRoot(this), settings, scope)
+        uploader = Uploader(this, sessionsRoot(this), settings, scope)
+        segExec.execute { recoverPlaintext() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -64,25 +71,41 @@ class RecorderService : Service() {
         ServiceCompat.startForeground(this, NOTIF_ID, notification("Enregistrement en cours", true), types)
 
         val dir = File(sessionsRoot(this), SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date())).apply { mkdirs() }
-        val chain = ProofChain(dir).also { proof = it }
+        val lightDir = File(dir, "light")
+        val enc = settings.encrypt
+        val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
+        val chain = ProofChain(dir, enc, "full").also { proof = it }
         RecorderState.error.value = null
         RecorderState.segments.value = 0
+        RecorderState.encrypted.value = enc && recipients.isNotEmpty()
+        if (segExec.isShutdown) segExec = Executors.newSingleThreadExecutor()
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "temoin:rec").apply { acquire(6 * 60 * 60 * 1000L) }
-        val rec = CameraRecorder(this, dir, settings.segmentSeconds, settings.useFrontCamera,
-            onSegment = { seg ->
-                chain.add(seg)
-                RecorderState.segments.value += 1
+
+        fun process(seg: File, pc: ProofChain, countIt: Boolean) = segExec.execute {
+            runCatching {
+                pc.add(seg) // empreinte de la vidéo en clair, avant chiffrement
+                if (recipients.isNotEmpty()) sealFile(seg, recipients)
+                if (countIt) RecorderState.segments.value += 1
                 uploader.poke()
-            },
+            }.onFailure { RecorderState.error.value = "Traitement d'un segment : ${it.message}" }
+        }
+        val rec = CameraRecorder(this, dir, settings.segmentSeconds, settings.useFrontCamera,
+            onSegment = { seg -> process(seg, chain, true) },
             onError = { RecorderState.error.value = it })
         recorder = rec
-        runCatching { rec.start(withAudio = hasMic) }.onFailure {
+        val wantLight = settings.lightFirst
+        if (wantLight) { lightDir.mkdirs(); lightProof = ProofChain(lightDir, enc, "light") }
+        runCatching {
+            rec.start(withAudio = hasMic, withLight = wantLight, lightDir = lightDir,
+                onLightSegment = { seg -> lightProof?.let { process(seg, it, false) } })
+        }.onFailure {
             RecorderState.error.value = "Démarrage impossible : ${it.message}"
             recorder = null
             stopRecording()
             return
         }
+        RecorderState.lightActive.value = rec.hasLight
         previewSurface?.let { rec.setPreview(it) }
         RecorderState.codec.value = rec.codecName
         RecorderState.startedAt.value = System.currentTimeMillis()
@@ -94,12 +117,41 @@ class RecorderService : Service() {
         val rec = recorder
         recorder = null
         RecorderState.recording.value = false
+        RecorderState.decoy.value = false
+        val manifests = listOfNotNull(proof?.manifestFile, lightProof?.manifestFile)
+        proof = null; lightProof = null
         scope.launch {
             rec?.stop()
+            // Attendre que les derniers segments soient hachés et chiffrés.
+            val exec = segExec
+            exec.shutdown(); exec.awaitTermination(30, TimeUnit.SECONDS)
+            segExec = Executors.newSingleThreadExecutor()
             wakeLock?.let { if (it.isHeld) it.release() }
+            // Horodatage certifié du manifeste final (Q24). Sans réseau : la vidéo reste valable, sans ce sceau.
+            for (m in manifests.filter { it.exists() }) {
+                runCatching { TimeStamp.stampFile(settings.tsaUrl, m) }
+                    .onFailure { RecorderState.uploadError.value = "Horodatage certifié impossible (${it.message})" }
+            }
             uploader.poke()
             startUploadOnly()
         }
+    }
+
+    /** Chiffre un segment vers les clés publiques, puis efface la version en clair (Q23). */
+    private fun sealFile(seg: File, recipients: List<ByteArray>) {
+        val part = File(seg.path + ".age.part")
+        Age.encryptFile(seg, part, recipients)
+        if (part.renameTo(File(seg.path + ".age"))) seg.delete()
+    }
+
+    /** Après un plantage : ne jamais envoyer en clair un segment qui aurait dû être chiffré. */
+    private fun recoverPlaintext() {
+        val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
+        if (recipients.isEmpty()) return
+        sessionsRoot(this).walkTopDown().filter { it.isFile && it.name.endsWith(".mp4") && it.lastModified() < createdAt }
+            .filter { f -> f.parentFile!!.listFiles().orEmpty().none { it.name.startsWith(f.name + ".ok-") } }
+            .forEach { runCatching { sealFile(it, recipients) } }
+        sessionsRoot(this).walkTopDown().filter { it.name.endsWith(".age.part") }.forEach { it.delete() }
     }
 
     /** Après la prise (ou au lancement de l'app) : finit d'envoyer ce qui reste, puis s'arrête. */

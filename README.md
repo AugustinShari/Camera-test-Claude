@@ -6,7 +6,7 @@ avec une chaîne d'empreintes qui prouve qu'aucun morceau n'a été modifié ou 
 Inspirée de l'esprit de [Haven](https://guardianproject.github.io/haven/) : protection des personnes,
 vie privée, aucun compte, aucune télémétrie, aucune API payante.
 
-## État : prototype Android 0.1 (étape 1)
+## État : prototype Android 0.2 (étapes 1 et 2 en partie)
 
 | Fonction | État |
 |---|---|
@@ -14,30 +14,22 @@ vie privée, aucun compte, aucune télémétrie, aucune API payante.
 | Enregistrement immédiat dès le déclenchement, continue écran éteint (service au premier plan) | ✅ |
 | Capture Camera2, 1080p 30 i/s, HEVC (H.264 si absent), son AAC 48 kHz | ✅ |
 | Morceaux MP4 autonomes de 1 à 6 s (2 s par défaut), coupés sur image clé, sans trou | ✅ |
-| File d'envoi WebDAV persistante (NAS Synology/QNAP/TrueNAS, Nextcloud) : reprise après coupure ou redémarrage | ✅ |
-| Preuve : SHA-256 par morceau + empreinte chaînée, manifeste renvoyé à chaque morceau | ✅ |
-| Arrêt par appui long, écran assombri avec indicateur REC visible | ✅ |
-| Mot de passe du stockage chiffré par le Keystore Android | ✅ |
+| **Version légère** 360p (≈0,7 Mb/s) envoyée en priorité ; pleine qualité ensuite, en Wi-Fi par défaut (Q22) | ✅ |
+| Destinations **WebDAV** (NAS, Nextcloud) et **S3 compatible** (MinIO, Garage, B2, R2…), une file indépendante par destination (Q19) | ✅ |
+| **Chiffrement de bout en bout age** : clé de secours affichée une seule fois (texte + QR), seules les clés publiques restent sur le téléphone (Q23) | ✅ |
+| Preuve : SHA-256 par morceau + empreinte chaînée + **horodatage RFC 3161** gratuit du manifeste final (Q24) | ✅ |
+| Arrêt par appui long, **code d'arrêt**, **code de contrainte** (faux arrêt, l'envoi continue) (Q10) | ✅ |
+| **Alerte SMS** aux proches, avec position (Q11) ; écran assombri avec indicateur REC visible | ✅ |
+| Reprise après plantage : un segment resté en clair est chiffré avant tout envoi | ✅ |
 
-Compilé et vérifié par lint (0 erreur). **Pas encore testé sur un vrai téléphone.**
+Vérifié : compilation, lint (0 erreur), 12 tests JVM dont l'interopérabilité avec l'outil officiel `age`
+dans les deux sens et la signature S3 comparée à botocore (AWS). **Pas encore testé sur un vrai téléphone.**
 
-## Feuille de route (d'après le questionnaire de cadrage)
-
-**Étape 2 — protection et stockage**
-- Chiffrement de bout en bout au format age + clé de secours imprimable / QR (Q23)
-- Version légère envoyée tout de suite, pleine qualité ensuite (Q22)
-- Google Drive, Dropbox, OneDrive, S3 compatible (Q19), cloud relu par le NAS (Q21)
-- Suppression protégée par code, code de contrainte (Q10), alerte SMS aux proches (Q11)
+### Reste à faire pour finir l'étape 2
+- Google Drive, Dropbox, OneDrive : gratuits, mais chacun demande d'enregistrer l'app chez le fournisseur (identifiant OAuth)
 - Commande vocale : assistants du système + mot-clé hors ligne Vosk sur Android (Q8)
-- Profils Simple / Protégé / Créateur (Q2), mode Pro (Q13), options audio (Q18)
-- Horodatage RFC 3161 (serveurs gratuits), C2PA, métadonnées façon ProofMode (Q24)
-
-**Étape 3 — direct et double caméra**
-- Direct RTMPS vers YouTube, Twitch, Facebook, Kick (Q25-26), préréglages + débit adaptatif (Q27), délai 2-5 s (Q28)
-- Double caméra : deux fichiers séparés (Q15), repli caméra unique / bascule (Q16), coupée en premier en cas de chauffe (Q17)
-- Incrustation des deux caméras dans le direct sur les appareils capables (Q29), bascule Wi-Fi ↔ 4G (Q30)
-
-**Étape 4 — iOS** (Swift/AVFoundation, logique partagée en Kotlin Multiplatform)
+- Profils Simple / Protégé / Créateur (Q2), mode Pro (Q13), options audio (Q18), C2PA et métadonnées ProofMode (Q24)
+- Récupération automatique par le NAS des fichiers déposés sur un cloud (Q21)
 
 ## Compiler
 
@@ -51,7 +43,11 @@ gradle assembleDebug
 
 Créez un compte réservé à l'app avec un **droit d'écriture seul** sur un dossier partagé, activez
 WebDAV (HTTPS), puis saisissez l'adresse dans Réglages → « Tester l'envoi ». Les vidéos arrivent
-dans `Temoin/<date_heure>/seg_000001.mp4`, avec `manifest.json`.
+dans `Temoin/<date_heure>/` : `seg_000001.mp4` (ou `.mp4.age` si chiffré), `light/` pour la version
+légère, `manifest.json` (empreintes) et `manifest.tsr` (horodatage certifié).
+
+Vérifier l'horodatage : `openssl ts -verify -data manifest.json -in manifest.tsr -CAfile cacert.pem -untrusted tsa.crt`
+(certificats publiés par l'autorité, par exemple freetsa.org).
 
 ## Licence
 

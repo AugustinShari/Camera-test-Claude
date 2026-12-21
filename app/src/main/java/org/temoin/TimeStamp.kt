@@ -1,0 +1,42 @@
+package org.temoin
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.bouncycastle.tsp.TSPAlgorithms
+import org.bouncycastle.tsp.TimeStampRequest
+import org.bouncycastle.tsp.TimeStampRequestGenerator
+import org.bouncycastle.tsp.TimeStampResponse
+import java.io.File
+import java.io.IOException
+import java.math.BigInteger
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+
+/**
+ * Horodatage certifié RFC 3161 (Q24) du manifeste final : une autorité tierce et gratuite atteste
+ * que ces empreintes existaient à cette date. Vérification : openssl ts -verify -data manifest.json -in manifest.tsr …
+ */
+object TimeStamp {
+    fun request(hash: ByteArray): TimeStampRequest = TimeStampRequestGenerator().apply { setCertReq(true) }
+        .generate(TSPAlgorithms.SHA256, hash, BigInteger(64, SecureRandom()))
+
+    /** Écrit manifest.tsr à côté du manifeste ; renvoie le fichier, ou lève une erreur. */
+    fun stampFile(tsaUrl: String, manifest: File): File {
+        val hash = MessageDigest.getInstance("SHA-256").digest(manifest.readBytes())
+        val req = request(hash)
+        val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+        val body = http.newCall(Request.Builder().url(tsaUrl)
+            .post(req.encoded.toRequestBody("application/timestamp-query".toMediaType())).build()).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("Autorité d'horodatage : HTTP ${r.code}")
+            r.body!!.bytes()
+        }
+        val resp = TimeStampResponse(body)
+        resp.validate(req) // vérifie que la réponse correspond bien à notre empreinte
+        val out = File(manifest.parentFile, "manifest.tsr")
+        File(manifest.parentFile, "manifest.tsr.part").apply { writeBytes(resp.encoded) }.renameTo(out)
+        return out
+    }
+}
