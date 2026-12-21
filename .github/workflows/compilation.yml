@@ -1,4 +1,4 @@
-name: Android
+name: Compilation
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Tests et compilation
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug :core:test :desktop:test
       - name: Nom de l'APK
         id: v
         run: echo "name=temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
@@ -44,3 +44,43 @@ jobs:
             --title "Dernière version de test" --notes "Compilée automatiquement depuis ${GITHUB_SHA::7}. Version de test, non publiée sur les stores."
     permissions:
       contents: write
+
+  # Logiciel d'ordinateur : un installateur par système, ajouté à la même pré-version.
+  desktop:
+    needs: build
+    if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Outils Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+      - name: Installateur
+        shell: bash
+        run: ./gradlew --no-daemon :desktop:packageDistributionForCurrentOS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ordinateur-${{ runner.os }}
+          path: desktop/build/compose/binaries/main/*/*
+      - name: Ajout à la pré-version
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for f in desktop/build/compose/binaries/main/*/*; do
+            ext="${f##*.}"; cp "$f" "Temoin-ordinateur-${RUNNER_OS}.${ext}"
+            gh release upload derniere-version "Temoin-ordinateur-${RUNNER_OS}.${ext}" --clobber
+          done
+

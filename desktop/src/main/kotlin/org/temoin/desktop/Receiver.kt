@@ -1,0 +1,174 @@
+package org.temoin.desktop
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsServer
+import org.bouncycastle.asn1.x500.X500Name
+import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.x509.GeneralName
+import org.bouncycastle.asn1.x509.GeneralNames
+import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
+import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import java.io.File
+import java.math.BigInteger
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+import java.net.URLDecoder
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.util.Base64
+import java.util.Date
+import java.util.Properties
+import java.util.concurrent.Executors
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+
+/**
+ * Récepteur pair à pair : un petit serveur WebDAV en HTTPS sur le réseau local. Le téléphone y envoie
+ * ses vidéos exactement comme vers un NAS (même code, déjà testé). Volontairement en écriture seule :
+ * pas de suppression possible, comme sur le NAS (un téléphone saisi ne peut rien effacer).
+ * Certificat auto-signé créé au premier lancement ; le téléphone l'approuve par son empreinte.
+ */
+class Receiver(private val configDir: File, private val log: (String) -> Unit) {
+    private val props = Properties()
+    private val propsFile = File(configDir, "recepteur.properties")
+    private var server: HttpsServer? = null
+
+    init {
+        configDir.mkdirs()
+        if (propsFile.exists()) propsFile.inputStream().use { props.load(it) }
+        if (props.getProperty("password") == null) {
+            val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+            val r = SecureRandom()
+            props["password"] = (1..12).map { alphabet[r.nextInt(alphabet.length)] }.joinToString("")
+            props["user"] = "temoin"
+            props["port"] = "8443"
+            save()
+        }
+    }
+
+    val user: String get() = props.getProperty("user")
+    val password: String get() = props.getProperty("password")
+    var port: Int
+        get() = props.getProperty("port", "8443").toInt()
+        set(v) { props["port"] = v.toString(); save() }
+    var folder: File
+        get() = File(props.getProperty("folder", File(System.getProperty("user.home"), "Témoin").path))
+        set(v) { props["folder"] = v.path; save() }
+    val running get() = server != null
+
+    private fun save() = propsFile.outputStream().use { props.store(it, "Témoin – récepteur") }
+
+    /** Certificat (créé une fois, gardé ensuite pour que l'empreinte approuvée sur le téléphone reste valable). */
+    private fun keyStore(): Pair<KeyStore, CharArray> {
+        val f = File(configDir, "recepteur.p12")
+        val pass = (props.getProperty("kspass") ?: Base64.getEncoder().encodeToString(ByteArray(18).also { SecureRandom().nextBytes(it) })
+            .also { props["kspass"] = it; save() }).toCharArray()
+        val ks = KeyStore.getInstance("PKCS12")
+        if (f.exists()) { f.inputStream().use { ks.load(it, pass) }; return ks to pass }
+        val kp = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
+        val name = X500Name("CN=Témoin – ordinateur")
+        val now = System.currentTimeMillis()
+        val b = JcaX509v3CertificateBuilder(name, BigInteger(64, SecureRandom()), Date(now - 86_400_000), Date(now + 20L * 365 * 86_400_000), name, kp.public)
+        b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, "temoin.local")))
+        val cert = JcaX509CertificateConverter().getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(kp.private)))
+        ks.load(null, null)
+        ks.setKeyEntry("temoin", kp.private, pass, arrayOf(cert))
+        f.outputStream().use { ks.store(it, pass) }
+        return ks to pass
+    }
+
+    /** Empreinte SHA-256, au même format que celle affichée par le téléphone. */
+    fun fingerprint(): String {
+        val (ks, _) = keyStore()
+        val c = ks.getCertificate("temoin") as X509Certificate
+        return MessageDigest.getInstance("SHA-256").digest(c.encoded).joinToString(":") { "%02X".format(it) }
+    }
+
+    fun addresses(): List<String> = NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+        .flatMap { it.inetAddresses.toList() }
+        .filter { it is java.net.Inet4Address && it.isSiteLocalAddress }
+        .map { "https://${it.hostAddress}:$port" }
+
+    fun start() {
+        if (server != null) return
+        val (ks, pass) = keyStore()
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
+        val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+        val s = HttpsServer.create(InetSocketAddress(port), 0)
+        s.httpsConfigurator = HttpsConfigurator(ctx)
+        s.executor = Executors.newFixedThreadPool(4)
+        s.createContext("/") { ex -> runCatching { handle(ex) }.onFailure { log("Erreur : ${it.message}"); runCatching { ex.sendResponseHeaders(500, -1) } }; ex.close() }
+        s.start()
+        server = s
+        folder.mkdirs()
+        log("Récepteur démarré sur le port $port, dossier ${folder.path}")
+    }
+
+    fun stop() { server?.stop(1); server = null; log("Récepteur arrêté") }
+
+    private fun authorized(ex: HttpExchange): Boolean {
+        val h = ex.requestHeaders.getFirst("Authorization") ?: return false
+        if (!h.startsWith("Basic ")) return false
+        val expected = Base64.getEncoder().encodeToString("$user:$password".toByteArray())
+        return MessageDigest.isEqual(h.removePrefix("Basic ").trim().toByteArray(), expected.toByteArray())
+    }
+
+    /** Chemin demandé → fichier, sans jamais sortir du dossier de réception. */
+    internal fun resolve(rawPath: String): File? {
+        val root = folder.canonicalFile
+        val rel = URLDecoder.decode(rawPath, "UTF-8").trimStart('/')
+        if (rel.split('/').any { it == ".." }) return null
+        val f = File(root, rel).canonicalFile
+        return if (f == root || f.path.startsWith(root.path + File.separator)) f else null
+    }
+
+    private fun handle(ex: HttpExchange) {
+        if (!authorized(ex)) {
+            ex.responseHeaders.add("WWW-Authenticate", "Basic realm=\"Temoin\"")
+            ex.sendResponseHeaders(401, -1); return
+        }
+        val f = resolve(ex.requestURI.rawPath) ?: run { ex.sendResponseHeaders(403, -1); return }
+        when (ex.requestMethod.uppercase()) {
+            "HEAD", "OPTIONS" -> { ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1) }
+            "PROPFIND" -> {
+                if (!f.exists()) { ex.sendResponseHeaders(404, -1); return }
+                val depth = ex.requestHeaders.getFirst("Depth") ?: "1"
+                val base = ex.requestURI.rawPath.let { if (it.endsWith("/")) it else "$it/" }
+                val children = if (depth != "0" && f.isDirectory) f.listFiles().orEmpty().sortedBy { it.name } else emptyList()
+                val xml = buildString {
+                    append("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
+                    append(entry(base, f.isDirectory))
+                    children.forEach { append(entry(base + java.net.URLEncoder.encode(it.name, "UTF-8").replace("+", "%20") + if (it.isDirectory) "/" else "", it.isDirectory)) }
+                    append("</D:multistatus>")
+                }.toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/xml; charset=utf-8")
+                ex.sendResponseHeaders(207, xml.size.toLong()); ex.responseBody.use { it.write(xml) }
+            }
+            "MKCOL" -> when {
+                f.exists() -> ex.sendResponseHeaders(405, -1)
+                f.parentFile?.isDirectory != true -> ex.sendResponseHeaders(409, -1)
+                f.mkdir() -> ex.sendResponseHeaders(201, -1)
+                else -> ex.sendResponseHeaders(500, -1)
+            }
+            "PUT" -> {
+                if (f.parentFile?.isDirectory != true) { ex.sendResponseHeaders(409, -1); return }
+                val existed = f.exists()
+                val tmp = File(f.parentFile, ".${f.name}.reception")
+                ex.requestBody.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) { ex.sendResponseHeaders(500, -1); return } }
+                ex.sendResponseHeaders(if (existed) 204 else 201, -1)
+                log("Reçu : ${f.relativeTo(folder.canonicalFile).path} (${f.length() / 1024} Ko)")
+            }
+            else -> ex.sendResponseHeaders(405, -1) // DELETE, MOVE… refusés : réception en écriture seule
+        }
+    }
+
+    private fun entry(href: String, dir: Boolean) =
+        "<D:response><D:href>$href</D:href><D:propstat><D:prop><D:resourcetype>${if (dir) "<D:collection/>" else ""}</D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+}

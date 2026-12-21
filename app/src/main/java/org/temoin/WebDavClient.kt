@@ -15,9 +15,8 @@ import java.util.concurrent.TimeUnit
  * Gratuit, sans API payante : seulement des requêtes HTTP(S) standard.
  * Droit d'écriture seul suffisant : l'app ne supprime jamais rien côté serveur (Q10C).
  */
-class WebDavClient(private val baseUrl: String, user: String, pass: String, pin: String = "") : Destination {
-    override val id = "webdav"
-    override val label = "NAS / WebDAV"
+class WebDavClient(private val baseUrl: String, user: String, pass: String, pin: String = "",
+                   override val id: String = "webdav", override val label: String = "NAS / WebDAV") : Destination {
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass) else null
     private val http = Tls.client(pin)
     private val made = HashSet<String>()

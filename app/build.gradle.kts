@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.3.0"
+        versionCode = 8
+        versionName = "0.4.0"
     }
     // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
     // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.
@@ -48,7 +48,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Cryptographie (age : X25519, ChaCha20-Poly1305, HKDF) et horodatage RFC 3161 — licence MIT
-    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation(project(":core")) // chiffrement age partagé avec le logiciel d'ordinateur
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
     implementation("com.google.zxing:core:3.5.3") // QR code de la clé de secours (Apache-2.0)
     testImplementation("junit:junit:4.13.2")

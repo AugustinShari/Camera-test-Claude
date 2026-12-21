@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.3.0.
+Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.4.0 (app) / 1.0.0 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -15,7 +15,7 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, ver
 |---|---|---|
 | 1 | Compilation automatique GitHub Actions (APK + pré-version « derniere-version ») | fait (0.2.4+) |
 | 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
-| 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | à faire |
+| 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) ; pair à pair = réseau local seulement |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | à faire |
 | 5 | Historique local des prises et de leur état d'envoi | à faire |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
@@ -42,9 +42,13 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
 - `Age` (chiffrement), `ProofChain` (empreintes chaînées), `TimeStamp` (RFC 3161), `Tls` (épinglage certificat NAS).
 - Arborescence d'une prise : `<prise>/<prise>.mp4[.age]` (ou `-partieN` après bascule), `<prise>-avant.mp4` (double caméra),
   `morceaux/`, `morceaux-avant/`, `version-legere/`, `manifest*.json`, `manifest*.tsr`.
-- Prochaine étape : n° 3, logiciel d'ordinateur (vérification + pair à pair).
+- Modules : `core` (age, JVM partagé), `app` (Android), `desktop` (Compose Desktop : Receiver = serveur WebDAV HTTPS
+  en écriture seule, Verifier = empreintes + RFC 3161 + déchiffrement + rapport HTML). Tests : `:core:test :desktop:test`.
+- Prochaine étape : n° 4, profils Simple / Protégé / Créateur. Idée en attente : pair à pair hors réseau local (Tailscale ou équivalent).
 
 ## Journal
+- 0.4.0 / ordinateur 1.0.0 : logiciel d'ordinateur (réception pair à pair, vérification, déchiffrement, rapport),
+  destination « Ordinateur » dans l'app, installateurs .msi/.dmg/.deb générés par la CI.
 - 0.3.0 : double caméra (morceaux-avant/, <prise>-avant.mp4, manifest-avant.json), bascule avant/arrière en cours de prise
   (nouvelle partie du fichier complet : <prise>-partie2.mp4), caméra avant coupée en cas de chauffe, CI GitHub.
 - 0.2.4 : fichier complet unique, durée de morceau arrondie, vrai arrêt depuis le code de contrainte, corrections de revue.

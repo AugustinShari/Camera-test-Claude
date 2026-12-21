@@ -91,9 +91,24 @@ class Settings(context: Context) {
         get() = p.getString("tsa_url", null) ?: "https://freetsa.org/tsr"
         set(v) = p.edit().putString("tsa_url", v.trim()).apply()
 
+    // --- Logiciel d'ordinateur Témoin, en pair à pair sur le réseau local ---
+    var pcUrl: String
+        get() = p.getString("pc_url", "") ?: ""
+        set(v) = p.edit().putString("pc_url", v.trim().trimEnd('/')).apply()
+    var pcUser: String
+        get() = p.getString("pc_user", "temoin") ?: "temoin"
+        set(v) = p.edit().putString("pc_user", v.trim()).apply()
+    var pcPassword: String
+        get() = p.getString("pc_pass", null)?.let { decrypt(it) } ?: ""
+        set(v) = p.edit().putString("pc_pass", encrypt(v)).apply()
+    var pcPin: String
+        get() = p.getString("pc_pin", "") ?: ""
+        set(v) = p.edit().putString("pc_pin", v.trim()).apply()
+    val pcConfigured get() = pcUrl.startsWith("https://")
+
     val webdavConfigured get() = webdavUrl.startsWith("https://") || webdavUrl.startsWith("http://")
     val s3Configured get() = s3Endpoint.startsWith("http") && s3Bucket.isNotEmpty() && s3AccessKey.isNotEmpty()
-    val storageConfigured get() = webdavConfigured || s3Configured
+    val storageConfigured get() = webdavConfigured || s3Configured || pcConfigured
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

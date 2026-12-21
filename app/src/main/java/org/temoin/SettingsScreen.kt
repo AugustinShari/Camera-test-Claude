@@ -62,7 +62,12 @@ fun SettingsScreen(onBack: () -> Unit) {
     var pinError by remember { mutableStateOf<String?>(null) }
     var newKey by remember { mutableStateOf<Age.Identity?>(null) }
     var pin by remember { mutableStateOf(s.webdavPin) }
-    var certOffer by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var certOffer by remember { mutableStateOf<Triple<String, String, String>?>(null) } // empreinte, sujet, destination
+    var pcUrl by remember { mutableStateOf(s.pcUrl) }
+    var pcUser by remember { mutableStateOf(s.pcUser) }
+    var pcPass by remember { mutableStateOf(s.pcPassword) }
+    var pcPin by remember { mutableStateOf(s.pcPin) }
+    var pcResult by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun save(): Boolean {
@@ -71,6 +76,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         pinError = null
         if (Tls.hostOf(url.trim()) != Tls.hostOf(s.webdavUrl)) pin = "" // autre serveur : l'ancienne confiance ne vaut plus
         s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = pin
+        if (Tls.hostOf(pcUrl.trim()) != Tls.hostOf(s.pcUrl)) pcPin = ""
+        s.pcUrl = pcUrl; s.pcUser = pcUser; s.pcPassword = pcPass; s.pcPin = pcPin
         s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s
         s.segmentSeconds = kotlin.math.round(seg).toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
         s.lightFirst = light; s.dualCamera = dual; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
@@ -80,7 +87,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
     BackHandler { if (save()) onBack() }
 
-    certOffer?.let { (fp, subject) ->
+    certOffer?.let { (fp, subject, target) ->
         AlertDialog(onDismissRequest = { certOffer = null },
             title = { Text("Certificat non reconnu") },
             text = {
@@ -88,13 +95,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Text("Le NAS utilise un certificat qu'il a créé lui-même (normal pour un NAS à la maison). Comparez cette empreinte avec celle affichée par le NAS avant de lui faire confiance :")
                     SelectionContainer { Text(fp, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                     Text(subject, color = Mute, fontSize = 12.sp)
-                    Text("Synology : Panneau de configuration › Sécurité › Certificat › (certificat utilisé) › Détails. QNAP : Panneau de configuration › Sécurité › Certificat SSL.", color = Mute, fontSize = 13.sp)
+                    Text(if (target == "pc") "Comparez avec l'empreinte affichée dans le logiciel Témoin, onglet « Recevoir du téléphone »."
+                        else "Synology : Panneau de configuration › Sécurité › Certificat › Détails. TerraMaster et QNAP : Panneau de configuration › Sécurité › Certificat.", color = Mute, fontSize = 13.sp)
                     Text("Si l'empreinte change un jour, l'app refusera la connexion et vous préviendra.", color = Mute, fontSize = 13.sp)
                 }
             },
             confirmButton = { TextButton(onClick = {
-                pin = fp; certOffer = null; save(); result = "Test en cours…"
-                scope.launch { result = withContext(Dispatchers.IO) { Destination.configured(s).joinToString("\n") { it.test() } } }
+                if (target == "pc") pcPin = fp else pin = fp
+                certOffer = null; save()
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == target }.joinToString("\n") { it.test() } }
+                    if (target == "pc") pcResult = r else result = r
+                }
             }) { Text("Faire confiance et réessayer") } },
             dismissButton = { TextButton(onClick = { certOffer = null }) { Text("Annuler") } })
     }
@@ -118,6 +130,24 @@ fun SettingsScreen(onBack: () -> Unit) {
         Hint("Indiquez le port HTTPS de WebDAV et un dossier partagé, ex. https://192.168.1.10:5006/Videos. Synology : paquet « WebDAV Server », port 5006. TerraMaster TOS : Panneau de configuration › Services de fichiers › WebDAV (port affiché sur cette page). « Tester l'envoi » liste les dossiers disponibles en cas d'erreur.")
         Hint("Créez un compte réservé à l'app, avec un droit d'écriture seul sur un dossier : même saisi, le téléphone ne pourra pas effacer les vidéos déjà envoyées.")
 
+        Section("Ordinateur (pair à pair, facultatif)", "Le logiciel Témoin pour Windows, Mac ou Linux reçoit les vidéos directement, sur le même réseau Wi-Fi. Recopiez ce qu'il affiche.")
+        Field(pcUrl, { pcUrl = it }, "Adresse (https://192.168.…:8443)", KeyboardType.Uri)
+        Field(pcUser, { pcUser = it }, "Utilisateur")
+        Field(pcPass, { pcPass = it }, "Mot de passe", KeyboardType.Password, secret = true)
+        if (pcPin.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Ordinateur approuvé (${pcPin.take(11)}…)", color = Mute, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { pcPin = "" }) { Text("Oublier") }
+        }
+        Button(onClick = {
+            if (!save()) return@Button
+            pcResult = "Test en cours…"
+            scope.launch {
+                pcResult = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == "pc" }.joinToString { it.test() }.ifEmpty { "Adresse manquante (https://…)" } }
+                if (Tls.isCertError(pcResult) && s.pcConfigured) withContext(Dispatchers.IO) { Tls.probe(s.pcUrl) }?.let { certOffer = Triple(it.first, it.second, "pc") }
+            }
+        }) { Text("Tester l'envoi vers l'ordinateur") }
+        if (pcResult.isNotEmpty()) Text(pcResult, color = Color.White, fontSize = 14.sp)
+
         Section("Stockage compatible S3 (facultatif)", "MinIO ou Garage sur votre NAS, Backblaze B2, Cloudflare R2… Envoi en parallèle du NAS.")
         Field(s3e, { s3e = it }, "Point d'accès (https://…)", KeyboardType.Uri)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,11 +161,11 @@ fun SettingsScreen(onBack: () -> Unit) {
             result = "Test en cours…"
             scope.launch {
                 result = withContext(Dispatchers.IO) {
-                    Destination.configured(s).joinToString("\n") { it.test() }.ifEmpty { "Aucun stockage configuré." }
+                    Destination.configured(s).filter { it.id != "pc" }.joinToString("\n") { it.test() }.ifEmpty { "Aucun stockage configuré." }
                 }
                 if (Tls.isCertError(result) && s.webdavConfigured) {
                     val probe = withContext(Dispatchers.IO) { Tls.probe(s.webdavUrl) }
-                    if (probe != null) certOffer = probe
+                    if (probe != null) certOffer = Triple(probe.first, probe.second, "webdav")
                 }
                 lanHint(s.webdavUrl)?.let { result += "\n\n" + it }
             }
