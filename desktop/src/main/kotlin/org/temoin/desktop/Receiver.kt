@@ -89,11 +89,38 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
         return MessageDigest.getInstance("SHA-256").digest(c.encoded).joinToString(":") { "%02X".format(it) }
     }
 
-    fun addresses(): List<String> = NetworkInterface.getNetworkInterfaces().toList()
-        .filter { it.isUp && !it.isLoopback && !it.isVirtual }
-        .flatMap { it.inetAddresses.toList() }
-        .filter { it is java.net.Inet4Address && it.isSiteLocalAddress }
-        .map { "https://${it.hostAddress}:$port" }
+    /** Adresse à recopier sur le téléphone ; [tailscale] = joignable de partout (réseau Tailscale), sinon même Wi-Fi seulement. */
+    data class Address(val url: String, val tailscale: Boolean)
+
+    fun addresses(): List<Address> {
+        val ips = NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .flatMap { it.inetAddresses.toList() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .filter { it.isSiteLocalAddress || isTailscale(it) }
+        val list = ips.map { Address("https://${it.hostAddress}:$port", isTailscale(it)) }.toMutableList()
+        tailscaleName()?.let { list.add(0, Address("https://$it:$port", true)) }
+        return list.distinctBy { it.url }.sortedByDescending { it.tailscale }
+    }
+
+    companion object {
+        /** Plage 100.64.0.0/10 utilisée par Tailscale. */
+        fun isTailscale(a: java.net.InetAddress): Boolean {
+            val b = a.address
+            return b.size == 4 && (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xC0) == 64
+        }
+
+        /** Nom MagicDNS de cet ordinateur (ex. mon-pc.tail1234.ts.net), si la commande tailscale est disponible. */
+        fun tailscaleName(): String? = listOf("tailscale", "C:\\Program Files\\Tailscale\\tailscale.exe",
+            "/Applications/Tailscale.app/Contents/MacOS/Tailscale").firstNotNullOfOrNull { exe ->
+            runCatching {
+                val p = ProcessBuilder(exe, "status", "--json").redirectErrorStream(true).start()
+                if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) { p.destroy(); return@runCatching null }
+                val j = org.json.JSONObject(p.inputStream.bufferedReader().readText())
+                j.optJSONObject("Self")?.optString("DNSName")?.trimEnd('.')?.takeIf { it.isNotBlank() && j.optString("BackendState") == "Running" }
+            }.getOrNull()
+        }
+    }
 
     fun start() {
         if (server != null) return

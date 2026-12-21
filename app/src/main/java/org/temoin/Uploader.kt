@@ -67,7 +67,8 @@ class Uploader(private val context: Context, private val root: File, private val
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Throwable) { // y compris OutOfMemoryError : un fichier ne doit jamais faire tomber toute la file
-                RecorderState.uploadError.value = "${d.label} : envoi en attente (${e.message}). Nouvel essai automatique."
+                val hint = if (Net.isTailscaleHost(d.host) && !Net.vpnActive(context)) " Tailscale n'est pas connecté sur ce téléphone : ouvrez l'app Tailscale." else ""
+                RecorderState.uploadError.value = "${d.label} : envoi en attente (${e.message}).$hint Nouvel essai automatique."
                 withTimeoutOrNull(backoff) { wake.receive() }
                 backoff = (backoff * 2).coerceAtMost(30_000L)
             }

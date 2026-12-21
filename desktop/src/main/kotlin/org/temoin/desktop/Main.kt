@@ -72,15 +72,21 @@ private fun ReceiveTab() {
         Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sur le téléphone : Réglages › Ordinateur (pair à pair)", fontWeight = FontWeight.SemiBold)
             SelectionContainer { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Adresse : " + (receiver.addresses().firstOrNull() ?: "aucune adresse locale trouvée"), fontFamily = FontFamily.Monospace)
-                receiver.addresses().drop(1).forEach { Text("        ou $it", fontFamily = FontFamily.Monospace) }
+                val addrs = remember(running) { receiver.addresses() }
+                val ts = addrs.filter { it.tailscale }
+                Text("Partout (Tailscale, même si le téléphone est en 4G) :", fontWeight = FontWeight.SemiBold)
+                if (ts.isEmpty()) Text("Tailscale n'est pas actif sur cet ordinateur : installez-le depuis tailscale.com/download et connectez-vous avec le même compte que sur le téléphone.", fontSize = 13.sp)
+                ts.forEach { Text("  ${it.url}", fontFamily = FontFamily.Monospace) }
+                Text("Même Wi-Fi seulement :", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                addrs.filter { !it.tailscale }.forEach { Text("  ${it.url}", fontFamily = FontFamily.Monospace) }
                 Text("Utilisateur : ${receiver.user}", fontFamily = FontFamily.Monospace)
                 Text("Mot de passe : ${receiver.password}", fontFamily = FontFamily.Monospace)
                 Text("Empreinte à comparer :", Modifier.padding(top = 6.dp))
                 Text(fp, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
             } }
             Text("Touchez « Tester l'envoi » sur le téléphone : il affichera une empreinte, approuvez-la si elle est identique à celle-ci.", fontSize = 13.sp)
-            Text("Si le pare-feu demande l'autorisation, acceptez pour les réseaux privés (port ${receiver.port}).", fontSize = 13.sp)
+            Text("Si le pare-feu demande l'autorisation, acceptez (port ${receiver.port}), y compris pour le réseau Tailscale.", fontSize = 13.sp)
+            Text("Conseil : utilisez l'adresse Tailscale sur le téléphone. Elle marche aussi à la maison, et partout ailleurs tant que Tailscale est connecté sur les deux appareils.", fontSize = 13.sp)
         } }
         Text("Journal", fontWeight = FontWeight.SemiBold)
         logs.take(200).forEach { Text(it, fontSize = 13.sp) }

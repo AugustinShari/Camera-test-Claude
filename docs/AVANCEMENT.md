@@ -45,9 +45,10 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
 - Modules : `core` (age, JVM partagé), `app` (Android), `desktop` (Compose Desktop : Receiver = serveur WebDAV HTTPS
   en écriture seule, Verifier = empreintes + RFC 3161 + déchiffrement + rapport HTML). Tests : `:core:test :desktop:test`.
 - Prochaine étape : n° 6, direct RTMPS (YouTube, Twitch…).
-- Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Idée en attente : pair à pair hors réseau local (Tailscale ou équivalent).
+- Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Pair à pair hors réseau local : Tailscale (choix utilisateur du 21/12) : adresses 100.64.0.0/10 et MagicDNS reconnues des deux côtés.
 
 ## Journal
+- 0.6.1 (en cours) : Tailscale (adresse « Partout » côté ordinateur, aide et diagnostic côté téléphone) ; audit complet en cours.
 - 0.6.0 : historique (SessionSummary, HistoryScreen) : état par destination, lecture (FileProvider), retrait local protégé par code ;
   textes clarifiés sur le retrait des vidéos ; CI : une compilation annule la précédente.
 - 0.5.0 : profils (Profile.kt, ProfileScreen.kt) ; un profil ne touche ni aux destinations ni aux protections déjà activées.

@@ -64,6 +64,12 @@ class ReceiverTest {
         } finally { r.stop() }
     }
 
+    @Test fun tailscaleRangeRecognised() {
+        assertTrue(Receiver.isTailscale(java.net.InetAddress.getByName("100.100.1.2")))
+        assertFalse(Receiver.isTailscale(java.net.InetAddress.getByName("100.200.1.2")))
+        assertFalse(Receiver.isTailscale(java.net.InetAddress.getByName("192.168.1.10")))
+    }
+
     @Test fun certificateIsStableAcrossRestarts() {
         val cfg = createTempDirectory().toFile()
         assertEquals(Receiver(cfg) {}.fingerprint(), Receiver(cfg) {}.fingerprint())

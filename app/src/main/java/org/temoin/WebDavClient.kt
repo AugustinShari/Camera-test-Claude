@@ -19,6 +19,7 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
                    override val id: String = "webdav", override val label: String = "NAS / WebDAV") : Destination {
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass) else null
     private val http = Tls.client(pin)
+    override val host: String? get() = Tls.hostOf(baseUrl)
     private val made = HashSet<String>()
 
     private fun req(path: String) = Request.Builder().url("$baseUrl/$path").apply { auth?.let { header("Authorization", it) } }

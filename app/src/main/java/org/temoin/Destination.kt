@@ -6,6 +6,8 @@ import java.io.File
 interface Destination {
     val id: String
     val label: String
+    /** Nom ou adresse du serveur (pour les messages d'aide). */
+    val host: String? get() = null
     fun ensureDir(path: String) {}
     fun put(remotePath: String, file: File)
     fun test(): String

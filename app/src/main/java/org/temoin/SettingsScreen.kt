@@ -151,8 +151,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit) {
         Hint("Indiquez le port HTTPS de WebDAV et un dossier partagé, ex. https://192.168.1.10:5006/Videos. Synology : paquet « WebDAV Server », port 5006. TerraMaster TOS : Panneau de configuration › Services de fichiers › WebDAV (port affiché sur cette page). « Tester l'envoi » liste les dossiers disponibles en cas d'erreur.")
         Hint("Créez un compte réservé à l'app, avec un droit d'écriture seul sur un dossier : même saisi, le téléphone ne pourra pas effacer les vidéos déjà envoyées.")
 
-        Section("Ordinateur (pair à pair, facultatif)", "Le logiciel Témoin pour Windows, Mac ou Linux reçoit les vidéos directement, sur le même réseau Wi-Fi. Recopiez ce qu'il affiche.")
-        Field(pcUrl, { pcUrl = it }, "Adresse (https://192.168.…:8443)", KeyboardType.Uri)
+        Section("Ordinateur (pair à pair, facultatif)", "Le logiciel Témoin pour Windows, Mac ou Linux reçoit les vidéos directement. Avec Tailscale (gratuit) sur les deux appareils, cela marche partout, même en 4G. Recopiez l'adresse « Partout (Tailscale) » qu'il affiche.")
+        Field(pcUrl, { pcUrl = it }, "Adresse (https://100.…:8443 avec Tailscale)", KeyboardType.Uri)
         Field(pcUser, { pcUser = it }, "Utilisateur")
         Field(pcPass, { pcPass = it }, "Mot de passe", KeyboardType.Password, secret = true)
         if (pcPin.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,6 +165,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit) {
             scope.launch {
                 pcResult = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == "pc" }.joinToString { it.test() }.ifEmpty { "Adresse manquante (https://…)" } }
                 if (Tls.isCertError(pcResult) && s.pcConfigured) withContext(Dispatchers.IO) { Tls.probe(s.pcUrl) }?.let { certOffer = Triple(it.first, it.second, "pc") }
+                lanHint(s.pcUrl, ctx)?.let { pcResult += "\n\n" + it }
             }
         }) { Text("Tester l'envoi vers l'ordinateur") }
         if (pcResult.isNotEmpty()) Text(pcResult, color = Color.White, fontSize = 14.sp)
@@ -188,7 +189,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit) {
                     val probe = withContext(Dispatchers.IO) { Tls.probe(s.webdavUrl) }
                     if (probe != null) certOffer = Triple(probe.first, probe.second, "webdav")
                 }
-                lanHint(s.webdavUrl)?.let { result += "\n\n" + it }
+                lanHint(s.webdavUrl, ctx)?.let { result += "\n\n" + it }
             }
         }) { Text("Tester l'envoi") }
         if (result.isNotEmpty()) Text(result, color = Color.White, fontSize = 14.sp)
@@ -272,9 +273,11 @@ private fun RecoveryKeyDialog(id: Age.Identity, onCancel: () -> Unit, onConfirm:
 }
 
 /** Conseils quand l'adresse vise le réseau local. */
-private fun lanHint(url: String): String? {
+private fun lanHint(url: String, ctx: android.content.Context): String? {
     val u = runCatching { java.net.URI(url) }.getOrNull() ?: return null
     val host = u.host ?: return null
+    if (Net.isTailscaleHost(host)) return "Adresse Tailscale : l'envoi fonctionne partout (4G, autre Wi-Fi) tant que l'app Tailscale est connectée sur le téléphone ET sur l'ordinateur, avec le même compte." +
+        if (!Net.vpnActive(ctx)) "\nTailscale ne semble pas connecté sur ce téléphone en ce moment." else ""
     val lan = host.startsWith("192.168.") || host.startsWith("10.") || Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host) || host.endsWith(".local")
     if (!lan) return null
     val tips = mutableListOf<String>()

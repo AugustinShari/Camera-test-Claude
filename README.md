@@ -55,6 +55,19 @@ dans `Temoin/<date_heure>/` :
 Vérifier l'horodatage : `openssl ts -verify -data manifest.json -in manifest.tsr -CAfile cacert.pem -untrusted tsa.crt`
 (certificats publiés par l'autorité, par exemple freetsa.org).
 
+## Relier le téléphone et l'ordinateur partout (Tailscale)
+
+Le logiciel d'ordinateur reçoit les vidéos directement du téléphone. Pour que cela marche aussi quand le
+téléphone est en 4G ou sur un autre Wi-Fi :
+1. Installez **Tailscale** (gratuit) sur l'ordinateur (tailscale.com/download) et sur le téléphone (Google Play ou F-Droid),
+   et connectez-vous avec **le même compte** sur les deux.
+2. Dans le logiciel Témoin, onglet « Recevoir du téléphone », démarrez la réception et recopiez l'adresse
+   « Partout (Tailscale) » (`https://100.x.y.z:8443`) dans l'app : Réglages › Ordinateur.
+3. Touchez « Tester l'envoi vers l'ordinateur » et approuvez l'empreinte si elle est identique.
+
+Tailscale chiffre le trafic de bout en bout (WireGuard), en plus du HTTPS épinglé et du chiffrement age de Témoin.
+Variante entièrement auto-hébergée : serveur Headscale (open source) et le même client Tailscale.
+
 ## Licence
 
 [MPL-2.0](LICENSE). Contributions sous DCO (`git commit -s`).

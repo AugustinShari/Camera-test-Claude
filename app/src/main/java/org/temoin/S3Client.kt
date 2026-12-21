@@ -27,7 +27,7 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
     override val id = "s3"
     override val label = "S3"
     private val base = endpoint.trimEnd('/')
-    private val host = URI(base).let { u -> if (u.port == -1) u.host else "${u.host}:${u.port}" }
+    override val host: String = URI(base).let { u -> if (u.port == -1) u.host else "${u.host}:${u.port}" }
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
