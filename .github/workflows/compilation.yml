@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Une nouvelle compilation annule la précédente : sinon elle effacerait la pré-version pendant que l'autre y dépose ses installateurs.
+concurrency:
+  group: compilation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest

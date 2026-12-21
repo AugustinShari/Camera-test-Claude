@@ -15,6 +15,8 @@ object RecorderState {
     val waitingWifi = MutableStateFlow(false)
     val lightActive = MutableStateFlow(false)
     val dual = MutableStateFlow(false)
+    /** Nom du dossier de la prise en cours (null hors enregistrement). */
+    val currentSession = MutableStateFlow<String?>(null)
     val encrypted = MutableStateFlow(false)
     /** Code de contrainte saisi : l'écran fait croire à l'arrêt, l'enregistrement et l'envoi continuent. */
     val decoy = MutableStateFlow(false)

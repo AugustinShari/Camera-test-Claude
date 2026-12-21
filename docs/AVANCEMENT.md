@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.5.0 (app) / 1.0.0 (ordinateur).
+Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.6.0 (app) / 1.0.0 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -17,7 +17,7 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, ver
 | 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
 | 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) ; pair à pair = réseau local seulement |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | fait (0.5.0) : choix au 1er lancement, liste « à faire » dans les réglages |
-| 5 | Historique local des prises et de leur état d'envoi | à faire |
+| 5 | Historique local des prises et de leur état d'envoi | fait (0.6.0) |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
 | 7 | Google Drive (OAuth, l'utilisateur doit enregistrer l'app chez Google) | à faire |
 | 8 | Tests automatiques sur Android simulé (émulateur en CI) | à faire |
@@ -44,9 +44,12 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   `morceaux/`, `morceaux-avant/`, `version-legere/`, `manifest*.json`, `manifest*.tsr`.
 - Modules : `core` (age, JVM partagé), `app` (Android), `desktop` (Compose Desktop : Receiver = serveur WebDAV HTTPS
   en écriture seule, Verifier = empreintes + RFC 3161 + déchiffrement + rapport HTML). Tests : `:core:test :desktop:test`.
-- Prochaine étape : n° 5, historique local des prises et de leur état d'envoi. Idée en attente : pair à pair hors réseau local (Tailscale ou équivalent).
+- Prochaine étape : n° 6, direct RTMPS (YouTube, Twitch…).
+- Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Idée en attente : pair à pair hors réseau local (Tailscale ou équivalent).
 
 ## Journal
+- 0.6.0 : historique (SessionSummary, HistoryScreen) : état par destination, lecture (FileProvider), retrait local protégé par code ;
+  textes clarifiés sur le retrait des vidéos ; CI : une compilation annule la précédente.
 - 0.5.0 : profils (Profile.kt, ProfileScreen.kt) ; un profil ne touche ni aux destinations ni aux protections déjà activées.
 - 0.4.0 / ordinateur 1.0.0 : logiciel d'ordinateur (réception pair à pair, vérification, déchiffrement, rapport),
   destination « Ordinateur » dans l'app, installateurs .msi/.dmg/.deb générés par la CI.

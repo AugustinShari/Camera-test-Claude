@@ -117,13 +117,14 @@ private fun App() {
         when (screen) {
             "profile" -> ProfileScreen { p -> screen = if (p.missing(Settings(ctx)).isNotEmpty()) "settings" else "home" }
             "settings" -> SettingsScreen(onBack = { screen = "home" }, onChangeProfile = { screen = "profile" })
-            else -> HomeScreen(onSettings = { screen = "settings" })
+            "history" -> HistoryScreen(onBack = { screen = "home" })
+            else -> HomeScreen(onSettings = { screen = "settings" }, onHistory = { screen = "history" })
         }
     }
 }
 
 @Composable
-private fun HomeScreen(onSettings: () -> Unit) {
+private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
     val act = androidx.activity.compose.LocalActivity.current as MainActivity
     val recording by RecorderState.recording.collectAsState()
     val startedAt by RecorderState.startedAt.collectAsState()
@@ -182,6 +183,7 @@ private fun HomeScreen(onSettings: () -> Unit) {
                 Text("Témoin", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Profile.of(settings.profile)?.let { Text("Profil ${it.title}", color = Mute, fontSize = 13.sp) }
             }
+            if (!showRecording) TextButton(onClick = onHistory) { Text("Historique") }
             TextButton(onClick = onSettings, enabled = !recording) { Text("Réglages") }
         }
         val status = when {

@@ -9,12 +9,12 @@ enum class Profile(val key: String, val title: String, val summary: String, val 
     SIMPLE("simple", "Simple", "Filmer en un geste et mettre la vidéo à l'abri, sans rien gérer.", listOf(
         "Morceaux de 2 s envoyés pendant la prise, version légère d'abord",
         "Pleine qualité envoyée en Wi-Fi",
-        "Vidéos gardées aussi sur le téléphone",
+        "Vidéos Témoin gardées aussi sur le téléphone",
     )),
     PROTEGE("protege", "Protégé", "Situations à risque : téléphone arraché ou saisi, pression pour arrêter ou effacer.", listOf(
         "Chiffrement de bout en bout : ni le NAS ni un téléphone saisi ne peuvent relire les vidéos",
         "Code d'arrêt (et code de contrainte facultatif)",
-        "Vidéos effacées du téléphone dès que toutes les destinations les ont reçues",
+        "Vidéos Témoin retirées de ce téléphone dès que toutes les destinations les ont reçues (rien d'autre n'est touché)",
         "Alerte SMS aux proches en un appui",
     )),
     CREATEUR("createur", "Créateur", "Qualité maximale pour vos vidéos et, bientôt, vos directs.", listOf(

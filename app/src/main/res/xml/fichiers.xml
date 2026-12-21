@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Seul le dossier des prises est partagé, en lecture, avec le lecteur vidéo choisi par l'utilisateur. -->
+<paths><files-path name="prises" path="sessions/" /></paths>

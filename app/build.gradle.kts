@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.5.0"
+        versionCode = 10
+        versionName = "0.6.0"
     }
     // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
     // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.
@@ -52,6 +52,7 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
     implementation("com.google.zxing:core:3.5.3") // QR code de la clé de secours (Apache-2.0)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517") // vraie implémentation pour les tests JVM (Android fournit la sienne)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }

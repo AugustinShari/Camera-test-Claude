@@ -83,6 +83,7 @@ class RecorderService : Service() {
         val chain = ProofChain(dir, name, enc, "full").also { proof = it }
         val frontChain = if (settings.dualCamera) ProofChain(dir, name, enc, "avant", "manifest-avant.json") else null
         session = Session(dir, name, chain, frontChain)
+        RecorderState.currentSession.value = name
         RecorderState.error.value = null
         RecorderState.segments.value = 0
         RecorderState.encrypted.value = enc && recipients.isNotEmpty()
@@ -132,6 +133,7 @@ class RecorderService : Service() {
         recorder = null
         RecorderState.recording.value = false
         RecorderState.decoy.value = false
+        RecorderState.currentSession.value = null
         finalizing = true
         val sess = session
         val manifests = listOfNotNull(proof?.manifestFile, sess?.frontChain?.manifestFile, lightProof?.manifestFile)

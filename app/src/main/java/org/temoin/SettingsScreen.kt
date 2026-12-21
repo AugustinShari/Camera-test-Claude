@@ -213,7 +213,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit) {
         Toggle("Pleine qualité aussi en données mobiles", fullMobile) { fullMobile = it }
         Text("Durée des morceaux : ${kotlin.math.round(seg).toInt()} s", color = Color.White)
         Slider(seg, { seg = it }, valueRange = 1f..6f, steps = 4)
-        Toggle("Supprimer du téléphone après confirmation de toutes les destinations", del) { del = it }
+        Toggle("Retirer les vidéos Témoin du téléphone dès que toutes les destinations les ont reçues", del) { del = it }
+        Hint("Seules les vidéos filmées par Témoin sont concernées. Vos photos, votre galerie et vos autres apps ne sont jamais touchées.")
         Toggle("Caméra avant par défaut", front) { front = it }
 
         Section("Double caméra", if (dualOk) "Ce téléphone annonce la prise en charge : avant et arrière filmées en même temps, dans deux fichiers séparés (1080p maximum chacune)."
