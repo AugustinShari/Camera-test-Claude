@@ -39,9 +39,13 @@ class Uploader(private val context: Context, private val root: File, private val
 
     private fun metered() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
-    private suspend fun loop(d: Destination, wake: Channel<Unit>) {
+    private suspend fun loop(first: Destination, wake: Channel<Unit>) {
         var backoff = 1_000L
+        val id = first.id
         while (scope.isActive) {
+            // Relire les réglages à chaque tour : adresse, mot de passe ou certificat approuvé ont pu changer.
+            val d = Destination.configured(settings).firstOrNull { it.id == id }
+            if (d == null) { synchronized(this) { jobs.remove(id); wakes.remove(id) }; return }
             val pending = UploadPlan.pending(root, d.id, metered(), settings.fullOnMobile)
             if (pending.isEmpty()) { withTimeoutOrNull(5_000) { wake.receive() }; continue }
             try {

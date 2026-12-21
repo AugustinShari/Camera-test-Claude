@@ -55,6 +55,8 @@ class CameraRecorder(
     private var audioEncoder: MediaCodec? = null
     private var audioRecord: AudioRecord? = null
     private var previewSurface: Surface? = null
+    /** Numéro de la configuration en cours : une réponse d'une configuration plus ancienne est ignorée. */
+    private var generation = 0
     @Volatile private var running = false
     private var realtimeClock = false
     var codecName = ""; private set
@@ -114,6 +116,7 @@ class CameraRecorder(
     /** Branche ou débranche l'aperçu à l'écran sans interrompre le fichier en cours. */
     fun setPreview(surface: Surface?) {
         camHandler.post {
+            if (previewSurface === surface) return@post // même surface : rien à reconfigurer
             previewSurface = surface
             if (device != null) configureSession()
         }
@@ -123,6 +126,8 @@ class CameraRecorder(
         val d = device ?: return
         if (outs.isEmpty()) return
         runCatching { session?.close() }
+        session = null
+        val gen = ++generation
         val targets = outs.map { it.surface } + listOfNotNull(previewSurface?.takeIf { it.isValid })
         val cfg = SessionConfiguration(
             SessionConfiguration.SESSION_REGULAR,
@@ -130,6 +135,7 @@ class CameraRecorder(
             camExecutor,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
+                    if (gen != generation || device == null) { runCatching { s.close() }; return } // configuration périmée
                     session = s
                     val req = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                         targets.forEach { addTarget(it) }
@@ -137,9 +143,10 @@ class CameraRecorder(
                         set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
                     }.build()
                     runCatching { s.setRepeatingRequest(req, null, camHandler) }
-                        .onFailure { onError("Impossible de démarrer la capture : ${it.message}") }
+                        .onFailure { if (gen == generation) onError("Impossible de démarrer la capture : ${it.message}") }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
+                    if (gen != generation) return
                     // Replis successifs : d'abord sans aperçu, puis sans version légère. L'enregistrement principal passe avant tout.
                     when {
                         previewSurface != null -> { previewSurface = null; configureSession() }

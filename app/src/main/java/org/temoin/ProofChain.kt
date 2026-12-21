@@ -30,7 +30,7 @@ class ProofChain(private val sessionDir: File, private val encrypted: Boolean, p
             put("closedAtMs", System.currentTimeMillis())
         })
         val doc = JSONObject().apply {
-            put("app", "Témoin 0.2.2")
+            put("app", "Témoin 0.2.3")
             put("session", if (variant == "light") sessionDir.parentFile!!.name else sessionDir.name)
             put("variant", variant) // "full" (pleine qualité) ou "light" (version légère)
             put("encrypted", if (encrypted) "age v1 (X25519) — les empreintes portent sur la vidéo déchiffrée" else "non")

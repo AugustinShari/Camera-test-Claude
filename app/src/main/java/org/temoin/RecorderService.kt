@@ -172,6 +172,9 @@ class RecorderService : Service() {
         if (recorder == null) stopSelf()
     }
 
+    /** Nouvelle destination ou réglage modifié : relancer les files d'envoi. */
+    fun settingsChanged() { RecorderState.error.value = null; uploader.start(); uploader.poke() }
+
     fun attachPreview(surface: Surface?) { recorder?.setPreview(surface) }
 
     private fun notification(text: String, recording: Boolean): Notification {

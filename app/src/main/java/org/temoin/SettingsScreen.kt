@@ -72,6 +72,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s
         s.segmentSeconds = seg.toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
         s.lightFirst = light; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
+        RecorderService.instance?.settingsChanged()
         s.stopPin = stopPin; s.duressPin = duressPin; s.alertNumbers = numbers; s.alertMessage = alertMsg; s.tsaUrl = tsa
         return true
     }
