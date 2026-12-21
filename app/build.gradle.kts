@@ -14,6 +14,14 @@ android {
         versionCode = 6
         versionName = "0.2.4"
     }
+    // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
+    // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
+        }
+    }
     buildTypes {
         release { isMinifyEnabled = false }
     }

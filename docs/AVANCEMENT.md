@@ -1,0 +1,49 @@
+# Point d'étape du développement (à lire en premier pour reprendre)
+
+Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.2.4.
+
+## Consignes permanentes de l'utilisateur
+- Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
+- Questions sous forme de QCM à 5 réponses (dont une générale), recommandation marquée.
+- Économiser les quotas du modèle : pas de relecture multi-agents systématique ; points d'étape fréquents
+  (ce fichier + commit + push) pour reprendre là où on en était.
+- Budget nul : aucune API ni service payant. Pas de Mac (iOS plus tard, via CI GitHub).
+- NAS de test : TerraMaster TOS 7, WebDAV HTTPS port 474, dossier « public », compte guest (tests).
+
+## Priorités (QCM du 21/12/2026), dans l'ordre de travail
+| # | Chantier | État |
+|---|---|---|
+| 1 | Compilation automatique GitHub Actions (APK + pré-version « derniere-version ») | en cours |
+| 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | à faire |
+| 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | à faire |
+| 4 | Profils Simple / Protégé / Créateur (Q2) | à faire |
+| 5 | Historique local des prises et de leur état d'envoi | à faire |
+| 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
+| 7 | Google Drive (OAuth, l'utilisateur doit enregistrer l'app chez Google) | à faire |
+| 8 | Tests automatiques sur Android simulé (émulateur en CI) | à faire |
+| 9 | C2PA (seulement si gratuit et open source : c2pa-rs, MIT/Apache) | à faire |
+| 10 | Métadonnées façon ProofMode dans le manifeste | à faire |
+| 11 | Mode Pro (objectifs, zoom, exposition, 4K/HDR) | à faire |
+Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go du fichier complet.
+
+## Comment reprendre
+- Dépôt : github.com/AugustinShari/Camera-test-Claude (branche main).
+- Environnement cloud : JDK 21, Gradle 8.14.3 (wrapper `./gradlew`), SDK Android dans /opt/android-sdk
+  (à réinstaller dans une nouvelle session : cmdline-tools depuis dl.google.com, puis
+  `sdkmanager "platforms;android-36" "build-tools;36.0.0"`), `echo sdk.dir=/opt/android-sdk > local.properties`.
+- Vérifier : `./gradlew testDebugUnitTest lintDebug assembleDebug` (19 tests, 0 erreur lint attendus).
+- Outil `age` (apt install age) utilisé par les tests d'interopérabilité.
+
+## Architecture (app/src/main/java/org/temoin)
+- `CameraRecorder` : Camera2 → encodeurs (pleine qualité HEVC/H.264 + version légère H.264 360p) + AAC.
+- `SegmentMuxer` : morceaux MP4 coupés sur image clé + fichier complet de la prise.
+- `RecorderService` : service au premier plan ; hachage/chiffrement des morceaux, publication du fichier complet, horodatage.
+- `Uploader` / `UploadPlan` : une file par destination (WebDAV, S3), ordre légère → manifestes → morceaux → complet.
+- `Age` (chiffrement), `ProofChain` (empreintes chaînées), `TimeStamp` (RFC 3161), `Tls` (épinglage certificat NAS).
+- Arborescence d'une prise : `<prise>/<prise>.mp4[.age]`, `morceaux/`, `version-legere/`, `manifest.json`, `manifest.tsr`.
+
+## Journal
+- 0.2.4 : fichier complet unique, durée de morceau arrondie, vrai arrêt depuis le code de contrainte, corrections de revue.
+- 0.2.3 : sessions caméra périmées, file d'envoi aux réglages figés.
+- 0.2.2 : diagnostic WebDAV (liste des dossiers). 0.2.1 : épinglage du certificat du NAS.
+- 0.2.0 : chiffrement age, version légère, S3, RFC 3161, codes, alerte SMS. 0.1.0 : prototype.

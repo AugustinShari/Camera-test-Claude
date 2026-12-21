@@ -1,0 +1,46 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests et compilation
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - name: Nom de l'APK
+        id: v
+        run: echo "name=temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.v.outputs.name }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+      # Version de test publiée en « pré-version » : un lien fixe à ouvrir depuis le téléphone.
+      - name: Pré-version « derniere-version »
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "${{ steps.v.outputs.name }}.apk"
+          gh release delete derniere-version --yes --cleanup-tag || true
+          gh release create derniere-version "${{ steps.v.outputs.name }}.apk" --prerelease \
+            --title "Dernière version de test" --notes "Compilée automatiquement depuis ${GITHUB_SHA::7}. Version de test, non publiée sur les stores."
+    permissions:
+      contents: write
