@@ -112,7 +112,8 @@ class Settings(context: Context) {
     val pcConfigured get() = pcUrl.startsWith("https://")
 
     val webdavConfigured get() = webdavUrl.startsWith("https://") || webdavUrl.startsWith("http://")
-    val s3Configured get() = s3Endpoint.startsWith("http") && s3Bucket.isNotEmpty() && s3AccessKey.isNotEmpty()
+    val s3Configured get() = s3Endpoint.startsWith("http") && s3Bucket.isNotEmpty() && s3AccessKey.isNotEmpty() &&
+        runCatching { java.net.URI(s3Endpoint).host != null }.getOrDefault(false)
     val storageConfigured get() = webdavConfigured || s3Configured || pcConfigured
 
     private fun key(): SecretKey {

@@ -85,4 +85,18 @@ class UploadPlanTest {
         assertEquals(true, l.containsAll(listOf("morceaux-avant/seg_000001.mp4.age", "manifest-avant.json", "manifest-avant.tsr")))
         assertEquals(true, l.indexOf("manifest-avant.json") < l.indexOf("morceaux/seg_000001.mp4.age"))
     }
+
+    @Test fun liveManifestIsThrottledButSentAtOnceAfterStop() {
+        val root = tree()
+        UploadPlan.pending(root, "webdav", false, false).forEach { UploadPlan.markDone(it, "webdav", UploadPlan.stamp(it)) }
+        val m = File(root, "$S/manifest.json"); m.writeText("nouveau segment"); m.setLastModified(m.lastModified() + 5000)
+        assertEquals(0, UploadPlan.pending(root, "webdav", false, false, live = S).size)       // prise en cours : pas plus d'une fois par 30 s
+        assertEquals(listOf("manifest.json"), names(root, UploadPlan.pending(root, "webdav", false, false))) // prise arrêtée : tout de suite
+    }
+
+    @Test fun httpErrorsClassified() {
+        assertEquals(true, HttpException(404, "x").permanent); assertEquals(true, HttpException(413, "x").permanent)
+        assertEquals(false, HttpException(401, "x").permanent); assertEquals(false, HttpException(429, "x").permanent)
+        assertEquals(false, HttpException(503, "x").permanent)
+    }
 }

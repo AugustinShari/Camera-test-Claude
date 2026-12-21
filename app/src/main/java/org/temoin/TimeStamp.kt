@@ -34,6 +34,8 @@ object TimeStamp {
             r.body!!.bytes()
         }
         val resp = TimeStampResponse(body)
+        // Un refus de l'autorité arrive sans jeton : validate() ne le signale pas, il faut le vérifier soi-même.
+        if (resp.timeStampToken == null) throw IOException("Autorité d'horodatage : refus (statut ${resp.status}${resp.statusString?.let { " : $it" } ?: ""})")
         resp.validate(req) // vérifie que la réponse correspond bien à notre empreinte
         val out = File(manifest.parentFile, manifest.nameWithoutExtension + ".tsr")
         File(manifest.parentFile, manifest.nameWithoutExtension + ".tsr.part").apply { writeBytes(resp.encoded) }.renameTo(out)

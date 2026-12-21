@@ -17,6 +17,8 @@ object RecorderState {
     val dual = MutableStateFlow(false)
     /** Nom du dossier de la prise en cours (null hors enregistrement). */
     val currentSession = MutableStateFlow<String?>(null)
+    /** Prise arrêtée mais encore en finalisation (derniers morceaux, fichier complet, horodatage). */
+    val finalizingSession = MutableStateFlow<String?>(null)
     val encrypted = MutableStateFlow(false)
     /** Code de contrainte saisi : l'écran fait croire à l'arrêt, l'enregistrement et l'envoi continuent. */
     val decoy = MutableStateFlow(false)

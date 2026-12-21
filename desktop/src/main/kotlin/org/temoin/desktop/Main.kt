@@ -44,27 +44,29 @@ private fun chooseFolder(start: File?): File? {
 @Composable
 private fun App() {
     var tab by remember { mutableIntStateOf(0) }
+    // Le récepteur vit au niveau de la fenêtre : changer d'onglet ne l'arrête pas et ne perd pas le journal.
+    val logs = remember { mutableStateListOf<String>() }
+    val receiver = remember { Receiver(File(System.getProperty("user.home"), ".temoin")) { msg -> logs.add(0, msg) } }
+    DisposableEffect(Unit) { onDispose { receiver.stop() } }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Témoin", fontSize = 30.sp, fontWeight = FontWeight.Bold)
         TabRow(selectedTabIndex = tab, modifier = Modifier.padding(vertical = 12.dp)) {
             Tab(tab == 0, { tab = 0 }, text = { Text("Recevoir du téléphone") })
             Tab(tab == 1, { tab = 1 }, text = { Text("Vérifier et déchiffrer") })
         }
-        if (tab == 0) ReceiveTab() else VerifyTab()
+        if (tab == 0) ReceiveTab(receiver, logs) else VerifyTab()
     }
 }
 
 @Composable
-private fun ReceiveTab() {
-    val logs = remember { mutableStateListOf<String>() }
-    val receiver = remember { Receiver(File(System.getProperty("user.home"), ".temoin")) { msg -> logs.add(0, msg) } }
+private fun ReceiveTab(receiver: Receiver, logs: List<String>) {
     var running by remember { mutableStateOf(receiver.running) }
     var folder by remember { mutableStateOf(receiver.folder) }
     val fp = remember { receiver.fingerprint() }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Le téléphone envoie ses vidéos directement à cet ordinateur, sur le même réseau Wi-Fi, en plus (ou à la place) du NAS.")
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { runCatching { if (running) receiver.stop() else receiver.start() }.onFailure { logs.add(0, "Impossible de démarrer : ${it.message}") }; running = receiver.running }) {
+            Button(onClick = { runCatching { if (running) receiver.stop() else receiver.start() }.onFailure { (logs as MutableList<String>).add(0, "Impossible de démarrer : ${it.message}") }; running = receiver.running }) {
                 Text(if (running) "Arrêter la réception" else "Démarrer la réception")
             }
             OutlinedButton(onClick = { chooseFolder(folder)?.let { receiver.folder = it; folder = it } }, enabled = !running) { Text("Dossier : ${folder.path}") }
@@ -100,18 +102,26 @@ private fun VerifyTab() {
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var report by remember { mutableStateOf<Verifier.Report?>(null) }
+    var reportFile by remember { mutableStateOf<File?>(null) }
     val scope = rememberCoroutineScope()
     fun run(decrypt: Boolean) {
         val s = session ?: return
         val id = key.trim().takeIf { it.isNotEmpty() }?.let { k -> runCatching { Age.parseIdentity(k) }.getOrElse { status = "Clé de secours invalide"; return } }
         busy = true; report = null
+        // Les vidéos déchiffrées vont sur CET ordinateur, jamais dans le dossier de la prise (qui peut être sur le NAS).
+        val outDir = File(System.getProperty("user.home"), "Témoin-déchiffré/${s.name}")
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                Verifier(id).verify(s, if (decrypt) File(s, "dechiffre") else null) { msg -> status = msg }
-            }
-            val out = File(s, "rapport-verification.html").apply { writeText(Verifier.html(r)) }
-            report = r; busy = false
-            status = (if (decrypt) "Vidéos déchiffrées dans ${File(s, "dechiffre").path}. " else "") + "Rapport : ${out.path}"
+            try {
+                val r = withContext(Dispatchers.IO) { Verifier(id).verify(s, if (decrypt) outDir else null) { msg -> status = msg } }
+                val out = withContext(Dispatchers.IO) {
+                    runCatching { File(s, "rapport-verification.html").apply { writeText(Verifier.html(r)) } }
+                        .getOrElse { File(System.getProperty("user.home"), "rapport-verification-${s.name}.html").apply { writeText(Verifier.html(r)) } }
+                }
+                report = r; reportFile = out
+                status = (if (decrypt) "Vidéos déchiffrées dans ${outDir.path}. " else "") + "Rapport : ${out.path}"
+            } catch (e: Exception) {
+                status = "Erreur : ${e.message}"
+            } finally { busy = false }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -122,7 +132,7 @@ private fun VerifyTab() {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = { run(false) }, enabled = session != null && !busy) { Text("Vérifier") }
             Button(onClick = { run(true) }, enabled = session != null && !busy) { Text("Vérifier et déchiffrer") }
-            report?.let { OutlinedButton(onClick = { runCatching { Desktop.getDesktop().open(File(it.session, "rapport-verification.html")) } }) { Text("Ouvrir le rapport") } }
+            reportFile?.let { f -> OutlinedButton(onClick = { runCatching { Desktop.getDesktop().open(f) } }) { Text("Ouvrir le rapport") } }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (status.isNotEmpty()) Text(status, fontSize = 13.sp)

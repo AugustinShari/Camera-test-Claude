@@ -184,16 +184,41 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
                 else -> ex.sendResponseHeaders(500, -1)
             }
             "PUT" -> {
+                if (f.isDirectory) { ex.sendResponseHeaders(405, -1); return }
                 if (f.parentFile?.isDirectory != true) { ex.sendResponseHeaders(409, -1); return }
-                val existed = f.exists()
                 val tmp = File(f.parentFile, ".${f.name}.reception")
-                ex.requestBody.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-                if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) { ex.sendResponseHeaders(500, -1); return } }
-                ex.sendResponseHeaders(if (existed) 204 else 201, -1)
-                log("Reçu : ${f.relativeTo(folder.canonicalFile).path} (${f.length() / 1024} Ko)")
+                ex.requestBody.use { input -> java.io.FileOutputStream(tmp).use { out -> input.copyTo(out); out.fd.sync() } }
+                if (!f.exists()) {
+                    if (!tmp.renameTo(f)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
+                    ex.sendResponseHeaders(201, -1)
+                    log("Reçu : ${f.relativeTo(folder.canonicalFile).path} (${f.length() / 1024} Ko)")
+                    return
+                }
+                // Le fichier existe déjà. Écriture seule : on ne perd JAMAIS une version déjà reçue.
+                if (sha256(tmp).contentEquals(sha256(f))) { tmp.delete(); ex.sendResponseHeaders(204, -1); return } // simple renvoi identique
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())
+                val mutable = f.name.startsWith("manifest") || f.name == "test-connexion.txt"
+                if (mutable) {
+                    // Manifeste mis à jour pendant la prise : l'ancienne version est gardée à côté, la nouvelle prend sa place.
+                    f.renameTo(File(f.parentFile, ".versions-${f.name}.$stamp"))
+                    if (!tmp.renameTo(f)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
+                    ex.sendResponseHeaders(204, -1)
+                } else {
+                    // Vidéo différente sous le même nom : gardée À CÔTÉ, l'originale reste intacte (un téléphone saisi ne peut rien écraser).
+                    val alt = File(f.parentFile, "${f.name}.autre-version-$stamp")
+                    if (!tmp.renameTo(alt)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
+                    ex.sendResponseHeaders(201, -1)
+                    log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${alt.name} (l'original est intact)")
+                }
             }
             else -> ex.sendResponseHeaders(405, -1) // DELETE, MOVE… refusés : réception en écriture seule
         }
+    }
+
+    private fun sha256(f: File): ByteArray {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest()
     }
 
     private fun entry(href: String, dir: Boolean) =

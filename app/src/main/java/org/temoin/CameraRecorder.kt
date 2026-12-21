@@ -59,8 +59,8 @@ class CameraRecorder(
     private inner class CamUnit(var camId: String, var facing: Int, val outs: MutableList<VideoOut>, val hasPreview: Boolean) {
         var device: CameraDevice? = null
         var session: CameraCaptureSession? = null
-        var generation = 0
-        var closing = false
+        @Volatile var generation = 0
+        @Volatile var closing = false
     }
 
     private val units = mutableListOf<CamUnit>()
@@ -70,7 +70,6 @@ class CameraRecorder(
     private var audioRecord: AudioRecord? = null
     private var previewSurface: Surface? = null
     @Volatile private var running = false
-    private var realtimeClock = false
     var codecName = ""; private set
     var dual = false; private set
     val hasLight get() = light != null
@@ -99,6 +98,13 @@ class CameraRecorder(
 
     @SuppressLint("MissingPermission")
     fun start(withAudio: Boolean, front: Boolean, main: Target, light: Target?, frontTarget: Target?, wantDual: Boolean) {
+        // En cas d'échec à mi-chemin, tout libérer (micro, encodeurs, caméras, fil) avant de signaler l'erreur.
+        try { startInternal(withAudio, front, main, light, frontTarget, wantDual) }
+        catch (e: Throwable) { runCatching { stop() }; throw e }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startInternal(withAudio: Boolean, front: Boolean, main: Target, light: Target?, frontTarget: Target?, wantDual: Boolean) {
         val hevc = hasEncoder(MediaFormat.MIMETYPE_VIDEO_HEVC)
         codecName = if (hevc) "HEVC" else "H.264"
         val mime = if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
@@ -132,8 +138,6 @@ class CameraRecorder(
             units += CamUnit(id, facing(id) ?: CameraCharacteristics.LENS_FACING_BACK, outs, hasPreview = true)
             allOuts += outs
         }
-        realtimeClock = cm.getCameraCharacteristics(units.first().camId).get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
-            CameraMetadata.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME
         running = true
         allOuts.forEach { o -> thread(name = "drain-${o.name}") { drain(o.codec, video = true, target = listOf(o.muxer)) } }
         if (withAudio) startAudio()
@@ -142,21 +146,30 @@ class CameraRecorder(
 
     @SuppressLint("MissingPermission")
     private fun open(u: CamUnit) {
+        if (!running || u.closing) return
         cm.openCamera(u.camId, camExecutor, object : CameraDevice.StateCallback() {
             override fun onOpened(d: CameraDevice) {
                 if (!running || u.closing) { d.close(); return }
                 u.device = d; configure(u)
             }
-            override fun onDisconnected(d: CameraDevice) { d.close(); if (u.device === d) u.device = null; if (!u.closing) onError("Caméra déconnectée (utilisée par une autre app ?)") }
-            override fun onError(d: CameraDevice, error: Int) {
-                d.close(); if (u.device === d) u.device = null
-                if (u.closing) return
-                // En double caméra, la perte de la caméra avant ne doit pas arrêter la caméra principale.
-                if (dual && !u.hasPreview) dropFront("Caméra avant perdue (erreur $error) : la caméra arrière continue")
-                else onError("Erreur caméra $error")
-            }
+            override fun onDisconnected(d: CameraDevice) { d.close(); if (u.device === d) u.device = null; lost(u, "Caméra prise par une autre app") }
+            override fun onError(d: CameraDevice, error: Int) { d.close(); if (u.device === d) u.device = null; lost(u, "Erreur caméra $error") }
         })
     }
+
+    /**
+     * Caméra perdue en pleine prise : la caméra avant (double caméra) est abandonnée ; la caméra principale est
+     * rouverte toutes les 2 s tant que la prise continue. Les encodeurs et le son ne s'arrêtent pas.
+     */
+    private fun lost(u: CamUnit, why: String) {
+        if (u.closing || !running) return
+        if (dual && !u.hasPreview) { dropFront("$why : la caméra avant est coupée, la caméra arrière continue"); return }
+        onError("$why : reconnexion automatique…")
+        camHandler.postDelayed({ if (running && !u.closing && u.device == null) runCatching { open(u) } }, 2000)
+    }
+
+    private fun requestKeyFrame(o: VideoOut) =
+        runCatching { o.codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
 
     /** Branche ou débranche l'aperçu à l'écran sans interrompre le fichier en cours. */
     fun setPreview(surface: Surface?) {
@@ -175,18 +188,26 @@ class CameraRecorder(
         val gen = ++u.generation
         val preview = previewSurface?.takeIf { u.hasPreview && it.isValid }
         val targets = u.outs.map { it.surface } + listOfNotNull(preview)
-        val cfg = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, targets.map { OutputConfiguration(it) }, camExecutor,
+        val outputs = targets.map { t ->
+            OutputConfiguration(t).apply {
+                // Base de temps explicite (Android 13+) pour les encodeurs : la même que celle du son.
+                if (android.os.Build.VERSION.SDK_INT >= 33 && t !== preview) timestampBase = OutputConfiguration.TIMESTAMP_BASE_MONOTONIC
+            }
+        }
+        val cfg = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, camExecutor,
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
-                    if (gen != u.generation || u.device == null) { runCatching { s.close() }; return } // configuration périmée
+                    if (gen != u.generation || u.device == null || u.closing || !running) { runCatching { s.close() }; return } // configuration périmée
                     u.session = s
-                    val req = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
-                        targets.forEach { addTarget(it) }
-                        set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
-                        set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
-                    }.build()
-                    runCatching { s.setRepeatingRequest(req, null, camHandler) }
-                        .onFailure { if (gen == u.generation) onError("Impossible de démarrer la capture : ${it.message}") }
+                    runCatching {
+                        val req = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                            targets.forEach { addTarget(it) }
+                            set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
+                            set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON)
+                        }.build()
+                        s.setRepeatingRequest(req, null, camHandler)
+                        u.outs.forEach { o -> requestKeyFrame(o) } // reprise nette après une reconnexion
+                    }.onFailure { if (gen == u.generation && !u.closing) onError("Impossible de démarrer la capture : ${it.message}") }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     if (gen != u.generation) return
@@ -219,13 +240,10 @@ class CameraRecorder(
         runCatching { u.device?.close() }; u.device = null
         u.camId = id; u.facing = want
         val t = nowUs()
-        u.outs.forEach { o ->
-            o.muxer.changeOrientation(orientationFor(id), t)
-            runCatching { o.codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
-        }
-        open(u)
+        u.outs.forEach { o -> o.muxer.changeOrientation(orientationFor(id), t); requestKeyFrame(o) }
+        runCatching { open(u) }.onFailure { onError("Bascule impossible : ${it.message}") }
         // Image clé demandée à nouveau dès que la nouvelle caméra envoie des images.
-        camHandler.postDelayed({ u.outs.forEach { o -> runCatching { o.codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) } } }, 600)
+        camHandler.postDelayed({ u.outs.forEach { o -> requestKeyFrame(o) } }, 600)
     }
 
     /** Coupe la caméra avant en double caméra (chauffe ou erreur, Q17C) ; la caméra principale continue. */
@@ -286,15 +304,15 @@ class CameraRecorder(
         val rec = runCatching {
             AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 4)
         }.getOrNull()
-        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) { onError("Micro indisponible : vidéo sans son"); return }
+        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) { rec?.release(); noAudio(); return }
         val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, minBuf * 4)
         }
-        val aenc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        aenc.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        aenc.start()
+        val aenc = try {
+            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); start() }
+        } catch (e: Exception) { rec.release(); noAudio(); return }
         audioEncoder = aenc; audioRecord = rec
         rec.startRecording()
         thread(name = "audio-feed") {
@@ -304,12 +322,15 @@ class CameraRecorder(
             while (running) {
                 val n = rec.read(tmp, 0, tmp.size)
                 if (n <= 0) continue
-                val idx = aenc.dequeueInputBuffer(10_000)
-                if (idx < 0) continue
-                val ib = aenc.getInputBuffer(idx) ?: continue
-                ib.clear(); ib.put(tmp, 0, minOf(n, ib.remaining()))
-                aenc.queueInputBuffer(idx, 0, minOf(n, ib.capacity()), startUs + frames * 1_000_000L / rate, 0)
+                // L'horodatage avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son.
+                val pts = startUs + frames * 1_000_000L / rate
                 frames += n / 2
+                val idx = runCatching { aenc.dequeueInputBuffer(10_000) }.getOrDefault(-1)
+                if (idx < 0) continue
+                val ib = aenc.getInputBuffer(idx)
+                if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); continue }
+                ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
+                aenc.queueInputBuffer(idx, 0, len, pts, 0)
             }
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
@@ -318,12 +339,21 @@ class CameraRecorder(
         thread(name = "audio-drain") { drain(aenc, video = false, target = muxers) }
     }
 
-    private fun nowUs() = (if (realtimeClock) SystemClock.elapsedRealtimeNanos() else System.nanoTime()) / 1000
+    /** Les images arrivent dans l'encodeur en CLOCK_MONOTONIC : le son doit être horodaté sur la même horloge. */
+    private fun noAudio() {
+        allOuts.forEach { it.muxer.disableAudio() }
+        onError("Micro indisponible : vidéo sans son")
+    }
+
+    private fun nowUs() = System.nanoTime() / 1000
 
     private fun drain(codec: MediaCodec, video: Boolean, target: List<SegmentMuxer>) {
         val info = MediaCodec.BufferInfo()
         while (true) {
-            val idx = try { codec.dequeueOutputBuffer(info, 10_000) } catch (e: IllegalStateException) { break }
+            val idx = try { codec.dequeueOutputBuffer(info, 10_000) } catch (e: IllegalStateException) {
+                if (running) onError("Encodeur arrêté par le système : ${e.message}")
+                break
+            }
             when {
                 idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
                     target.forEach { m -> if (video) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat) }
@@ -344,7 +374,12 @@ class CameraRecorder(
     }
 
     /** Arrête tout ; renvoie les parties valides des fichiers complets (toutes caméras). */
+    private var stopped = false
+
+    @Synchronized
     fun stop(): List<File> {
+        if (stopped) return emptyList()
+        stopped = true
         running = false
         units.forEach { u -> u.closing = true; runCatching { u.session?.stopRepeating(); u.session?.close() }; runCatching { u.device?.close() } }
         allOuts.forEach { runCatching { it.codec.signalEndOfInputStream() } }
@@ -359,9 +394,9 @@ class CameraRecorder(
     }
 
     private fun orientationFor(id: String): Int {
-        val ch = cm.getCameraCharacteristics(id)
-        val sensor = ch.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        return if (ch.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT) (360 - sensor) % 360 else sensor // portrait
+        // Téléphone tenu en portrait (rotation 0) : l'indication de rotation vaut l'orientation du capteur, avant comme arrière
+        // (formules Android : avant (capteur + rotation) % 360, arrière (capteur - rotation + 360) % 360).
+        return cm.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
     }
 
     private fun pickCamera(want: Int): String =

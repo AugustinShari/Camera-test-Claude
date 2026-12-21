@@ -40,12 +40,16 @@ class RecorderService : Service() {
     private var proof: ProofChain? = null
     private var lightProof: ProofChain? = null
     /** Vrai pendant la finalisation d'une prise (fichier complet, horodatage) : le service ne doit pas s'arrêter. */
-    @Volatile private var finalizing = false
-    private class Session(val dir: File, val name: String, val chain: ProofChain, val frontChain: ProofChain?)
+    /** Nombre de prises en cours de finalisation (fichier complet, horodatage) : le service ne doit pas s'arrêter. */
+    private val finalizingCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val finalizing get() = finalizingCount.get() > 0
+    /** Tout ce qui appartient à UNE prise : une nouvelle prise lancée pendant la finalisation de la précédente ne le partage pas. */
+    private class Session(val dir: File, val name: String, val chain: ProofChain, val frontChain: ProofChain?,
+                          val exec: java.util.concurrent.ExecutorService, val wakeLock: PowerManager.WakeLock)
     private var session: Session? = null
-    private var wakeLock: PowerManager.WakeLock? = null
     /** Empreinte + chiffrement de chaque segment, hors des fils vidéo (qui ne doivent jamais attendre). */
-    private var segExec = Executors.newSingleThreadExecutor()
+    /** Fil de service (récupération après plantage) ; chaque prise a son propre fil (Session.exec). */
+    private val segExec = Executors.newSingleThreadExecutor()
     private val createdAt = System.currentTimeMillis()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -82,16 +86,16 @@ class RecorderService : Service() {
         val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
         val chain = ProofChain(dir, name, enc, "full").also { proof = it }
         val frontChain = if (settings.dualCamera) ProofChain(dir, name, enc, "avant", "manifest-avant.json") else null
-        session = Session(dir, name, chain, frontChain)
+        val exec = Executors.newSingleThreadExecutor()
+        val wl = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "temoin:rec").apply { acquire(6 * 60 * 60 * 1000L) }
+        session = Session(dir, name, chain, frontChain, exec, wl)
         RecorderState.currentSession.value = name
-        RecorderState.error.value = null
+        RecorderState.error.value = if (!hasMic) "Micro non autorisé : vidéo sans son (Réglages Android › Applications › Témoin › Autorisations)" else null
         RecorderState.segments.value = 0
         RecorderState.encrypted.value = enc && recipients.isNotEmpty()
-        if (segExec.isShutdown) segExec = Executors.newSingleThreadExecutor()
-        wakeLock = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "temoin:rec").apply { acquire(6 * 60 * 60 * 1000L) }
 
-        fun process(seg: File, durUs: Long, pc: ProofChain, countIt: Boolean) = segExec.execute {
+        fun process(seg: File, durUs: Long, pc: ProofChain, countIt: Boolean) = exec.execute {
             runCatching {
                 pc.add(seg, durUs) // empreinte de la vidéo en clair, avant chiffrement
                 if (recipients.isNotEmpty()) sealFile(seg, recipients)
@@ -114,8 +118,7 @@ class RecorderService : Service() {
                 frontTarget = front, wantDual = settings.dualCamera)
         }.onFailure {
             RecorderState.error.value = "Démarrage impossible : ${it.message}"
-            recorder = null
-            stopRecording()
+            stopRecording() // libère micro, encodeurs et caméras déjà ouverts (rec.stop() est sans effet s'il a déjà tout libéré)
             return
         }
         RecorderState.dual.value = rec.isDual
@@ -134,8 +137,9 @@ class RecorderService : Service() {
         RecorderState.recording.value = false
         RecorderState.decoy.value = false
         RecorderState.currentSession.value = null
-        finalizing = true
         val sess = session
+        finalizingCount.incrementAndGet()
+        RecorderState.finalizingSession.value = sess?.name
         val manifests = listOfNotNull(proof?.manifestFile, sess?.frontChain?.manifestFile, lightProof?.manifestFile)
         proof = null; lightProof = null; session = null
         RecorderState.dual.value = false
@@ -143,9 +147,7 @@ class RecorderService : Service() {
         scope.launch {
             val parts = rec?.stop().orEmpty()
             // Attendre que les derniers segments soient hachés et chiffrés.
-            val exec = segExec
-            exec.shutdown(); exec.awaitTermination(30, TimeUnit.SECONDS)
-            segExec = Executors.newSingleThreadExecutor()
+            sess?.exec?.let { it.shutdown(); it.awaitTermination(30, TimeUnit.SECONDS) }
             if (sess != null) {
                 val (frontParts, mainParts) = parts.partition { it.name.startsWith(WHOLE_FRONT_PART.removeSuffix(".part")) }
                 publishComplete(sess.dir, sess.name, mainParts.sortedBy { partIndex(it) }, sess.chain)
@@ -156,8 +158,9 @@ class RecorderService : Service() {
                 runCatching { TimeStamp.stampFile(settings.tsaUrl, m) }
                     .onFailure { RecorderState.uploadError.value = "Horodatage certifié impossible (${it.message})" }
             }
-            wakeLock?.let { if (it.isHeld) it.release() } // garder le processeur éveillé jusqu'à la fin du hachage et du chiffrement
-            finalizing = false
+            sess?.wakeLock?.let { if (it.isHeld) it.release() } // processeur éveillé jusqu'à la fin du hachage et du chiffrement
+            if (RecorderState.finalizingSession.value == sess?.name) RecorderState.finalizingSession.value = null
+            finalizingCount.decrementAndGet()
             uploader.poke()
             startUploadOnly()
         }

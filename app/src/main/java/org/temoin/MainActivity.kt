@@ -59,7 +59,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handle(intent)
+        // Activité recréée (rotation, mort du processus) ou relancée depuis les récents : ne pas relancer un enregistrement tout seul.
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         // Des vidéos d'une session précédente restent à envoyer ? On reprend l'envoi.
         if (!RecorderState.recording.value && RecorderService.instance == null) RecorderService.send(this, null)
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, background = Bg, surface = Panel)) { App() } }
@@ -68,7 +69,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
     private fun handle(i: Intent?) {
-        if (i?.action == ACTION_RECORD) { setIntent(Intent(this, MainActivity::class.java)); requestRecord() }
+        if (i?.action == ACTION_RECORD) {
+            setIntent(Intent(this, MainActivity::class.java))
+            // Seul un déclenchement d'enregistrement peut s'afficher par-dessus l'écran verrouillé (jamais les réglages ni l'historique).
+            setShowWhenLocked(true); setTurnScreenOn(true)
+            requestRecord()
+        }
     }
 
     fun requestRecord() {
@@ -76,7 +82,9 @@ class MainActivity : ComponentActivity() {
             add(Manifest.permission.CAMERA); add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startRecording()
+        val granted = { p: String -> ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED }
+        // Caméra ET micro : un micro refusé une fois est redemandé (s'il est refusé définitivement, la prise part sans son, avec un message).
+        if (granted(Manifest.permission.CAMERA) && granted(Manifest.permission.RECORD_AUDIO)) startRecording()
         else { recordWhenReady = true; askPermissions.launch(needed.toTypedArray()) }
     }
 
@@ -88,13 +96,26 @@ class MainActivity : ComponentActivity() {
     fun stopRecording() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         RecorderService.send(this, RecorderService.ACTION_STOP)
+        releaseLockScreen()
     }
 
-    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Alert.open(this, Settings(this)) }
+    /** Après la prise, l'app ne doit plus être visible par-dessus l'écran verrouillé. */
+    fun releaseLockScreen() { setShowWhenLocked(false); setTurnScreenOn(false) }
+
+    /** Réglages et historique : déverrouillage obligatoire si le téléphone est verrouillé. */
+    fun unlockThen(block: () -> Unit) {
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (!km.isKeyguardLocked) { block(); return }
+        km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() { block() }
+        })
+    }
+
+    private val askLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Alert.openWithFreshLocation(this, Settings(this)) }
 
     /** Alerte SMS aux proches (Q11D) ; demande la position la première fois, l'alerte part même si elle est refusée. */
     fun sendAlert() {
-        if (Alert.hasLocationPermission(this)) Alert.open(this, Settings(this))
+        if (Alert.hasLocationPermission(this)) Alert.openWithFreshLocation(this, Settings(this))
         else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
 
@@ -141,6 +162,12 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
     val waitingWifi by RecorderState.waitingWifi.collectAsState()
     val settings = remember { Settings(act) }
     var askPin by remember { mutableStateOf(false) }
+    var pinForSettings by remember { mutableStateOf(false) }
+    var wasRecording by remember { mutableStateOf(recording) }
+    LaunchedEffect(recording) {
+        if (wasRecording && !recording) act.releaseLockScreen() // prise terminée (même arrêtée par le service)
+        wasRecording = recording
+    }
     var dim by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recording) { while (recording) { now = System.currentTimeMillis(); delay(500) } }
@@ -163,10 +190,14 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
     }
 
     if (askPin) PinDialog(
-        onDismiss = { askPin = false },
+        onDismiss = { askPin = false; pinForSettings = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> { askPin = false; act.stopRecording(); null }
+                pin == settings.stopPin -> {
+                    askPin = false; act.stopRecording()
+                    if (pinForSettings) { pinForSettings = false; act.unlockThen(onSettings) }
+                    null
+                }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
                     askPin = false; RecorderState.decoy.value = true; null
@@ -183,8 +214,10 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
                 Text("Témoin", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Profile.of(settings.profile)?.let { Text("Profil ${it.title}", color = Mute, fontSize = 13.sp) }
             }
-            if (!showRecording) TextButton(onClick = onHistory) { Text("Historique") }
-            TextButton(onClick = onSettings, enabled = !recording) { Text("Réglages") }
+            if (!showRecording) TextButton(onClick = { act.unlockThen(onHistory) }) { Text("Historique") }
+            // Pendant le faux arrêt, le bouton reste actif (sinon il trahirait l'enregistrement) mais exige le vrai code d'arrêt.
+            TextButton(onClick = { if (decoy) { pinForSettings = true; askPin = true } else act.unlockThen(onSettings) },
+                enabled = !recording || decoy) { Text("Réglages") }
         }
         val status = when {
             showRecording -> "● Enregistrement ${fmt((now - startedAt) / 1000)} · $segments morceaux · $codec"

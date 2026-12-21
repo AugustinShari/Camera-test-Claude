@@ -38,11 +38,15 @@ fun HistoryScreen(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     var toDelete by remember { mutableStateOf<SessionSummary?>(null) }
     val uploaded by RecorderState.uploaded.collectAsState()
+    val decoy by RecorderState.decoy.collectAsState()
     BackHandler { onBack() }
-    LaunchedEffect(refresh, uploaded) {
+    LaunchedEffect(refresh, uploaded, decoy) {
         while (true) {
             items = withContext(Dispatchers.IO) {
-                SessionSummary.all(root, dests.keys.toList(), s.encrypt, RecorderState.currentSession.value)
+                val busy = RecorderState.currentSession.value ?: RecorderState.finalizingSession.value
+                SessionSummary.all(root, dests.keys.toList(), s.encrypt, busy)
+                    // Faux arrêt (code de contrainte) : la prise en cours n'apparaît pas.
+                    .filter { !RecorderState.decoy.value || it.name != RecorderState.currentSession.value }
             }
             delay(5_000) // l'état d'envoi évolue pendant que l'écran est ouvert
         }

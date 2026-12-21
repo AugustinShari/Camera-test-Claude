@@ -27,7 +27,7 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
     override val id = "s3"
     override val label = "S3"
     private val base = endpoint.trimEnd('/')
-    override val host: String = URI(base).let { u -> if (u.port == -1) u.host else "${u.host}:${u.port}" }
+    override val host: String = runCatching { URI(base).let { u -> (u.host ?: "") + if (u.port == -1) "" else ":${u.port}" } }.getOrDefault("")
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
@@ -45,7 +45,7 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
         val req = Request.Builder().url(base + uri)
             .header("x-amz-date", amzDate).header("x-amz-content-sha256", hash).header("Authorization", auth)
             .put(body).build()
-        http.newCall(req).execute().use { r -> if (!r.isSuccessful) throw IOException("S3 PUT : HTTP ${r.code} ${r.body?.string()?.take(200)}") }
+        http.newCall(req).execute().use { r -> if (!r.isSuccessful) throw HttpException(r.code, "S3 PUT : HTTP ${r.code} ${r.body?.string()?.take(200)}") }
     }
 
     override fun test(): String = runCatching {

@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
  */
 class WebDavClient(private val baseUrl: String, user: String, pass: String, pin: String = "",
                    override val id: String = "webdav", override val label: String = "NAS / WebDAV") : Destination {
-    private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass) else null
+    private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
     private val http = Tls.client(pin)
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made = HashSet<String>()
@@ -32,7 +32,7 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
             if (acc in made) continue
             http.newCall(req("$acc/").method("MKCOL", null).build()).execute().use { r ->
                 // 201 créé ; 405 existe déjà ; 301 redirection vers le dossier existant
-                if (r.code !in listOf(201, 405, 301) && !r.isSuccessful) throw IOException("MKCOL $acc : HTTP ${r.code}")
+                if (r.code !in listOf(201, 405, 301) && !r.isSuccessful) throw HttpException(r.code, "MKCOL $acc : HTTP ${r.code}")
             }
             made += acc
         }
@@ -45,7 +45,7 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
             else -> "application/octet-stream"
         }
         http.newCall(req(remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("PUT ${file.name} : HTTP ${r.code}")
+            if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
         }
     }
 

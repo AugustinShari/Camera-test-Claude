@@ -19,9 +19,10 @@ import java.util.Locale
  * produire un rapport HTML lisible par un tiers (avocat, journaliste, enquêteur).
  */
 class Verifier(private val identity: Age.Identity?) {
-    data class Line(val ok: Boolean?, val what: String, val detail: String)
+    /** [media] : ligne qui atteste l'intégrité d'une VIDÉO (seules ces lignes peuvent rendre le verdict « intact »). */
+    data class Line(val ok: Boolean?, val what: String, val detail: String, val media: Boolean = false)
     data class Report(val session: File, val lines: List<Line>) {
-        val ok get() = lines.none { it.ok == false } && lines.any { it.ok == true }
+        val ok get() = lines.none { it.ok == false } && lines.any { it.media && it.ok == true }
     }
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
@@ -40,10 +41,20 @@ class Verifier(private val identity: Age.Identity?) {
         return md.digest()
     }
 
-    private fun find(dir: File, rel: String): File? = listOf(File(dir, rel), File(dir, "$rel.age")).firstOrNull { it.isFile }
+    /** Fichier désigné par le manifeste, jamais en dehors du dossier de la prise (manifeste falsifié). */
+    private fun find(base: File, dir: File, rel: String): File? = listOf(File(dir, rel), File(dir, "$rel.age"))
+        .map { it.canonicalFile }.firstOrNull { it.isFile && it.path.startsWith(base.path + File.separator) }
+
+    private fun outFor(base: File, decryptDir: File?, f: File): File? {
+        decryptDir ?: return null
+        val root = decryptDir.canonicalFile
+        val out = File(root, f.relativeTo(base).path.removeSuffix(".age")).canonicalFile
+        return out.takeIf { it.path.startsWith(root.path + File.separator) && it != f }
+    }
 
     fun verify(session: File, decryptDir: File? = null, onProgress: (String) -> Unit = {}): Report {
         val lines = ArrayList<Line>()
+        val base = session.canonicalFile
         val manifests = (session.listFiles().orEmpty().toList() + File(session, "version-legere").listFiles().orEmpty().toList())
             .filter { it.isFile && it.name.startsWith("manifest") && it.name.endsWith(".json") }.sortedBy { it.path }
         if (manifests.isEmpty()) lines += Line(false, "Manifeste", "aucun manifest.json dans ce dossier : choisissez le dossier d'une prise")
@@ -58,27 +69,31 @@ class Verifier(private val identity: Age.Identity?) {
                 val s = segs!!.getJSONObject(i)
                 val rel = s.getString("file")
                 onProgress("Vérification de $rel")
-                val f = find(dir, rel)
+                val f = find(base, dir, rel)
                 val expected = s.getString("sha256")
                 // La chaîne se recalcule à partir des empreintes du manifeste, que le fichier soit présent ou non.
                 chain = MessageDigest.getInstance("SHA-256").run { update(chain); update(unhex(expected)); digest() }
                 if (hex(chain) != s.getString("chain")) { lines += Line(false, label, "chaîne d'empreintes rompue au segment ${i + 1} : manifeste modifié"); bad++; break }
                 if (f == null) { missing++; continue } // morceaux absents : normal si le fichier complet a remplacé la suite
-                val out = decryptDir?.let { File(it, f.relativeTo(session).path.removeSuffix(".age")) }
+                val out = outFor(base, decryptDir, f)
                 val got = runCatching { hex(plainSha(f, out)) }.getOrElse { lines += Line(false, rel, it.message ?: "erreur"); bad++; continue }
                 if (got == expected) good++ else { bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu") }
             }
-            lines += Line(if (bad == 0) true else false, label, "$good segment(s) vérifié(s)" + (if (missing > 0) ", $missing absent(s)" else "") + (if (bad > 0) ", $bad en échec" else ""))
+            val total = segs?.length() ?: 0
+            val segsOk = bad == 0 && total > 0 && good == total
+            lines += Line(if (bad > 0) false else if (good > 0) true else null, label,
+                "$good segment(s) vérifié(s) sur $total" + (if (missing > 0) ", $missing absent(s) de ce dossier" else "") + (if (bad > 0) ", $bad en échec" else ""),
+                media = segsOk)
             val complete = j.optJSONArray("complete")
             for (i in 0 until (complete?.length() ?: 0)) {
                 val c = complete!!.getJSONObject(i)
-                val f = find(dir, c.getString("file"))
+                val f = find(base, dir, c.getString("file"))
                 if (f == null) { lines += Line(null, c.getString("file"), "fichier complet absent de ce dossier"); continue }
                 onProgress("Vérification de ${f.name}")
-                val out = decryptDir?.let { File(it, f.relativeTo(session).path.removeSuffix(".age")) }
-                val got = runCatching { hex(plainSha(f, out)) }.getOrElse { lines += Line(false, f.name, it.message ?: "erreur"); continue }
-                lines += Line(got == c.getString("sha256"), c.getString("file"),
-                    if (got == c.getString("sha256")) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" else "empreinte différente : fichier modifié ou corrompu")
+                val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { lines += Line(false, f.name, it.message ?: "erreur"); continue }
+                val good1 = got == c.getString("sha256")
+                lines += Line(good1, c.getString("file"),
+                    if (good1) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" else "empreinte différente : fichier modifié ou corrompu", media = good1)
             }
             lines += checkTimestamp(m)
         }
@@ -96,9 +111,35 @@ class Verifier(private val identity: Age.Identity?) {
             val certs = token.certificates.getMatches(null).filterIsInstance<X509CertificateHolder>()
             val cert = certs.firstOrNull { token.sid.match(it) } ?: return Line(null, tsr.name, "daté du ${fmt(token.timeStampInfo.genTime)} ; certificat de l'autorité non inclus, signature à vérifier avec openssl")
             token.validate(JcaSimpleSignerInfoVerifierBuilder().build(cert))
-            Line(true, tsr.name, "daté du ${fmt(token.timeStampInfo.genTime)} par « ${cert.subject} » (signature valide ; la confiance dans l'autorité elle-même se vérifie avec son certificat racine)")
+            val date = fmt(token.timeStampInfo.genTime)
+            if (trustedChain(cert, certs)) Line(true, tsr.name, "daté du $date par « ${cert.subject} », autorité reconnue")
+            else Line(null, tsr.name, "daté du $date par « ${cert.subject} » ; signature valide, mais l'autorité n'est pas reconnue sur cet ordinateur. " +
+                "Ajoutez son certificat racine (fichier .pem, par ex. cacert.pem de freetsa.org) dans ${tsaDir().path} pour la reconnaître.")
         }.getOrElse { Line(false, tsr.name, "horodatage invalide : ${it.message}") }
     }
+
+    /** Dossier des certificats racines d'autorités d'horodatage ajoutés par l'utilisateur. */
+    private fun tsaDir() = File(System.getProperty("user.home"), ".temoin/autorites")
+
+    /** Chaîne de certificats de l'autorité jusqu'à une racine de confiance (Java, ou ajoutée par l'utilisateur). */
+    private fun trustedChain(signer: X509CertificateHolder, all: List<X509CertificateHolder>): Boolean = runCatching {
+        val conv = org.bouncycastle.cert.jcajce.JcaX509CertificateConverter()
+        val anchors = HashSet<java.security.cert.TrustAnchor>()
+        val tmf = javax.net.ssl.TrustManagerFactory.getInstance(javax.net.ssl.TrustManagerFactory.getDefaultAlgorithm()).apply { init(null as java.security.KeyStore?) }
+        tmf.trustManagers.filterIsInstance<javax.net.ssl.X509TrustManager>().flatMap { it.acceptedIssuers.toList() }.forEach { anchors += java.security.cert.TrustAnchor(it, null) }
+        val cf = java.security.cert.CertificateFactory.getInstance("X.509")
+        tsaDir().listFiles { f -> f.name.endsWith(".pem") || f.name.endsWith(".crt") }.orEmpty().forEach { f ->
+            f.inputStream().use { cf.generateCertificates(it) }.filterIsInstance<java.security.cert.X509Certificate>().forEach { anchors += java.security.cert.TrustAnchor(it, null) }
+        }
+        if (anchors.isEmpty()) return false
+        val target = conv.getCertificate(signer)
+        val params = java.security.cert.PKIXBuilderParameters(anchors, java.security.cert.X509CertSelector().apply { certificate = target }).apply {
+            isRevocationEnabled = false
+            addCertStore(java.security.cert.CertStore.getInstance("Collection", java.security.cert.CollectionCertStoreParameters(all.map { conv.getCertificate(it) })))
+        }
+        java.security.cert.CertPathBuilder.getInstance("PKIX").build(params)
+        true
+    }.getOrDefault(false)
 
     private fun fmt(d: Date) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss (z)", Locale.FRANCE).format(d)
     private fun unhex(s: String) = ByteArray(s.length / 2) { s.substring(it * 2, it * 2 + 2).toInt(16).toByte() }

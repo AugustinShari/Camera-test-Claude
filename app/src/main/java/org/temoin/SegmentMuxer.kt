@@ -21,7 +21,7 @@ class SegmentMuxer(
     private val dir: File,
     private val segmentUs: Long,
     private var orientation: Int,
-    private val expectAudio: Boolean,
+    private var expectAudio: Boolean,
     /** Si non nul : la prise ENTIÈRE est aussi écrite dans ce fichier unique (finalisé à l'arrêt). */
     private val wholeFile: File? = null,
     private val onClosed: (File, Long) -> Unit,
@@ -44,6 +44,10 @@ class SegmentMuxer(
     private var pendingOrientation: Int? = null
     private var switchAfterUs = Long.MAX_VALUE
 
+    /** Micro indisponible : ne plus attendre le son pour ouvrir les morceaux (sinon aucune vidéo ne serait écrite). */
+    @Synchronized fun disableAudio() { expectAudio = false }
+    private var firstKeyWithoutAudioUs = -1L
+
     @Synchronized fun setVideoFormat(f: MediaFormat) { videoFormat = f }
     @Synchronized fun setAudioFormat(f: MediaFormat) { audioFormat = f }
 
@@ -60,7 +64,13 @@ class SegmentMuxer(
         val switching = pendingOrientation != null && key && pts >= switchAfterUs
         val cur = current
         if (cur == null) {
-            if (!key || videoFormat == null || (expectAudio && audioFormat == null)) return
+            if (!key || videoFormat == null) return
+            if (expectAudio && audioFormat == null) {
+                // Le son n'arrive pas : au-delà de 2 s, on filme sans son plutôt que de ne rien enregistrer.
+                if (firstKeyWithoutAudioUs < 0) firstKeyWithoutAudioUs = pts
+                if (pts - firstKeyWithoutAudioUs < 2_000_000) return
+                expectAudio = false
+            }
             pendingOrientation?.let { orientation = it; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE }
             current = open(pts)
         } else if (switching || (key && pts - cur.startUs >= segmentUs * 95 / 100)) {
@@ -87,6 +97,13 @@ class SegmentMuxer(
     @Synchronized
     fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         val cur = current ?: return
+        // Plus d'images depuis longtemps (caméra perdue) : fermer ce qui est déjà filmé pour qu'il soit envoyé,
+        // au lieu d'accumuler le son dans un morceau qui ne serait jamais fermé.
+        if (info.presentationTimeUs - cur.lastUs > segmentUs * 3) {
+            closeSeg(previous); previous = null
+            closeSeg(cur); current = null
+            return
+        }
         val prev = previous
         val target = when {
             info.presentationTimeUs >= cur.startUs -> {

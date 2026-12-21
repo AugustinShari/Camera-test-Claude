@@ -53,6 +53,15 @@ class ReceiverTest {
             assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4", "video"))
             assertEquals(204, call("PUT", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4", "video"))
             assertEquals("video", File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").readText())
+            // Contenu différent sous le même nom : l'original reste intact, le nouveau est gardé à part.
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4", "remplacement"))
+            assertEquals("video", File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").readText())
+            assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("seg_000001.mp4.autre-version-") })
+            // Manifeste mis à jour : remplacé, l'ancienne version est conservée.
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v1"))
+            assertEquals(204, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v2"))
+            assertEquals("v2", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
+            assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith(".versions-manifest.json.") })
             assertEquals(405, call("DELETE", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4"))
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").exists())
             // Chemins malveillants bruts (le client HTTP du test les normaliserait) : jamais hors du dossier.
@@ -120,6 +129,24 @@ class VerifierTest {
         val s2 = session(id)
         val m = File(s2, "manifest.json"); m.writeText(m.readText().replaceFirst("\"durationMs\": 5000", "\"durationMs\": 4000").replaceFirst(Regex("\"sha256\": \"[0-9a-f]{4}"), "\"sha256\": \"0000"))
         assertFalse(Verifier(id).verify(s2).ok)
+    }
+
+    @Test fun nothingVerifiableIsNotReportedAsIntact() {
+        val id = Age.generate()
+        val s = session(id)
+        s.walkTopDown().filter { it.name.endsWith(".age") }.forEach { it.delete() } // vidéos absentes du dossier
+        val r = Verifier(id).verify(s)
+        assertFalse(r.lines.joinToString { "${it.ok} ${it.detail}" }, r.ok)
+    }
+
+    @Test fun manifestPointingOutsideSessionIsRejected() {
+        val id = Age.generate()
+        val s = session(id)
+        File(s.parentFile, "secret.mp4").writeText("hors de la prise")
+        val m = File(s, "manifest.json")
+        m.writeText(m.readText().replace("2026-12-21_10-00-00.mp4\"", "../secret.mp4\""))
+        val r = Verifier(id).verify(s, File(createTempDirectory().toFile(), "out"))
+        assertFalse(r.lines.any { it.what.contains("secret") && it.ok == true })
     }
 
     @Test fun withoutKeyEncryptedFilesAreReportedNotPassed() {
