@@ -18,11 +18,17 @@ class SegmentMuxer(
     private val segmentUs: Long,
     private val orientation: Int,
     private val expectAudio: Boolean,
-    private val onClosed: (File) -> Unit,
+    /** Si non nul : la prise ENTIÈRE est aussi écrite dans ce fichier unique (finalisé à l'arrêt). */
+    private val wholeFile: File? = null,
+    private val onClosed: (File, Long) -> Unit,
 ) {
     private class Seg(val muxer: MediaMuxer, val part: File, val startUs: Long, val v: Int, val a: Int) {
         var samples = 0
+        var lastUs = startUs
     }
+    private var whole: Seg? = null
+    /** Une seule erreur d'écriture suffit à abandonner le fichier complet : un fichier tronqué ne doit jamais être publié. */
+    private var wholeFailed = false
 
     private var videoFormat: MediaFormat? = null
     private var audioFormat: MediaFormat? = null
@@ -48,6 +54,8 @@ class SegmentMuxer(
         val seg = current ?: return
         seg.muxer.writeSampleData(seg.v, buf, info)
         seg.samples++
+        seg.lastUs = maxOf(seg.lastUs, info.presentationTimeUs)
+        whole?.let { w -> runCatching { w.muxer.writeSampleData(w.v, buf, info); w.samples++; w.lastUs = info.presentationTimeUs }.onFailure { abandonWhole() } }
         // Si le son n'arrive plus, ne pas garder l'ancien segment ouvert indéfiniment.
         previous?.let { if (info.presentationTimeUs - seg.startUs > 500_000) { closeSeg(it); previous = null } }
     }
@@ -65,17 +73,40 @@ class SegmentMuxer(
             else -> return
         }
         if (target.a >= 0) { target.muxer.writeSampleData(target.a, buf, info); target.samples++ }
+        whole?.let { w -> if (w.a >= 0 && info.presentationTimeUs >= w.startUs) runCatching { w.muxer.writeSampleData(w.a, buf, info) }.onFailure { abandonWhole() } }
     }
 
     @Synchronized
     fun finish() {
         closeSeg(previous); previous = null
         closeSeg(current); current = null
+        whole?.let { w ->
+            // Le fichier complet garde son nom provisoire : le service le vérifie, le hache, le chiffre puis le publie.
+            val ok = !wholeFailed && w.samples > 0 && runCatching { w.muxer.stop() }.isSuccess
+            runCatching { w.muxer.release() }
+            if (!ok) w.part.delete()
+        }
+        whole = null
+    }
+
+    private fun abandonWhole() {
+        val w = whole ?: return
+        wholeFailed = true
+        whole = null
+        runCatching { w.muxer.release() }
+        w.part.delete()
     }
 
     private fun open(startUs: Long): Seg {
+        val wf = wholeFile
+        if (index == 0 && wf != null) whole = runCatching { openAt(wf, startUs) }.getOrNull()
+        // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
+        if (whole != null && dir.usableSpace < 600L * 1024 * 1024) abandonWhole()
         index++
-        val part = File(dir, "seg_%06d.mp4.part".format(index))
+        return openAt(File(dir, "seg_%06d.mp4.part".format(index)), startUs)
+    }
+
+    private fun openAt(part: File, startUs: Long): Seg {
         val m = MediaMuxer(part.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         m.setOrientationHint(orientation)
         val v = m.addTrack(videoFormat!!)
@@ -90,7 +121,7 @@ class SegmentMuxer(
         runCatching { s.muxer.release() }
         if (ok) {
             val done = File(s.part.path.removeSuffix(".part"))
-            if (s.part.renameTo(done)) onClosed(done)
+            if (s.part.renameTo(done)) onClosed(done, s.lastUs - s.startUs)
         } else s.part.delete()
     }
 }

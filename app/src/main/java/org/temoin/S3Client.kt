@@ -31,16 +31,20 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
-    override fun put(remotePath: String, file: File) = put(remotePath, file.readBytes())
+    /** Envoi en flux : jamais le fichier entier en mémoire (le fichier complet peut peser des Go). */
+    override fun put(remotePath: String, file: File) =
+        send(remotePath, ProofChain.sha256(file).joinToString("") { "%02x".format(it) }, file.asRequestBody("application/octet-stream".toMediaType()))
 
-    private fun put(remotePath: String, body: ByteArray) {
+    private fun put(remotePath: String, body: ByteArray) =
+        send(remotePath, sha256Hex(body), body.toRequestBody("application/octet-stream".toMediaType()))
+
+    private fun send(remotePath: String, hash: String, body: okhttp3.RequestBody) {
         val uri = "/" + bucket + "/" + remotePath.split('/').joinToString("/") { encode(it) }
-        val hash = sha256Hex(body)
         val amzDate = SimpleDateFormat("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         val auth = authorization("PUT", host, uri, hash, amzDate, region, accessKey, secretKey)
         val req = Request.Builder().url(base + uri)
             .header("x-amz-date", amzDate).header("x-amz-content-sha256", hash).header("Authorization", auth)
-            .put(body.toRequestBody("application/octet-stream".toMediaType())).build()
+            .put(body).build()
         http.newCall(req).execute().use { r -> if (!r.isSuccessful) throw IOException("S3 PUT : HTTP ${r.code} ${r.body?.string()?.take(200)}") }
     }
 

@@ -18,7 +18,8 @@ vie privée, aucun compte, aucune télémétrie, aucune API payante.
 | Destinations **WebDAV** (NAS, Nextcloud) et **S3 compatible** (MinIO, Garage, B2, R2…), une file indépendante par destination (Q19) | ✅ |
 | **Chiffrement de bout en bout age** : clé de secours affichée une seule fois (texte + QR), seules les clés publiques restent sur le téléphone (Q23) | ✅ |
 | Preuve : SHA-256 par morceau + empreinte chaînée + **horodatage RFC 3161** gratuit du manifeste final (Q24) | ✅ |
-| Arrêt par appui long, **code d'arrêt**, **code de contrainte** (faux arrêt, l'envoi continue) (Q10) | ✅ |
+| Arrêt par appui long, **code d'arrêt**, **code de contrainte** (faux arrêt, l'envoi continue ; appui long pour le vrai arrêt) (Q10) | ✅ |
+| **Fichier unique de la prise entière** publié à l'arrêt, vérifié (durée, intégrité, espace disque) avant de remplacer les morceaux | ✅ |
 | **Alerte SMS** aux proches, avec position (Q11) ; écran assombri avec indicateur REC visible | ✅ |
 | Reprise après plantage : un segment resté en clair est chiffré avant tout envoi | ✅ |
 
@@ -45,8 +46,11 @@ Si le NAS utilise son propre certificat (cas par défaut), « Tester l'envoi » 
 
 Créez un compte réservé à l'app avec un **droit d'écriture seul** sur un dossier partagé, activez
 WebDAV (HTTPS), puis saisissez l'adresse dans Réglages → « Tester l'envoi ». Les vidéos arrivent
-dans `Temoin/<date_heure>/` : `seg_000001.mp4` (ou `.mp4.age` si chiffré), `light/` pour la version
-légère, `manifest.json` (empreintes) et `manifest.tsr` (horodatage certifié).
+dans `Temoin/<date_heure>/` :
+- `<date_heure>.mp4` (ou `.mp4.age` si chiffré) : **la vidéo entière en un seul fichier**, envoyée à l'arrêt ;
+- `morceaux/` : les morceaux pleine qualité envoyés pendant la prise (la sécurité si le téléphone est perdu) ;
+- `version-legere/` : la version légère envoyée en priorité ;
+- `manifest.json` (empreintes et durée de chaque morceau, empreinte du fichier complet) et `manifest.tsr` (horodatage certifié).
 
 Vérifier l'horodatage : `openssl ts -verify -data manifest.json -in manifest.tsr -CAfile cacert.pem -untrusted tsa.crt`
 (certificats publiés par l'autorité, par exemple freetsa.org).

@@ -38,7 +38,7 @@ class CameraRecorder(
     private val outDir: File,
     private val segmentSeconds: Int,
     private val front: Boolean,
-    private val onSegment: (File) -> Unit,
+    private val onSegment: (File, Long) -> Unit,
     private val onError: (String) -> Unit,
 ) {
     private val cm = context.getSystemService(CameraManager::class.java)
@@ -65,7 +65,7 @@ class CameraRecorder(
     val hasLight get() = light != null
 
     @SuppressLint("MissingPermission")
-    fun start(withAudio: Boolean, withLight: Boolean, lightDir: File?, onLightSegment: (File) -> Unit) {
+    fun start(withAudio: Boolean, withLight: Boolean, lightDir: File?, wholeFile: File?, onLightSegment: (File, Long) -> Unit) {
         val camId = pickCamera()
         val ch = cm.getCameraCharacteristics(camId)
         realtimeClock = ch.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE) ==
@@ -77,7 +77,7 @@ class CameraRecorder(
         codecName = if (hevc) "HEVC" else "H.264"
         val full = pickSize(ch, 1920)
         outs += makeOut("full", if (hevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC,
-            full, if (hevc) 3.0 else 5.0, outDir, orientation, withAudio, onSegment) // ≈6 / 10 Mb/s en 1080p
+            full, if (hevc) 3.0 else 5.0, outDir, orientation, withAudio, onSegment, wholeFile) // ≈6 / 10 Mb/s en 1080p
         if (withLight && lightDir != null) {
             // Version légère : H.264 (lisible partout), ≈0,7 Mb/s en 640×360, pour passer même en 4G faible.
             runCatching {
@@ -97,7 +97,7 @@ class CameraRecorder(
     }
 
     private fun makeOut(name: String, mime: String, size: Size, bitsPerPixel: Double, dir: File, orientation: Int,
-                        audio: Boolean, cb: (File) -> Unit): VideoOut {
+                        audio: Boolean, cb: (File, Long) -> Unit, whole: File? = null): VideoOut {
         val vf = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, (bitsPerPixel * size.width * size.height).toInt())
@@ -109,7 +109,7 @@ class CameraRecorder(
             enc.configure(vf, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val surface = enc.createInputSurface()
             enc.start()
-            return VideoOut(name, enc, surface, SegmentMuxer(dir, segmentSeconds * 1_000_000L, orientation, audio, cb))
+            return VideoOut(name, enc, surface, SegmentMuxer(dir, segmentSeconds * 1_000_000L, orientation, audio, whole, cb))
         } catch (e: Exception) { enc.release(); throw e }
     }
 

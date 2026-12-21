@@ -70,7 +70,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         if (Tls.hostOf(url.trim()) != Tls.hostOf(s.webdavUrl)) pin = "" // autre serveur : l'ancienne confiance ne vaut plus
         s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = pin
         s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s
-        s.segmentSeconds = seg.toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
+        s.segmentSeconds = kotlin.math.round(seg).toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
         s.lightFirst = light; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
         RecorderService.instance?.settingsChanged()
         s.stopPin = stopPin; s.duressPin = duressPin; s.alertNumbers = numbers; s.alertMessage = alertMsg; s.tsaUrl = tsa
@@ -158,7 +158,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         Section("Envoi", null)
         Toggle("Version légère envoyée en priorité", light) { light = it }
         Toggle("Pleine qualité aussi en données mobiles", fullMobile) { fullMobile = it }
-        Text("Durée des morceaux : ${seg.toInt()} s", color = Color.White)
+        Text("Durée des morceaux : ${kotlin.math.round(seg).toInt()} s", color = Color.White)
         Slider(seg, { seg = it }, valueRange = 1f..6f, steps = 4)
         Toggle("Supprimer du téléphone après confirmation de toutes les destinations", del) { del = it }
         Toggle("Caméra avant par défaut", front) { front = it }

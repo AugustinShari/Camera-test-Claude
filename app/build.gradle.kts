@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.2.3"
+        versionCode = 6
+        versionName = "0.2.4"
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -22,7 +22,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlin { jvmToolchain(21) }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // Builds reproductibles (F-Droid) : pas de métadonnées de dépendances dans l'APK
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }

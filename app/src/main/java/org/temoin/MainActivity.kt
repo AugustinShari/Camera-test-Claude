@@ -199,8 +199,16 @@ private fun HomeScreen(onSettings: () -> Unit) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { dim = true; act.setDim(true) }, enabled = showRecording, modifier = Modifier.width(120.dp)) { Text("Assombrir") }
             RecordButton(showRecording,
-                onStart = { if (decoy) RecorderState.decoy.value = false else act.requestRecord() },
-                onStop = requestStop)
+                onTap = {
+                    when {
+                        // Faux arrêt en cours : simuler un nouveau départ (chrono à zéro), l'enregistrement n'a jamais cessé.
+                        decoy -> { RecorderState.startedAt.value = System.currentTimeMillis(); RecorderState.segments.value = 0; RecorderState.decoy.value = false }
+                        !recording -> act.requestRecord()
+                    }
+                },
+                // Appui long : toujours possible tant qu'un enregistrement tourne, y compris pendant le faux arrêt.
+                onLongPress = { if (recording) requestStop() },
+                stopLabel = recording)
             OutlinedButton(onClick = { act.sendAlert() }, enabled = settings.alertNumbers.isNotBlank(), modifier = Modifier.width(120.dp)) { Text("Alerter") }
         }
         Text(if (showRecording) "Maintenir le bouton pour arrêter" else "Toucher pour filmer",
@@ -210,17 +218,17 @@ private fun HomeScreen(onSettings: () -> Unit) {
 
 /** Démarre d'un appui ; s'arrête seulement par un appui long (Q10B) pour éviter les fausses manœuvres. */
 @Composable
-private fun RecordButton(recording: Boolean, onStart: () -> Unit, onStop: () -> Unit) {
+private fun RecordButton(recording: Boolean, onTap: () -> Unit, onLongPress: () -> Unit, stopLabel: Boolean) {
+    val tap by rememberUpdatedState(onTap)
+    val longPress by rememberUpdatedState(onLongPress)
     Box(
         Modifier.size(84.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(8.dp)
             .clip(if (recording) RoundedCornerShape(10.dp) else CircleShape).background(Rec)
             .semantics {
                 contentDescription = if (recording) "Arrêter l'enregistrement, appui long" else "Filmer"
-                if (recording) onLongClick("Arrêter") { onStop(); true }
+                if (stopLabel) onLongClick("Arrêter") { onLongPress(); true }
             }
-            .pointerInput(recording) {
-                detectTapGestures(onTap = { if (!recording) onStart() }, onLongPress = { if (recording) onStop() })
-            }
+            .pointerInput(Unit) { detectTapGestures(onTap = { tap() }, onLongPress = { longPress() }) }
     )
 }
 

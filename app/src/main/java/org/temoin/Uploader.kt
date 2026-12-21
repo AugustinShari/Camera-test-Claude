@@ -37,6 +37,9 @@ class Uploader(private val context: Context, private val root: File, private val
 
     @Synchronized fun poke() { wakes.values.forEach { it.trySend(Unit) }; updateCounts() }
 
+    /** Chiffrement actif : seuls les fichiers déjà chiffrés (.age) peuvent partir. */
+    private fun encrypting() = settings.ageRecipients.any { runCatching { Age.parseRecipient(it) }.isSuccess }
+
     private fun metered() = context.getSystemService(ConnectivityManager::class.java).isActiveNetworkMetered
 
     private suspend fun loop(first: Destination, wake: Channel<Unit>) {
@@ -46,7 +49,7 @@ class Uploader(private val context: Context, private val root: File, private val
             // Relire les réglages à chaque tour : adresse, mot de passe ou certificat approuvé ont pu changer.
             val d = Destination.configured(settings).firstOrNull { it.id == id }
             if (d == null) { synchronized(this) { jobs.remove(id); wakes.remove(id) }; return }
-            val pending = UploadPlan.pending(root, d.id, metered(), settings.fullOnMobile)
+            val pending = UploadPlan.pending(root, d.id, metered(), settings.fullOnMobile, encrypting())
             if (pending.isEmpty()) { withTimeoutOrNull(5_000) { wake.receive() }; continue }
             try {
                 for (f in pending.take(5)) { // on refait le plan souvent : un nouveau segment léger passe devant
@@ -61,7 +64,9 @@ class Uploader(private val context: Context, private val root: File, private val
                 }
                 RecorderState.uploadError.value = null
                 updateCounts()
-            } catch (e: Exception) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) { // y compris OutOfMemoryError : un fichier ne doit jamais faire tomber toute la file
                 RecorderState.uploadError.value = "${d.label} : envoi en attente (${e.message}). Nouvel essai automatique."
                 withTimeoutOrNull(backoff) { wake.receive() }
                 backoff = (backoff * 2).coerceAtMost(30_000L)
@@ -71,25 +76,29 @@ class Uploader(private val context: Context, private val root: File, private val
 
     /** Suppression locale seulement quand TOUTES les destinations ont confirmé (réglage). */
     private fun cleanup(f: File) {
-        if (!settings.deleteAfterUpload || f.name == "manifest.json") return
+        if (!settings.deleteAfterUpload || !(f.name.endsWith(".mp4") || f.name.endsWith(".age"))) return
         val ids = Destination.configured(settings).map { it.id }
-        if (ids.isNotEmpty() && ids.all { File(f.parentFile, f.name + ".ok-" + it).exists() }) f.delete()
+        if (ids.isEmpty() || !ids.all { File(f.parentFile, f.name + ".ok-" + it).exists() }) return
+        f.delete()
+        // Fichier complet confirmé partout : les morceaux locaux de cette prise ne servent plus.
+        if (f.parentFile?.parentFile == root) listOf(RecorderService.SEG_DIR, RecorderService.LIGHT_DIR)
+            .forEach { d -> File(f.parentFile, d).listFiles().orEmpty().filter { it.name.endsWith(".mp4") || it.name.endsWith(".age") }.forEach { it.delete() } }
     }
 
     private fun updateCounts() {
         val ids = Destination.configured(settings).map { it.id }.ifEmpty { listOf("none") }
         RecorderState.pending.value = ids.maxOf { id ->
-            UploadPlan.pending(root, id, metered = false, fullOnMobile = true).count { !it.name.endsWith(".json") }
+            UploadPlan.pending(root, id, metered = false, fullOnMobile = true, encrypt = encrypting()).count { !it.name.endsWith(".json") }
         }
         RecorderState.waitingWifi.value = metered() && !settings.fullOnMobile &&
-            ids.any { id -> UploadPlan.pending(root, id, metered = true, fullOnMobile = false).size <
-                UploadPlan.pending(root, id, metered = false, fullOnMobile = true).size }
+            ids.any { id -> UploadPlan.pending(root, id, metered = true, fullOnMobile = false, encrypt = encrypting()).size <
+                UploadPlan.pending(root, id, metered = false, fullOnMobile = true, encrypt = encrypting()).size }
     }
 
     suspend fun drainThenIdle(onEmpty: () -> Unit) {
         while (true) {
             val ids = Destination.configured(settings).map { it.id }
-            val left = ids.sumOf { UploadPlan.pending(root, it, metered(), settings.fullOnMobile).size }
+            val left = ids.sumOf { UploadPlan.pending(root, it, metered(), settings.fullOnMobile, encrypting()).size }
             if (ids.isEmpty() || left == 0) break
             delay(3_000)
         }
@@ -97,31 +106,47 @@ class Uploader(private val context: Context, private val root: File, private val
     }
 }
 
-/** Plan d'envoi : fonctions pures sur le système de fichiers (testées sur JVM). */
+/**
+ * Plan d'envoi : fonctions pures sur le système de fichiers (testées sur JVM).
+ *
+ * Organisation d'une prise : <prise>/<prise>.mp4[.age] (fichier complet, créé à l'arrêt),
+ * <prise>/morceaux/ (pleine qualité, envoyés pendant la prise), <prise>/version-legere/,
+ * et les manifestes. Ordre : version légère, manifestes, morceaux, puis fichier complet.
+ * Une fois le fichier complet CONFIRMÉ par une destination, ce qui reste de la prise devient
+ * inutile pour elle et n'est plus envoyé. Avant cette confirmation, les morceaux font foi.
+ */
 object UploadPlan {
-    private fun isMedia(f: File) = f.isFile && (f.name.endsWith(".mp4") || f.name.endsWith(".mp4.age"))
+    private fun isMedia(f: File, encrypt: Boolean) = f.isFile && (f.name.endsWith(".mp4.age") || (!encrypt && f.name.endsWith(".mp4")))
     fun stamp(f: File) = "${f.lastModified()}:${f.length()}"
     private fun done(f: File, id: String) = File(f.parentFile, f.name + ".ok-" + id).exists()
     private fun manifestDirty(m: File, id: String) =
         m.exists() && File(m.parentFile, m.name + ".ok-" + id).let { !it.exists() || it.readText() != stamp(m) }
+    private fun media(dir: File, encrypt: Boolean) = dir.listFiles().orEmpty().filter { isMedia(it, encrypt) }.sortedBy { it.name }
 
     fun markDone(f: File, id: String, before: String) =
         File(f.parentFile, f.name + ".ok-" + id).writeText(if (f.name.endsWith(".json") || f.name.endsWith(".tsr")) before else "")
 
-    fun pending(root: File, id: String, metered: Boolean, fullOnMobile: Boolean): List<File> {
+    fun pending(root: File, id: String, metered: Boolean, fullOnMobile: Boolean, encrypt: Boolean = false): List<File> {
         val sessions = root.listFiles { f -> f.isDirectory }?.sortedBy { it.name }.orEmpty()
-        val light = ArrayList<File>(); val meta = ArrayList<File>(); val full = ArrayList<File>()
+        val light = ArrayList<File>(); val meta = ArrayList<File>(); val whole = ArrayList<File>(); val full = ArrayList<File>()
         for (s in sessions) {
-            val lightDir = File(s, "light")
-            val lightFiles = lightDir.listFiles().orEmpty().filter(::isMedia)
-            light += lightFiles.filter { !done(it, id) }.sortedBy { it.name }
+            val lightDir = File(s, RecorderService.LIGHT_DIR).takeIf { it.exists() } ?: File(s, "light") // "light" : versions 0.2.0 à 0.2.3
+            val segDir = File(s, RecorderService.SEG_DIR)
+            val lightFiles = media(lightDir, encrypt)
+            val complete = media(s, encrypt)
+            val completeDone = complete.isNotEmpty() && complete.all { done(it, id) }
             for (dir in listOf(s, lightDir)) {
                 listOf("manifest.json", "manifest.tsr").map { File(dir, it) }.filter { manifestDirty(it, id) }.forEach { meta += it }
             }
-            // La pleine qualité attend le Wi-Fi seulement si une version légère existe pour cette prise.
-            val holdFull = metered && !fullOnMobile && lightFiles.isNotEmpty()
-            if (!holdFull) full += s.listFiles().orEmpty().filter { isMedia(it) && !done(it, id) }.sortedBy { it.name }
+            if (completeDone) continue
+            light += lightFiles.filter { !done(it, id) }
+            // Les gros fichiers attendent le Wi-Fi seulement si une version légère a été produite pour cette prise
+            // (on regarde le dossier, pas les fichiers : ils peuvent avoir été supprimés après envoi).
+            val holdBig = metered && !fullOnMobile && lightDir.isDirectory && File(lightDir, "manifest.json").exists()
+            if (holdBig) continue
+            full += media(segDir, encrypt).filter { !done(it, id) }
+            whole += complete.filter { !done(it, id) }
         }
-        return light + meta + full
+        return light + meta + full + whole
     }
 }
