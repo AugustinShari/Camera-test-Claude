@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit) {
     val ctx = LocalContext.current
     val s = remember { Settings(ctx) }
     var url by remember { mutableStateOf(s.webdavUrl) }
@@ -118,6 +118,27 @@ fun SettingsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Réglages", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        val profile = Profile.of(s.profile)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Profil : ${profile?.title ?: "aucun"}", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { if (save()) onChangeProfile() }) { Text("Changer de profil") }
+        }
+        // Liste de ce qu'il reste à faire, recalculée à partir des champs en cours de saisie.
+        val todo = buildList {
+            if (!(url.startsWith("http") || pcUrl.startsWith("https://") || (s3e.startsWith("http") && s3b.isNotEmpty())))
+                add("configurer au moins une destination (NAS, ordinateur ou S3)")
+            if (profile == Profile.PROTEGE) {
+                if (recipients.isEmpty()) add("créer votre clé de secours (section Chiffrement)")
+                if (stopPin.isEmpty()) add("choisir un code d'arrêt (section Protection de l'arrêt)")
+                if (numbers.isBlank()) add("indiquer les numéros de vos proches pour l'alerte (facultatif)")
+            }
+        }
+        if (todo.isNotEmpty()) Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF2B1513))) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("À faire pour être bien protégé :", color = Color.White, fontWeight = FontWeight.SemiBold)
+                todo.forEach { Text("• $it", color = Color.White, fontSize = 14.sp) }
+            }
+        }
 
         Section("Stockage WebDAV", "NAS Synology, QNAP, TrueNAS, Nextcloud…")
         Field(url, { url = it }, "Adresse (https://…)", KeyboardType.Uri)

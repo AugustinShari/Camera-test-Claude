@@ -110,10 +110,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun App() {
-    var screen by remember { mutableStateOf("home") }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Premier lancement : choix du profil (sauf si un raccourci a déjà lancé un enregistrement).
+    var screen by remember { mutableStateOf(if (Settings(ctx).profile.isEmpty() && !RecorderState.recording.value) "profile" else "home") }
     Surface(Modifier.fillMaxSize(), color = Bg) {
         when (screen) {
-            "settings" -> SettingsScreen { screen = "home" }
+            "profile" -> ProfileScreen { p -> screen = if (p.missing(Settings(ctx)).isNotEmpty()) "settings" else "home" }
+            "settings" -> SettingsScreen(onBack = { screen = "home" }, onChangeProfile = { screen = "profile" })
             else -> HomeScreen(onSettings = { screen = "settings" })
         }
     }
@@ -175,7 +178,10 @@ private fun HomeScreen(onSettings: () -> Unit) {
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Témoin", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text("Témoin", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Profile.of(settings.profile)?.let { Text("Profil ${it.title}", color = Mute, fontSize = 13.sp) }
+            }
             TextButton(onClick = onSettings, enabled = !recording) { Text("Réglages") }
         }
         val status = when {

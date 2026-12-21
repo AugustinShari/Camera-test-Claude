@@ -33,6 +33,11 @@ class Settings(context: Context) {
     var deleteAfterUpload: Boolean
         get() = p.getBoolean("delete_after", false)
         set(v) = p.edit().putBoolean("delete_after", v).apply()
+    /** Profil d'utilisation choisi (Q2D) : "" tant qu'aucun n'a été choisi. */
+    var profile: String
+        get() = p.getString("profile", "") ?: ""
+        set(v) = p.edit().putString("profile", v).apply()
+
     /** Double caméra avant + arrière (Q15A), si le téléphone le permet. */
     var dualCamera: Boolean
         get() = p.getBoolean("dual", false)
