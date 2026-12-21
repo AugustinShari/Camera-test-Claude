@@ -112,7 +112,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Certificat du NAS approuvé (${pin.take(11)}…)", color = Mute, fontSize = 13.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { pin = "" }) { Text("Oublier") }
         }
-        Hint("Synology : activez WebDAV (Centre de paquets › WebDAV Server), puis indiquez le port HTTPS, 5006 par défaut, et un dossier partagé : https://192.168.1.10:5006/Videos")
+        Hint("Indiquez le port HTTPS de WebDAV et un dossier partagé, ex. https://192.168.1.10:5006/Videos. Synology : paquet « WebDAV Server », port 5006. TerraMaster TOS : Panneau de configuration › Services de fichiers › WebDAV (port affiché sur cette page). « Tester l'envoi » liste les dossiers disponibles en cas d'erreur.")
         Hint("Créez un compte réservé à l'app, avec un droit d'écriture seul sur un dossier : même saisi, le téléphone ne pourra pas effacer les vidéos déjà envoyées.")
 
         Section("Stockage compatible S3 (facultatif)", "MinIO ou Garage sur votre NAS, Backblaze B2, Cloudflare R2… Envoi en parallèle du NAS.")

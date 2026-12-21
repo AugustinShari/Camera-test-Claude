@@ -49,11 +49,42 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
         }
     }
 
-    /** Test de configuration : écrit un petit fichier dans le dossier de l'app. */
+    /** PROPFIND (lecture des dossiers) : renvoie le code HTTP et les noms trouvés. */
+    private fun propfind(url: String, depth: Int): Pair<Int, List<String>> {
+        val body = """<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"""
+        val r = http.newCall(Request.Builder().url(url).apply { auth?.let { header("Authorization", it) } }
+            .header("Depth", depth.toString())
+            .method("PROPFIND", body.toRequestBody("application/xml".toMediaType())).build()).execute()
+        return r.use { resp ->
+            val xml = resp.body?.string().orEmpty()
+            val hrefs = Regex("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>").findAll(xml)
+                .map { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8").trimEnd('/').substringAfterLast('/') }
+                .filter { it.isNotEmpty() }.distinct().toList()
+            resp.code to hrefs
+        }
+    }
+
+    /** Test de configuration, avec un diagnostic compréhensible en cas d'échec. */
     override fun test(): String = runCatching {
+        val (code, _) = propfind("$baseUrl/", 0)
+        when (code) {
+            207 -> {}
+            401 -> return "Échec : identifiant ou mot de passe refusé (HTTP 401)."
+            403 -> return "Échec : ce compte n'a pas le droit d'accéder à ce dossier en WebDAV (HTTP 403)."
+            404 -> {
+                val root = baseUrl.substringBefore("://") + "://" + baseUrl.substringAfter("://").substringBefore('/')
+                val (rc, names) = runCatching { propfind("$root/", 1) }.getOrDefault(0 to emptyList())
+                return if (rc == 207 && names.isNotEmpty())
+                    "Échec : dossier introuvable (HTTP 404). Dossiers proposés par le NAS : ${names.joinToString(", ")}. " +
+                        "Mettez l'un d'eux après l'adresse, en respectant les majuscules (ex. $root/${names.first()})."
+                else if (rc == 207) "Échec : dossier introuvable (HTTP 404), et aucun dossier n'est visible pour ce compte."
+                else "Échec : rien à cette adresse (HTTP 404), et la racine ne répond pas comme un serveur WebDAV (HTTP $rc) : vérifiez que WebDAV est activé et le numéro de port."
+            }
+            else -> return "Échec : le serveur répond (HTTP $code) mais pas comme un serveur WebDAV. Vérifiez que WebDAV est activé et le numéro de port."
+        }
         ensureDir(ROOT)
         http.newCall(req("$ROOT/test-connexion.txt").put("Témoin : connexion OK".toRequestBody("text/plain".toMediaType())).build())
-            .execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}") }
+            .execute().use { r -> if (!r.isSuccessful) throw IOException("écriture refusée (HTTP ${r.code})") }
         "Connexion réussie : fichier test écrit dans $ROOT/"
     }.getOrElse { "Échec : ${it.message}" }
 

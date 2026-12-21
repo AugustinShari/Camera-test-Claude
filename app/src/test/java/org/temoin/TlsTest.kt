@@ -43,3 +43,17 @@ class TlsTest {
         srv.shutdown()
     }
 }
+
+class WebDavDiagnoseTest {
+    @Test fun missingFolderListsAvailableShares() {
+        val srv = MockWebServer()
+        srv.enqueue(MockResponse().setResponseCode(404))
+        srv.enqueue(MockResponse().setResponseCode(207).setBody(
+            """<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/</D:href></D:response>""" +
+            """<D:response><D:href>/Public/</D:href></D:response><D:response><D:href>/Videos%20NAS/</D:href></D:response></D:multistatus>"""))
+        srv.start()
+        val msg = WebDavClient(srv.url("/public").toString().trimEnd('/'), "guest", "x").test()
+        assertTrue(msg, msg.contains("Public") && msg.contains("Videos NAS") && msg.contains("404"))
+        srv.shutdown()
+    }
+}
