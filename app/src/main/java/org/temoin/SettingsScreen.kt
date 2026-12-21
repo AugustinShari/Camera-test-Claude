@@ -47,6 +47,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     var seg by remember { mutableFloatStateOf(s.segmentSeconds.toFloat()) }
     var del by remember { mutableStateOf(s.deleteAfterUpload) }
     var front by remember { mutableStateOf(s.useFrontCamera) }
+    var dual by remember { mutableStateOf(s.dualCamera) }
+    val dualOk = remember { CameraRecorder.dualSupported(ctx) }
     var light by remember { mutableStateOf(s.lightFirst) }
     var fullMobile by remember { mutableStateOf(s.fullOnMobile) }
     var recipients by remember { mutableStateOf(s.ageRecipients) }
@@ -71,7 +73,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = pin
         s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s
         s.segmentSeconds = kotlin.math.round(seg).toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
-        s.lightFirst = light; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
+        s.lightFirst = light; s.dualCamera = dual; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
         RecorderService.instance?.settingsChanged()
         s.stopPin = stopPin; s.duressPin = duressPin; s.alertNumbers = numbers; s.alertMessage = alertMsg; s.tsaUrl = tsa
         return true
@@ -162,6 +164,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         Slider(seg, { seg = it }, valueRange = 1f..6f, steps = 4)
         Toggle("Supprimer du téléphone après confirmation de toutes les destinations", del) { del = it }
         Toggle("Caméra avant par défaut", front) { front = it }
+
+        Section("Double caméra", if (dualOk) "Ce téléphone annonce la prise en charge : avant et arrière filmées en même temps, dans deux fichiers séparés (1080p maximum chacune)."
+            else "Ce téléphone n'annonce pas la prise en charge : une seule caméra, avec le bouton « Changer de caméra » pendant la prise.")
+        Toggle("Filmer avec les deux caméras", dual) { dual = it }
+        Hint("En double caméra, pas de version légère : en données mobiles, la pleine qualité part directement. Si le téléphone chauffe trop, la caméra avant est coupée en premier.")
 
         Section("Protection de l'arrêt", "Sans code, l'arrêt se fait par simple appui long.")
         Field(stopPin, { stopPin = it.filter(Char::isDigit).take(8) }, "Code d'arrêt", KeyboardType.NumberPassword, secret = true)

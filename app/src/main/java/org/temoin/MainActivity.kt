@@ -132,6 +132,7 @@ private fun HomeScreen(onSettings: () -> Unit) {
     val codec by RecorderState.codec.collectAsState()
     val decoy by RecorderState.decoy.collectAsState()
     val light by RecorderState.lightActive.collectAsState()
+    val dualOn by RecorderState.dual.collectAsState()
     val encrypted by RecorderState.encrypted.collectAsState()
     val waitingWifi by RecorderState.waitingWifi.collectAsState()
     val settings = remember { Settings(act) }
@@ -191,7 +192,14 @@ private fun HomeScreen(onSettings: () -> Unit) {
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-            if (showRecording) CameraPreview() else
+            if (showRecording) {
+                CameraPreview()
+                // Bascule avant/arrière (Q16B), seulement en mode une caméra.
+                if (!dualOn) FilledTonalButton(onClick = { RecorderService.instance?.switchCamera() },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Changer de caméra") }
+                else Text("Avant + arrière", color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color(0x99000000)).padding(6.dp))
+            } else
                 Text("L'aperçu apparaît pendant l'enregistrement.\nRaccourcis : tuile « Filmer », widget, appui long sur l'icône.",
                     color = Mute, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(24.dp))
         }

@@ -35,8 +35,8 @@ object TimeStamp {
         }
         val resp = TimeStampResponse(body)
         resp.validate(req) // vérifie que la réponse correspond bien à notre empreinte
-        val out = File(manifest.parentFile, "manifest.tsr")
-        File(manifest.parentFile, "manifest.tsr.part").apply { writeBytes(resp.encoded) }.renameTo(out)
+        val out = File(manifest.parentFile, manifest.nameWithoutExtension + ".tsr")
+        File(manifest.parentFile, manifest.nameWithoutExtension + ".tsr.part").apply { writeBytes(resp.encoded) }.renameTo(out)
         return out
     }
 }

@@ -75,4 +75,14 @@ class UploadPlanTest {
         val m = File(root, "$S/manifest.json"); m.writeText("segment ajouté"); m.setLastModified(m.lastModified() + 5000)
         assertEquals(listOf("manifest.json"), names(root, UploadPlan.pending(root, "webdav", false, false)))
     }
+
+    @Test fun dualCameraFoldersAndManifestsAreSent() {
+        val root = tree()
+        val s = File(root, S)
+        File(s, "morceaux-avant").mkdirs(); File(s, "morceaux-avant/seg_000001.mp4.age").writeText("f")
+        File(s, "manifest-avant.json").writeText("fa"); File(s, "manifest-avant.tsr").writeText("ts")
+        val l = names(root, UploadPlan.pending(root, "webdav", false, false))
+        assertEquals(true, l.containsAll(listOf("morceaux-avant/seg_000001.mp4.age", "manifest-avant.json", "manifest-avant.tsr")))
+        assertEquals(true, l.indexOf("manifest-avant.json") < l.indexOf("morceaux/seg_000001.mp4.age"))
+    }
 }

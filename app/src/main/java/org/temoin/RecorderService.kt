@@ -41,7 +41,7 @@ class RecorderService : Service() {
     private var lightProof: ProofChain? = null
     /** Vrai pendant la finalisation d'une prise (fichier complet, horodatage) : le service ne doit pas s'arrêter. */
     @Volatile private var finalizing = false
-    private class Session(val dir: File, val name: String, val wholePart: File)
+    private class Session(val dir: File, val name: String, val chain: ProofChain, val frontChain: ProofChain?)
     private var session: Session? = null
     private var wakeLock: PowerManager.WakeLock? = null
     /** Empreinte + chiffrement de chaque segment, hors des fils vidéo (qui ne doivent jamais attendre). */
@@ -78,11 +78,11 @@ class RecorderService : Service() {
         val dir = File(sessionsRoot(this), name).apply { mkdirs() }
         val segDir = File(dir, SEG_DIR).apply { mkdirs() }
         val lightDir = File(dir, LIGHT_DIR)
-        val wholePart = File(dir, WHOLE_PART)
-        session = Session(dir, name, wholePart)
         val enc = settings.encrypt
         val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
         val chain = ProofChain(dir, name, enc, "full").also { proof = it }
+        val frontChain = if (settings.dualCamera) ProofChain(dir, name, enc, "avant", "manifest-avant.json") else null
+        session = Session(dir, name, chain, frontChain)
         RecorderState.error.value = null
         RecorderState.segments.value = 0
         RecorderState.encrypted.value = enc && recipients.isNotEmpty()
@@ -98,24 +98,30 @@ class RecorderService : Service() {
                 uploader.poke()
             }.onFailure { RecorderState.error.value = "Traitement d'un segment : ${it.message}" }
         }
-        val rec = CameraRecorder(this, segDir, settings.segmentSeconds, settings.useFrontCamera,
-            onSegment = { seg, d -> process(seg, d, chain, true) },
-            onError = { RecorderState.error.value = it })
+        val rec = CameraRecorder(this, settings.segmentSeconds, onError = { RecorderState.error.value = it })
         recorder = rec
-        val wantLight = settings.lightFirst
-        if (wantLight) { lightDir.mkdirs(); lightProof = ProofChain(lightDir, name, enc, "light") }
+        val main = CameraRecorder.Target(segDir, File(dir, WHOLE_PART)) { seg, d -> process(seg, d, chain, true) }
+        val light = if (settings.lightFirst) {
+            lightDir.mkdirs(); val lp = ProofChain(lightDir, name, enc, "light").also { lightProof = it }
+            CameraRecorder.Target(lightDir, null) { seg, d -> process(seg, d, lp, false) }
+        } else null
+        val front = frontChain?.let { fc ->
+            CameraRecorder.Target(File(dir, SEG_FRONT_DIR).apply { mkdirs() }, File(dir, WHOLE_FRONT_PART)) { seg, d -> process(seg, d, fc, false) }
+        }
         runCatching {
-            rec.start(withAudio = hasMic, withLight = wantLight, lightDir = lightDir, wholeFile = wholePart,
-                onLightSegment = { seg, d -> lightProof?.let { process(seg, d, it, false) } })
+            rec.start(withAudio = hasMic, front = settings.useFrontCamera, main = main, light = light,
+                frontTarget = front, wantDual = settings.dualCamera)
         }.onFailure {
             RecorderState.error.value = "Démarrage impossible : ${it.message}"
             recorder = null
             stopRecording()
             return
         }
+        RecorderState.dual.value = rec.isDual
+        if (rec.isDual) watchHeat(rec)
         RecorderState.lightActive.value = rec.hasLight
         previewSurface?.let { rec.setPreview(it) }
-        RecorderState.codec.value = rec.codecName
+        RecorderState.codec.value = rec.codecName + if (rec.isDual) " · 2 caméras" else ""
         RecorderState.startedAt.value = System.currentTimeMillis()
         RecorderState.recording.value = true
         uploader.start()
@@ -127,17 +133,22 @@ class RecorderService : Service() {
         RecorderState.recording.value = false
         RecorderState.decoy.value = false
         finalizing = true
-        val manifests = listOfNotNull(proof?.manifestFile, lightProof?.manifestFile)
-        val chain = proof
         val sess = session
+        val manifests = listOfNotNull(proof?.manifestFile, sess?.frontChain?.manifestFile, lightProof?.manifestFile)
         proof = null; lightProof = null; session = null
+        RecorderState.dual.value = false
+        stopHeatWatch()
         scope.launch {
-            rec?.stop()
+            val parts = rec?.stop().orEmpty()
             // Attendre que les derniers segments soient hachés et chiffrés.
             val exec = segExec
             exec.shutdown(); exec.awaitTermination(30, TimeUnit.SECONDS)
             segExec = Executors.newSingleThreadExecutor()
-            if (sess != null && chain != null) publishComplete(sess, chain)
+            if (sess != null) {
+                val (frontParts, mainParts) = parts.partition { it.name.startsWith(WHOLE_FRONT_PART.removeSuffix(".part")) }
+                publishComplete(sess.dir, sess.name, mainParts.sortedBy { partIndex(it) }, sess.chain)
+                sess.frontChain?.let { publishComplete(sess.dir, sess.name + "-avant", frontParts.sortedBy { partIndex(it) }, it) }
+            }
             // Horodatage certifié du manifeste final (Q24). Sans réseau : la vidéo reste valable, sans ce sceau.
             for (m in manifests.filter { it.exists() }) {
                 runCatching { TimeStamp.stampFile(settings.tsaUrl, m) }
@@ -154,35 +165,58 @@ class RecorderService : Service() {
      * Fichier unique de la prise entière : empreinte ajoutée au manifeste (donc couverte par l'horodatage),
      * puis chiffrement éventuel, puis publication sous un nom en .mp4 que la file d'envoi reconnaît.
      */
-    private fun publishComplete(sess: Session, chain: ProofChain) {
-        val part = sess.wholePart
-        if (!part.exists() || part.length() == 0L) return
+    private fun publishComplete(dir: File, base: String, parts: List<File>, chain: ProofChain) {
+        if (parts.isEmpty()) return
         runCatching {
-            val durMs = runCatching {
+            fun duration(f: File) = runCatching {
                 android.media.MediaMetadataRetriever().use { r ->
-                    r.setDataSource(part.path)
+                    r.setDataSource(f.path)
                     r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0L
                 }
             }.getOrDefault(0L)
-            // Ne publier que si le fichier est lisible et couvre bien toute la prise (sinon les morceaux font foi).
+            val durations = parts.map { duration(it) }
+            // Ne publier que si chaque partie est lisible et si l'ensemble couvre toute la prise (sinon les morceaux font foi).
             val expected = chain.totalDurationMs()
-            if (durMs <= 0 || durMs < expected - (settings.segmentSeconds * 1000L + 2000)) {
-                part.delete(); RecorderState.error.value = "Fichier complet incomplet : non publié, les morceaux font foi"; return
+            if (durations.any { it <= 0 } || durations.sum() < expected - (settings.segmentSeconds * 1000L + 2000) * parts.size) {
+                parts.forEach { it.delete() }; RecorderState.error.value = "Fichier complet incomplet : non publié, les morceaux font foi"; return
             }
-            val recipientsCheck = settings.ageRecipients.isNotEmpty()
-            if (recipientsCheck && sess.dir.usableSpace < part.length() + 200L * 1024 * 1024) {
-                part.delete(); RecorderState.error.value = "Espace insuffisant pour chiffrer le fichier complet : les morceaux font foi"; return
-            }
-            val fileName = "${sess.name}.mp4"
-            chain.addComplete(fileName, ProofChain.sha256(part), part.length(), durMs)
             val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
-            if (recipients.isNotEmpty()) {
-                val tmp = File(sess.dir, "$fileName.age.part")
-                Age.encryptFile(part, tmp, recipients)
-                if (tmp.renameTo(File(sess.dir, "$fileName.age"))) part.delete()
-            } else part.renameTo(File(sess.dir, fileName))
+            if (recipients.isNotEmpty() && dir.usableSpace < parts.sumOf { it.length() } + 200L * 1024 * 1024) {
+                parts.forEach { it.delete() }; RecorderState.error.value = "Espace insuffisant pour chiffrer le fichier complet : les morceaux font foi"; return
+            }
+            parts.forEachIndexed { i, part ->
+                val fileName = if (parts.size == 1) "$base.mp4" else "$base-partie${i + 1}.mp4"
+                chain.addComplete(fileName, ProofChain.sha256(part), part.length(), durations[i])
+                if (recipients.isNotEmpty()) {
+                    val tmp = File(dir, "$fileName.age.part")
+                    Age.encryptFile(part, tmp, recipients)
+                    if (tmp.renameTo(File(dir, "$fileName.age"))) part.delete()
+                } else part.renameTo(File(dir, fileName))
+            }
         }.onFailure { RecorderState.error.value = "Fichier complet : ${it.message} (les morceaux restent disponibles)" }
     }
+
+    private fun partIndex(f: File) = Regex("-(\\d+)\\.part$").find(f.name)?.groupValues?.get(1)?.toInt() ?: 1
+
+    // --- Chauffe (Q17C) : en double caméra, la caméra avant est coupée en premier ---
+    private var heatListener: PowerManager.OnThermalStatusChangedListener? = null
+    private fun watchHeat(rec: CameraRecorder) {
+        val pm = getSystemService(PowerManager::class.java)
+        val l = PowerManager.OnThermalStatusChangedListener { status ->
+            if (status >= PowerManager.THERMAL_STATUS_SEVERE && rec.isDual) {
+                rec.dropFront("Téléphone trop chaud : caméra avant coupée, la caméra arrière continue")
+                RecorderState.dual.value = false
+            }
+        }
+        heatListener = l
+        pm.addThermalStatusListener(mainExecutor, l)
+    }
+    private fun stopHeatWatch() {
+        heatListener?.let { getSystemService(PowerManager::class.java).removeThermalStatusListener(it) }
+        heatListener = null
+    }
+
+    fun switchCamera() { recorder?.switchCamera() }
 
     /** Chiffre un segment vers les clés publiques, puis efface la version en clair (Q23). */
     private fun sealFile(seg: File, recipients: List<ByteArray>) {
@@ -194,7 +228,7 @@ class RecorderService : Service() {
     /** Après un plantage : ne jamais envoyer en clair un segment qui aurait dû être chiffré. */
     private fun recoverPlaintext() {
         // Fichier complet d'une prise interrompue par un plantage : inutilisable, les morceaux font foi.
-        sessionsRoot(this).walkTopDown().filter { it.name == WHOLE_PART && it.lastModified() < createdAt }.forEach { it.delete() }
+        sessionsRoot(this).walkTopDown().filter { it.name.startsWith(".video-complete") && it.name.endsWith(".part") && it.lastModified() < createdAt }.forEach { it.delete() }
         sessionsRoot(this).walkTopDown().filter { it.name.endsWith(".age.part") && it.lastModified() < createdAt && !finalizing }.forEach { it.delete() }
         val recipients = settings.ageRecipients.mapNotNull { runCatching { Age.parseRecipient(it) }.getOrNull() }
         if (recipients.isEmpty()) return
@@ -254,6 +288,8 @@ class RecorderService : Service() {
         const val SEG_DIR = "morceaux"
         const val LIGHT_DIR = "version-legere"
         const val WHOLE_PART = ".video-complete.part"
+        const val SEG_FRONT_DIR = "morceaux-avant"
+        const val WHOLE_FRONT_PART = ".video-complete-avant.part"
         @Volatile var instance: RecorderService? = null
         @Volatile var previewSurface: Surface? = null
 

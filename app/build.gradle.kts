@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.2.4"
+        versionCode = 7
+        versionName = "0.3.0"
     }
     // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
     // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.

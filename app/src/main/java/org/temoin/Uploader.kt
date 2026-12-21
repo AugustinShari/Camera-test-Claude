@@ -131,12 +131,14 @@ object UploadPlan {
         val light = ArrayList<File>(); val meta = ArrayList<File>(); val whole = ArrayList<File>(); val full = ArrayList<File>()
         for (s in sessions) {
             val lightDir = File(s, RecorderService.LIGHT_DIR).takeIf { it.exists() } ?: File(s, "light") // "light" : versions 0.2.0 à 0.2.3
-            val segDir = File(s, RecorderService.SEG_DIR)
+            // morceaux/ (caméra principale) et morceaux-avant/ (double caméra)
+            val segDirs = s.listFiles { f -> f.isDirectory && f.name.startsWith(RecorderService.SEG_DIR) }.orEmpty().sortedBy { it.name }
             val lightFiles = media(lightDir, encrypt)
             val complete = media(s, encrypt)
             val completeDone = complete.isNotEmpty() && complete.all { done(it, id) }
             for (dir in listOf(s, lightDir)) {
-                listOf("manifest.json", "manifest.tsr").map { File(dir, it) }.filter { manifestDirty(it, id) }.forEach { meta += it }
+                dir.listFiles { f -> f.isFile && f.name.startsWith("manifest") && (f.name.endsWith(".json") || f.name.endsWith(".tsr")) }
+                    .orEmpty().sortedBy { it.name }.filter { manifestDirty(it, id) }.forEach { meta += it }
             }
             if (completeDone) continue
             light += lightFiles.filter { !done(it, id) }
@@ -144,7 +146,7 @@ object UploadPlan {
             // (on regarde le dossier, pas les fichiers : ils peuvent avoir été supprimés après envoi).
             val holdBig = metered && !fullOnMobile && lightDir.isDirectory && File(lightDir, "manifest.json").exists()
             if (holdBig) continue
-            full += media(segDir, encrypt).filter { !done(it, id) }
+            segDirs.forEach { d -> full += media(d, encrypt).filter { !done(it, id) } }
             whole += complete.filter { !done(it, id) }
         }
         return light + meta + full + whole

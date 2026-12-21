@@ -12,11 +12,15 @@ import java.nio.ByteBuffer
  * le temps de recevoir le son qui lui appartient. Un segment n'apparaît sous son nom
  * final (.mp4) qu'une fois complet : un téléphone arraché ne laisse donc jamais de
  * fichier corrompu dans la file d'envoi, au pire un .part non envoyé.
+ *
+ * En plus, la prise entière est écrite dans un fichier unique ([wholeFile]). Si la caméra change
+ * en cours de prise (avant ↔ arrière), l'orientation change : un nouveau segment et une nouvelle
+ * « partie » du fichier complet commencent à la première image clé de la nouvelle caméra.
  */
 class SegmentMuxer(
     private val dir: File,
     private val segmentUs: Long,
-    private val orientation: Int,
+    private var orientation: Int,
     private val expectAudio: Boolean,
     /** Si non nul : la prise ENTIÈRE est aussi écrite dans ce fichier unique (finalisé à l'arrêt). */
     private val wholeFile: File? = null,
@@ -26,38 +30,58 @@ class SegmentMuxer(
         var samples = 0
         var lastUs = startUs
     }
-    private var whole: Seg? = null
-    /** Une seule erreur d'écriture suffit à abandonner le fichier complet : un fichier tronqué ne doit jamais être publié. */
-    private var wholeFailed = false
 
     private var videoFormat: MediaFormat? = null
     private var audioFormat: MediaFormat? = null
     private var current: Seg? = null
     private var previous: Seg? = null
     private var index = 0
+    private var whole: Seg? = null
+    private var wholeIndex = 0
+    private val wholeDone = ArrayList<File>()
+    /** Une seule erreur d'écriture suffit à abandonner le fichier complet : un fichier tronqué ne doit jamais être publié. */
+    private var wholeFailed = false
+    private var pendingOrientation: Int? = null
+    private var switchAfterUs = Long.MAX_VALUE
 
     @Synchronized fun setVideoFormat(f: MediaFormat) { videoFormat = f }
     @Synchronized fun setAudioFormat(f: MediaFormat) { audioFormat = f }
 
+    /** Nouvelle orientation, appliquée à la première image clé postérieure à [afterUs]. */
+    @Synchronized fun changeOrientation(newOrientation: Int, afterUs: Long) {
+        if (newOrientation == orientation && pendingOrientation == null) return
+        pendingOrientation = newOrientation; switchAfterUs = afterUs
+    }
+
     @Synchronized
     fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+        val pts = info.presentationTimeUs
+        val switching = pendingOrientation != null && key && pts >= switchAfterUs
         val cur = current
         if (cur == null) {
             if (!key || videoFormat == null || (expectAudio && audioFormat == null)) return
-            current = open(info.presentationTimeUs)
-        } else if (key && info.presentationTimeUs - cur.startUs >= segmentUs * 95 / 100) {
+            pendingOrientation?.let { orientation = it; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE }
+            current = open(pts)
+        } else if (switching || (key && pts - cur.startUs >= segmentUs * 95 / 100)) {
             closeSeg(previous)
             previous = cur
-            current = open(info.presentationTimeUs)
+            if (switching) {
+                orientation = pendingOrientation!!; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE
+                closeWhole()
+                openWhole(pts)
+            }
+            current = open(pts)
+        } else if (pendingOrientation != null && pts >= switchAfterUs) {
+            return // images de la nouvelle caméra avant sa première image clé : écartées (rotation encore inconnue)
         }
         val seg = current ?: return
         seg.muxer.writeSampleData(seg.v, buf, info)
         seg.samples++
-        seg.lastUs = maxOf(seg.lastUs, info.presentationTimeUs)
-        whole?.let { w -> runCatching { w.muxer.writeSampleData(w.v, buf, info); w.samples++; w.lastUs = info.presentationTimeUs }.onFailure { abandonWhole() } }
+        seg.lastUs = maxOf(seg.lastUs, pts)
+        whole?.let { w -> runCatching { w.muxer.writeSampleData(w.v, buf, info); w.samples++; w.lastUs = pts }.onFailure { abandonWhole() } }
         // Si le son n'arrive plus, ne pas garder l'ancien segment ouvert indéfiniment.
-        previous?.let { if (info.presentationTimeUs - seg.startUs > 500_000) { closeSeg(it); previous = null } }
+        previous?.let { if (pts - seg.startUs > 500_000) { closeSeg(it); previous = null } }
     }
 
     @Synchronized
@@ -76,17 +100,30 @@ class SegmentMuxer(
         whole?.let { w -> if (w.a >= 0 && info.presentationTimeUs >= w.startUs) runCatching { w.muxer.writeSampleData(w.a, buf, info) }.onFailure { abandonWhole() } }
     }
 
+    /** Ferme tout ; renvoie les parties du fichier complet, valides et dans l'ordre (vide si une erreur est survenue). */
     @Synchronized
-    fun finish() {
+    fun finish(): List<File> {
         closeSeg(previous); previous = null
         closeSeg(current); current = null
-        whole?.let { w ->
-            // Le fichier complet garde son nom provisoire : le service le vérifie, le hache, le chiffre puis le publie.
-            val ok = !wholeFailed && w.samples > 0 && runCatching { w.muxer.stop() }.isSuccess
-            runCatching { w.muxer.release() }
-            if (!ok) w.part.delete()
-        }
+        closeWhole()
+        if (wholeFailed) { wholeDone.forEach { it.delete() }; wholeDone.clear() }
+        return wholeDone.toList()
+    }
+
+    private fun openWhole(startUs: Long) {
+        val wf = wholeFile ?: return
+        if (wholeFailed) return
+        wholeIndex++
+        val f = if (wholeIndex == 1) wf else File(wf.parentFile, wf.name.removeSuffix(".part") + "-$wholeIndex.part")
+        whole = runCatching { openAt(f, startUs) }.getOrElse { wholeFailed = true; null }
+    }
+
+    private fun closeWhole() {
+        val w = whole ?: return
         whole = null
+        val ok = !wholeFailed && w.samples > 0 && runCatching { w.muxer.stop() }.isSuccess
+        runCatching { w.muxer.release() }
+        if (ok) wholeDone += w.part else { w.part.delete(); if (w.samples > 0) wholeFailed = true }
     }
 
     private fun abandonWhole() {
@@ -98,8 +135,7 @@ class SegmentMuxer(
     }
 
     private fun open(startUs: Long): Seg {
-        val wf = wholeFile
-        if (index == 0 && wf != null) whole = runCatching { openAt(wf, startUs) }.getOrNull()
+        if (index == 0) openWhole(startUs)
         // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
         if (whole != null && dir.usableSpace < 600L * 1024 * 1024) abandonWhole()
         index++

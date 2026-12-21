@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.2.4.
+Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.3.0.
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -13,8 +13,8 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, ver
 ## Priorités (QCM du 21/12/2026), dans l'ordre de travail
 | # | Chantier | État |
 |---|---|---|
-| 1 | Compilation automatique GitHub Actions (APK + pré-version « derniere-version ») | en cours |
-| 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | à faire |
+| 1 | Compilation automatique GitHub Actions (APK + pré-version « derniere-version ») | fait (0.2.4+) |
+| 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
 | 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | à faire |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | à faire |
 | 5 | Historique local des prises et de leur état d'envoi | à faire |
@@ -40,9 +40,13 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
 - `RecorderService` : service au premier plan ; hachage/chiffrement des morceaux, publication du fichier complet, horodatage.
 - `Uploader` / `UploadPlan` : une file par destination (WebDAV, S3), ordre légère → manifestes → morceaux → complet.
 - `Age` (chiffrement), `ProofChain` (empreintes chaînées), `TimeStamp` (RFC 3161), `Tls` (épinglage certificat NAS).
-- Arborescence d'une prise : `<prise>/<prise>.mp4[.age]`, `morceaux/`, `version-legere/`, `manifest.json`, `manifest.tsr`.
+- Arborescence d'une prise : `<prise>/<prise>.mp4[.age]` (ou `-partieN` après bascule), `<prise>-avant.mp4` (double caméra),
+  `morceaux/`, `morceaux-avant/`, `version-legere/`, `manifest*.json`, `manifest*.tsr`.
+- Prochaine étape : n° 3, logiciel d'ordinateur (vérification + pair à pair).
 
 ## Journal
+- 0.3.0 : double caméra (morceaux-avant/, <prise>-avant.mp4, manifest-avant.json), bascule avant/arrière en cours de prise
+  (nouvelle partie du fichier complet : <prise>-partie2.mp4), caméra avant coupée en cas de chauffe, CI GitHub.
 - 0.2.4 : fichier complet unique, durée de morceau arrondie, vrai arrêt depuis le code de contrainte, corrections de revue.
 - 0.2.3 : sessions caméra périmées, file d'envoi aux réglages figés.
 - 0.2.2 : diagnostic WebDAV (liste des dossiers). 0.2.1 : épinglage du certificat du NAS.

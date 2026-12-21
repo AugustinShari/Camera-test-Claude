@@ -33,6 +33,10 @@ class Settings(context: Context) {
     var deleteAfterUpload: Boolean
         get() = p.getBoolean("delete_after", false)
         set(v) = p.edit().putBoolean("delete_after", v).apply()
+    /** Double caméra avant + arrière (Q15A), si le téléphone le permet. */
+    var dualCamera: Boolean
+        get() = p.getBoolean("dual", false)
+        set(v) = p.edit().putBoolean("dual", v).apply()
     var useFrontCamera: Boolean
         get() = p.getBoolean("front", false)
         set(v) = p.edit().putBoolean("front", v).apply()

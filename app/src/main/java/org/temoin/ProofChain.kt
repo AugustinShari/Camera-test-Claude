@@ -16,10 +16,11 @@ class ProofChain(
     private val session: String,
     private val encrypted: Boolean,
     private val variant: String,
+    manifestName: String = "manifest.json",
 ) {
-    private val manifest = File(manifestDir, "manifest.json")
+    private val manifest = File(manifestDir, manifestName)
     private val segments = JSONArray()
-    private var complete: JSONObject? = null
+    private val complete = JSONArray()
     private var chain = ByteArray(32)
 
     val manifestFile get() = manifest
@@ -45,10 +46,10 @@ class ProofChain(
     /** Fichier unique de la prise entière (empreinte de la vidéo en clair). */
     @Synchronized
     fun addComplete(name: String, sha256: ByteArray, bytes: Long, durationMs: Long): File {
-        complete = JSONObject().apply {
+        complete.put(JSONObject().apply {
             put("file", name); put("bytes", bytes); put("durationMs", durationMs); put("sha256", sha256.hex())
-            put("note", "même vidéo que la suite des segments, réunie en un seul fichier")
-        }
+            put("note", "même vidéo que la suite des segments, réunie en un seul fichier (une partie par changement de caméra)")
+        })
         return write()
     }
 
@@ -60,9 +61,9 @@ class ProofChain(
             put("encrypted", if (encrypted) "age v1 (X25519) — les empreintes portent sur la vidéo déchiffrée" else "non")
             put("algorithm", "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls")
             put("segments", segments)
-            complete?.let { put("complete", it) }
+            if (complete.length() > 0) put("complete", complete)
         }
-        val tmp = File(manifestDir, "manifest.json.part")
+        val tmp = File(manifestDir, manifest.name + ".part")
         tmp.writeText(doc.toString(2))
         tmp.renameTo(manifest)
         return manifest
