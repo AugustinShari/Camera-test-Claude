@@ -1,0 +1,15 @@
+package org.temoin
+
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** État partagé entre le service d'enregistrement et l'interface. */
+object RecorderState {
+    val recording = MutableStateFlow(false)
+    val startedAt = MutableStateFlow(0L)
+    val segments = MutableStateFlow(0)
+    val pending = MutableStateFlow(0)
+    val uploaded = MutableStateFlow(0)
+    val uploadError = MutableStateFlow<String?>(null)
+    val error = MutableStateFlow<String?>(null)
+    val codec = MutableStateFlow("")
+}

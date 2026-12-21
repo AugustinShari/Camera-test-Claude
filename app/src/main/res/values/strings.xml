@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Témoin</string>
+    <string name="tile_label">Filmer</string>
+    <string name="shortcut_record">Filmer</string>
+    <string name="shortcut_record_long">Filmer et envoyer tout de suite</string>
+    <string name="widget_desc">Un appui pour filmer et envoyer</string>
+</resources>
