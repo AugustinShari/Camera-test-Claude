@@ -41,6 +41,8 @@ gradle assembleDebug
 
 ## Configurer le NAS
 
+Si le NAS utilise son propre certificat (cas par défaut), « Tester l'envoi » affiche son empreinte : comparez-la avec celle du NAS puis approuvez-la. L'app ne fera confiance qu'à ce certificat-là.
+
 Créez un compte réservé à l'app avec un **droit d'écriture seul** sur un dossier partagé, activez
 WebDAV (HTTPS), puis saisissez l'adresse dans Réglages → « Tester l'envoi ». Les vidéos arrivent
 dans `Temoin/<date_heure>/` : `seg_000001.mp4` (ou `.mp4.age` si chiffré), `light/` pour la version

@@ -59,13 +59,16 @@ fun SettingsScreen(onBack: () -> Unit) {
     var result by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
     var newKey by remember { mutableStateOf<Age.Identity?>(null) }
+    var pin by remember { mutableStateOf(s.webdavPin) }
+    var certOffer by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = rememberCoroutineScope()
 
     fun save(): Boolean {
         if (duressPin.isNotEmpty() && duressPin == stopPin) { pinError = "Le code de contrainte doit être différent du code d'arrêt"; return false }
         if (duressPin.isNotEmpty() && stopPin.isEmpty()) { pinError = "Définissez d'abord un code d'arrêt"; return false }
         pinError = null
-        s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass
+        if (Tls.hostOf(url.trim()) != Tls.hostOf(s.webdavUrl)) pin = "" // autre serveur : l'ancienne confiance ne vaut plus
+        s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = pin
         s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s
         s.segmentSeconds = seg.toInt(); s.deleteAfterUpload = del; s.useFrontCamera = front
         s.lightFirst = light; s.fullOnMobile = fullMobile; s.ageRecipients = recipients
@@ -73,6 +76,25 @@ fun SettingsScreen(onBack: () -> Unit) {
         return true
     }
     BackHandler { if (save()) onBack() }
+
+    certOffer?.let { (fp, subject) ->
+        AlertDialog(onDismissRequest = { certOffer = null },
+            title = { Text("Certificat non reconnu") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Le NAS utilise un certificat qu'il a créé lui-même (normal pour un NAS à la maison). Comparez cette empreinte avec celle affichée par le NAS avant de lui faire confiance :")
+                    SelectionContainer { Text(fp, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                    Text(subject, color = Mute, fontSize = 12.sp)
+                    Text("Synology : Panneau de configuration › Sécurité › Certificat › (certificat utilisé) › Détails. QNAP : Panneau de configuration › Sécurité › Certificat SSL.", color = Mute, fontSize = 13.sp)
+                    Text("Si l'empreinte change un jour, l'app refusera la connexion et vous préviendra.", color = Mute, fontSize = 13.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = {
+                pin = fp; certOffer = null; save(); result = "Test en cours…"
+                scope.launch { result = withContext(Dispatchers.IO) { Destination.configured(s).joinToString("\n") { it.test() } } }
+            }) { Text("Faire confiance et réessayer") } },
+            dismissButton = { TextButton(onClick = { certOffer = null }) { Text("Annuler") } })
+    }
 
     newKey?.let { id -> RecoveryKeyDialog(id, onCancel = { newKey = null }, onConfirm = {
         recipients = recipients + id.recipient; newKey = null; save()
@@ -86,6 +108,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         Field(url, { url = it }, "Adresse (https://…)", KeyboardType.Uri)
         Field(user, { user = it }, "Utilisateur")
         Field(pass, { pass = it }, "Mot de passe", KeyboardType.Password, secret = true)
+        if (pin.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Certificat du NAS approuvé (${pin.take(11)}…)", color = Mute, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { pin = "" }) { Text("Oublier") }
+        }
+        Hint("Synology : activez WebDAV (Centre de paquets › WebDAV Server), puis indiquez le port HTTPS, 5006 par défaut, et un dossier partagé : https://192.168.1.10:5006/Videos")
         Hint("Créez un compte réservé à l'app, avec un droit d'écriture seul sur un dossier : même saisi, le téléphone ne pourra pas effacer les vidéos déjà envoyées.")
 
         Section("Stockage compatible S3 (facultatif)", "MinIO ou Garage sur votre NAS, Backblaze B2, Cloudflare R2… Envoi en parallèle du NAS.")
@@ -103,6 +130,11 @@ fun SettingsScreen(onBack: () -> Unit) {
                 result = withContext(Dispatchers.IO) {
                     Destination.configured(s).joinToString("\n") { it.test() }.ifEmpty { "Aucun stockage configuré." }
                 }
+                if (Tls.isCertError(result) && s.webdavConfigured) {
+                    val probe = withContext(Dispatchers.IO) { Tls.probe(s.webdavUrl) }
+                    if (probe != null) certOffer = probe
+                }
+                lanHint(s.webdavUrl)?.let { result += "\n\n" + it }
             }
         }) { Text("Tester l'envoi") }
         if (result.isNotEmpty()) Text(result, color = Color.White, fontSize = 14.sp)
@@ -177,6 +209,19 @@ private fun RecoveryKeyDialog(id: Age.Identity, onCancel: () -> Unit, onConfirm:
         },
         confirmButton = { TextButton(onClick = onConfirm, enabled = saved) { Text("Activer le chiffrement") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Annuler") } })
+}
+
+/** Conseils quand l'adresse vise le réseau local. */
+private fun lanHint(url: String): String? {
+    val u = runCatching { java.net.URI(url) }.getOrNull() ?: return null
+    val host = u.host ?: return null
+    val lan = host.startsWith("192.168.") || host.startsWith("10.") || Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host) || host.endsWith(".local")
+    if (!lan) return null
+    val tips = mutableListOf<String>()
+    if (u.port == -1) tips += "Aucun port indiqué : sur Synology, WebDAV en HTTPS écoute sur le port 5006 (https://$host:5006/dossier)."
+    if (u.path.isNullOrBlank() || u.path == "/") tips += "Indiquez un dossier partagé après l'adresse (ex. /Videos)."
+    tips += "Attention : $host n'est joignable que sur le Wi-Fi de la maison. Dehors, les vidéos attendront votre retour (voir l'accès à distance ou un stockage cloud)."
+    return tips.joinToString("\n")
 }
 
 private fun qrBitmap(text: String, size: Int): Bitmap {

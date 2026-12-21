@@ -12,7 +12,7 @@ interface Destination {
 
     companion object {
         fun configured(s: Settings): List<Destination> = buildList {
-            if (s.webdavConfigured) add(WebDavClient(s.webdavUrl, s.webdavUser, s.webdavPassword))
+            if (s.webdavConfigured) add(WebDavClient(s.webdavUrl, s.webdavUser, s.webdavPassword, s.webdavPin))
             if (s.s3Configured) add(S3Client(s.s3Endpoint, s.s3Region, s.s3Bucket, s.s3AccessKey, s.s3SecretKey))
         }
     }

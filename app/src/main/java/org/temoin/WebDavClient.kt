@@ -15,16 +15,11 @@ import java.util.concurrent.TimeUnit
  * Gratuit, sans API payante : seulement des requêtes HTTP(S) standard.
  * Droit d'écriture seul suffisant : l'app ne supprime jamais rien côté serveur (Q10C).
  */
-class WebDavClient(private val baseUrl: String, user: String, pass: String) : Destination {
+class WebDavClient(private val baseUrl: String, user: String, pass: String, pin: String = "") : Destination {
     override val id = "webdav"
     override val label = "NAS / WebDAV"
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass) else null
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val http = Tls.client(pin)
     private val made = HashSet<String>()
 
     private fun req(path: String) = Request.Builder().url("$baseUrl/$path").apply { auth?.let { header("Authorization", it) } }

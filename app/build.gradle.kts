@@ -11,8 +11,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
     buildTypes {
         release { isMinifyEnabled = false }
@@ -44,4 +44,6 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
     implementation("com.google.zxing:core:3.5.3") // QR code de la clé de secours (Apache-2.0)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }

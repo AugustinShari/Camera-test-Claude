@@ -23,6 +23,10 @@ class Settings(context: Context) {
     var webdavPassword: String
         get() = p.getString("webdav_pass", null)?.let { decrypt(it) } ?: ""
         set(v) = p.edit().putString("webdav_pass", encrypt(v)).apply()
+    /** Empreinte SHA-256 du certificat auto-signé du NAS, vérifiée par l'utilisateur. */
+    var webdavPin: String
+        get() = p.getString("webdav_pin", "") ?: ""
+        set(v) = p.edit().putString("webdav_pin", v.trim()).apply()
     var segmentSeconds: Int
         get() = p.getInt("segment_s", 2)
         set(v) = p.edit().putInt("segment_s", v.coerceIn(1, 6)).apply()
