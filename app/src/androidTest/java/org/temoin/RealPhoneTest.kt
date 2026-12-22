@@ -36,7 +36,7 @@ abstract class HandsOnTest {
         while (true) {
             d.wait(Until.findObject(what), 1500)?.let { return it }
             if (System.nanoTime() > end) { shot("introuvable"); throw AssertionError("introuvable à l'écran : $what") }
-            d.swipe(d.displayWidth / 2, d.displayHeight * 3 / 4, d.displayWidth / 2, d.displayHeight / 3, 20)
+            d.swipe(d.displayWidth / 2, d.displayHeight * 11 / 20, d.displayWidth / 2, d.displayHeight / 5, 20) // au-dessus du clavier : y glisser le doigt taperait des mots
         }
     }
     protected fun tap(text: String) {

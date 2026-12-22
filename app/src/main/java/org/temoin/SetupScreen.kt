@@ -204,12 +204,18 @@ private fun PcStep(onBack: () -> Unit) {
         Numbered(2, "Ouvrez le logiciel : un QR code s'affiche tout de suite.")
         Numbered(3, "Scannez-le avec ce téléphone.")
         Button(onClick = { status = null; scanning = true }, modifier = Modifier.fillMaxWidth()) { Text("Scanner le QR code") }
-        status?.let { Text(it, color = if (ok) Ok else Warn, fontSize = 15.sp) }
+        if (!paste) status?.let { Text(it, color = if (ok) Ok else Warn, fontSize = 15.sp) }
         if (s.pcConfigured) key(paired) { OutsideCard(s) { status = null; scanning = true } }
         TextButton(onClick = { paste = !paste }) { Text("Pas de caméra ? Coller le code") }
         if (paste) {
-            OutlinedTextField(pasted, { pasted = it }, label = { Text("Code temoin://…") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { pair(pasted) }, enabled = pasted.isNotBlank()) { Text("Relier") }
+            // Ni correction ni suggestion : le clavier abîmerait le code. Il se referme ensuite, et la réponse s'affiche juste sous le bouton.
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            fun go() { focus.clearFocus(); pair(pasted) }
+            OutlinedTextField(pasted, { pasted = it; status = null }, label = { Text("Code temoin://…") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (pasted.isNotBlank()) go() }))
+            Button(onClick = { go() }, enabled = pasted.isNotBlank()) { Text("Relier") }
+            status?.let { Text(it, color = if (ok) Ok else Warn, fontSize = 15.sp) }
         }
         Text("Rien n'est à recopier : l'adresse, le mot de passe et l'identité de l'ordinateur sont dans le QR code. Un ordinateur qui se ferait passer pour le vôtre serait refusé.", color = Mute, fontSize = 13.sp)
     }

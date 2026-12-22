@@ -21,8 +21,8 @@ téléphone ──[4G imitée]── opérateur (NAT strict) ── Internet (co
 - **Vrais** : les clients Tailscale officiels, le code d'envoi de l'application, le logiciel d'ordinateur, le chiffrement, l'assemblage.
 - **Imités** : la 4G (`lien4g.go` : délai, pertes, débit, coupures), la box et l'opérateur (Linux), les serveurs de Tailscale
   (remplacés par Headscale), la caméra (images d'essai de 2 s : 8 Mb/s en HD, 0,7 Mb/s en version légère).
-- **Jamais vérifiés ici** : Android lui-même (mise en veille, changement d'antenne, réglage des connexions), une vraie 4G, une vraie box,
-  les relais publics de Tailscale, Windows et Mac.
+- **Jamais vérifiés** : un vrai téléphone (mise en veille, changement d'antenne, chaleur, caméras réelles), une vraie 4G, une vraie box,
+  les relais publics de Tailscale, Windows et Mac. Android lui-même est essayé à part, sur téléphone virtuel : voir plus bas.
 
 Un essai de fiabilité est réussi si chaque morceau arrive identique, octet pour octet, et si la vidéo assemblée est un seul fichier qui
 contient toutes les images filmées.

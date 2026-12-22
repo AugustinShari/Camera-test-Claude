@@ -54,3 +54,112 @@ jobs:
         with:
           name: android-${{ matrix.api }}
           path: resultats-android/
+
+  # Le téléphone et l'ordinateur sur deux réseaux différents, reliés par la vraie app Tailscale (compilée depuis ses sources officielles).
+  app-tailscale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VERSION: e2465cc6d288e5c556feb44a556804799be7849e
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: tailscale.apk
+          key: tailscale-apk-e2465cc6d288
+      - uses: actions/checkout@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          repository: tailscale/tailscale-android
+          ref: ${{ env.VERSION }}
+          path: source
+      - uses: actions/setup-java@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Compilation
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: source
+        run: |
+          make libtailscale version GOMOBILE_TARGET=android/amd64
+          (cd android && ./gradlew --no-daemon -q assembleDebug)
+          cp android/build/outputs/apk/debug/android-debug.apk ../tailscale.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-tailscale
+          path: tailscale.apk
+
+  serveurs-tailscale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: programmes
+          key: serveurs-tailscale-1.106.7-headscale-0.29.8
+      - uses: actions/setup-go@v5
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          go-version: stable
+          cache: false
+      - name: Compilation
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p programmes; export GOBIN=$PWD/programmes GOFLAGS=-mod=mod GOTOOLCHAIN=auto
+          go install tailscale.com/cmd/tailscale@v1.106.7 tailscale.com/cmd/tailscaled@v1.106.7 tailscale.com/cmd/derper@v1.106.7
+          go install github.com/juanfont/headscale/cmd/headscale@v0.29.8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serveurs-tailscale
+          path: programmes
+
+  reseaux-differents:
+    needs: [app-tailscale, serveurs-tailscale]
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: programmes
+          merge-multiple: true
+      - name: Compilation
+        run: ./gradlew --no-daemon :app:assembleRelease :app:assembleReleaseAndroidTest :desktop:classes
+      - name: Téléphone virtuel
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          for p in ffmpeg tcpdump; do command -v $p > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq $p > /dev/null); done
+          outils/banc/android-emulateur.sh ${{ matrix.api }}
+      - name: Essai
+        run: |
+          chmod +x programmes/*
+          PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/android_reseaux.py resultats-reseaux programmes
+      - name: Écrans et journaux
+        if: always()
+        run: |
+          for f in resultats-reseaux/ecrans/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png); ffmpeg -v error -i "$f" -vf scale=400:-1 -q:v 7 -f mjpeg - | base64 -w 200 | sed "s/^/ECRAN $n /"
+          done
+          sed "s/temoin:.*/temoin:…/" resultats-reseaux/ordinateur.log | tail -30 || true
+          for f in hs relais pc; do echo "== $f"; tail -15 resultats-reseaux/tailnet/$f/log | cut -c1-260 || true; done
+          grep -E "FATAL|E AndroidRuntime| Temoin *:" resultats-reseaux/logcat*.txt -h | cut -c1-260 | tail -40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reseaux-${{ matrix.api }}
+          path: |
+            resultats-reseaux/
+            !resultats-reseaux/tailnet/
