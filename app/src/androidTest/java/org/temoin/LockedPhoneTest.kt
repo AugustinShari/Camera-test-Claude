@@ -3,6 +3,7 @@ package org.temoin
 import android.app.KeyguardManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,7 +36,9 @@ class LockedPhoneTest : HandsOnTest() {
         d.executeShellCommand("cmd statusbar add-tile $tile"); Thread.sleep(2000)
 
         // Écran verrouillé : un appui sur la tuile, et la prise démarre sans déverrouiller.
-        lock(); d.executeShellCommand("cmd statusbar expand-settings"); Thread.sleep(1500); d.executeShellCommand("cmd statusbar click-tile $tile")
+        lock(); d.executeShellCommand("cmd statusbar expand-settings"); Thread.sleep(2000); shot("tuile")
+        // Un vrai geste : téléphone verrouillé, Android ignore les appuis simulés par commande (« click-tile »), pris pour de faux contacts.
+        (d.wait(Until.findObject(By.descStartsWith("Filmer")), 3000) ?: find(By.text("Filmer"))).click()
         until("la prise démarre, téléphone verrouillé", 20) { RecorderState.recording.value }; until("un premier morceau est filmé", 30) { RecorderState.segments.value > 0 }
         assertTrue("toujours verrouillé", locked); find(stopButton); shot("filme-verrouille")
         val name = RecorderState.currentSession.value!!; say("PRISE $name")

@@ -131,6 +131,14 @@ class AssemblerTest {
         put("hd", 1..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
     }
 
+    /** Caméra ou encodeur perdu quelques secondes : tout est arrivé, mais la vidéo saute un passage, et le logiciel le dit. */
+    @Test fun aPassageThatWasNotFilmedIsAnnounced() {
+        put("hd", 1..N); val m = File(dir, "manifest.json"); val j = JSONObject(m.readText()); val a = j.getJSONArray("segments")
+        for (i in 3 until N) a.getJSONObject(i).put("startUs", a.getJSONObject(i).getLong("startUs") + 2_600_000L); m.writeText(j.toString())
+        val r = run(); assertEquals(Assembler.State.COMPLETE, r.state); assertEquals(N * SEG_FRAMES, images(r.videos.single()).size)
+        assertTrue(r.detail, "La vidéo saute 1 passage(s), 2 s en tout : le téléphone n'a rien filmé" in r.detail)
+    }
+
     @Test fun damagedOrForgedPieceIsLeftOutAndReported() {
         put("hd", 1..N)
         File(media, "hd/seg_000005.mp4").copyTo(File(dir, "morceaux/seg_000002.mp4"), overwrite = true)       // remplacé par un autre passage

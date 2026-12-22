@@ -386,6 +386,9 @@ class Assembler(
             append(if (n.lightFirst) " La vidéo est en version légère, celle qui montre le plus ; les passages arrivés en haute qualité sont à côté, dans « $it »."
                 else " ${n.fromLight} passage(s) manquent en haute qualité ; ils sont dans la version légère, à côté : « $it ».")
         } ?: if (state != State.LIGHT && n.fromLight > 0) append(" Vidéo en version légère : la haute qualité n'est pas arrivée.") else Unit
+        // À dire toujours : une vidéo qui saute des secondes sans prévenir ne vaudrait rien comme preuve.
+        val holes = outs.filter { it.gaps > 0 && n.late.none { l -> it.file.name == l } }
+        if (holes.isNotEmpty()) append(" La vidéo saute ${holes.sumOf { it.gaps }} passage(s), ${span(holes.sumOf { it.gapMs })} en tout : ${if (state == State.COMPLETE) "le téléphone n'a rien filmé à ces moments-là." else "non filmé(s), ou pas arrivé(s)."}")
         if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s) ou modifié(s), écarté(s).")
         if (n.sealed > 0) append(" ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
         if (n.disputed > 0) append(" Attention : ${n.disputed} morceau(x) contredit(s) par un manifeste arrivé après eux ; gardé(s), car inchangé(s) depuis leur arrivée ici.")

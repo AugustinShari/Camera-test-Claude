@@ -44,7 +44,7 @@ def ecran_verrouille(constat):
     time.sleep(1); lc.terminate(); f.close(); open(f'{R}/essai-verrou.txt', 'w').write(s); j = lire(jl)
     for l in re.findall(r'TemoinEssai: (OK .*)', j): constat(l[3:], True)
     constat("téléphone verrouillé et faux arrêt, du début à la fin", re.search(r'^OK \(1 test\)', s, re.M) and 'FIN VERROU' in j)
-    if 'FIN VERROU' not in j: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l)[:1200])
+    if 'FIN VERROU' not in j: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l)[:1200]); print('\n'.join('      ' + l[:260] for l in j.splitlines() if re.search(r'START u0.*temoin|CustomTile|TileServices?\b|Falsing|Background activity|BAL_|TemoinEssai', l))[-5000:])
     constat("aucun plantage de l'app pendant cet essai", not plante(j))
     m = re.search(r'TemoinEssai: PRISE (\S+)', j)
     if m: e = etat_final(m.group(1)); constat(f"la prise faite sous la contrainte est entière sur l'ordinateur ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)", e.get('etat') == 'COMPLETE' and e['dureeMs'] > 15000)

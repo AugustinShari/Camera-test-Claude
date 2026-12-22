@@ -31,8 +31,8 @@ object Mp4Join {
     /** Un morceau ; [startUs] = position dans la prise (manifeste), null = juste après le précédent. */
     class Piece(val file: File, val startUs: Long? = null)
 
-    /** Fichier produit. [gaps] : passages manquants (morceaux jamais reçus), sautés dans la vidéo. */
-    class Output(val file: File, val durationMs: Long, val pieces: Int, val gaps: Int, val width: Int, val height: Int)
+    /** Fichier produit. [gaps] : passages manquants (jamais filmés ou jamais reçus), sautés dans la vidéo ; [gapMs] : leur durée en tout. */
+    class Output(val file: File, val durationMs: Long, val pieces: Int, val gaps: Int, val width: Int, val height: Int, val gapMs: Long = 0)
 
     /** Caractéristiques d'un fichier MP4. */
     class Info(val durationMs: Long, val width: Int, val height: Int, val videoSamples: Int, val audioSamples: Int)
@@ -279,7 +279,7 @@ object Mp4Join {
                 .mapIndexed { i, t -> OutTrack(t, i + 1) }
             // 1. Plan de copie et tables, morceau par morceau.
             val copies = ArrayList<LongArray>() // [source, position, longueur]
-            var rel = 0L; var gaps = 0
+            var rel = 0L; var gaps = 0; var gapUs = 0L
             var cursorUs = 0L           // fin de l'IMAGE déjà placée (c'est elle qui commence et finit chaque morceau)
             var originUs: Long? = null  // position (manifeste) du premier morceau
             var shiftUs = 0L            // passages manquants supprimés
@@ -288,7 +288,7 @@ object Mp4Join {
                 val at = if (start == null) cursorUs else {
                     if (originUs == null) originUs = start
                     var t = start - originUs!! - shiftUs
-                    if (t - cursorUs > GAP_US) { shiftUs += t - cursorUs; gaps++; t = cursorUs } // morceaux manquants : on enchaîne
+                    if (t - cursorUs > GAP_US) { shiftUs += t - cursorUs; gapUs += t - cursorUs; gaps++; t = cursorUs } // morceaux manquants : on enchaîne
                     maxOf(t, cursorUs - OVERLAP_US)
                 }
                 // Début du film de ce morceau, tel que sa première image AFFICHÉE tombe à « at ».
@@ -342,7 +342,7 @@ object Mp4Join {
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) throw IOException("impossible d'écrire ${target.path}")
             val v = first.tracks.first { it.type == "vide" }
-            return Output(target, check.endUs() / 1000, group.size, gaps, v.width ushr 16, v.height ushr 16)
+            return Output(target, check.endUs() / 1000, group.size, gaps, v.width ushr 16, v.height ushr 16, gapUs / 1000)
         }
 
         /** Place les images/sons d'un morceau à leur position dans la prise. */
