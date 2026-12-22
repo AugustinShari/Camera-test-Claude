@@ -492,12 +492,12 @@ class CameraRecorder(
         runCatching { rec.startRecording() }
         fun clock(startUs: Long) = SoundClock(rate, (audioRecord?.bufferSizeInFrames ?: 0).coerceAtLeast(minBuf * 2) * 1_000_000L / rate, startUs)
         fun feed(aenc: MediaCodec) {
-            var clock = clock(nowUs())
+            var clock = clock(nowUs()); var refused = 0; var slowestUs = 0L
             val tmp = ByteArray(minBuf)
             fun give(n: Int, waitedUs: Long, waitUs: Long) {
                 val pts = clock.stamp(n / 2, nowUs(), waitedUs) // avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son
-                val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
-                if (idx < 0) return
+                val t = nowUs(); val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
+                slowestUs = maxOf(slowestUs, nowUs() - t); if (idx < 0) { refused++; return }
                 val ib = aenc.getInputBuffer(idx)
                 if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); return }
                 ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
@@ -522,6 +522,7 @@ class CameraRecorder(
             // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une seconde sur un téléphone chargé). Ils comptent aussi.
             val limit = nowUs() + 2_000_000
             while (nowUs() < limit) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 0, 200_000) }
+            Log.i("Temoin", "son : $clock, $refused blocs refusés par l'encodeur (attente la plus longue ${slowestUs / 1000} ms), réserve ${audioRecord?.bufferSizeInFrames} images, bloc ${tmp.size / 2}")
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, clock.endUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }

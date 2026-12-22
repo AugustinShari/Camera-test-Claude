@@ -222,12 +222,15 @@ class SeizedPhoneTest {
     @Test fun aRecognisedDeviceEntersWhenStrangersFillEverything() {
         val me = java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress && !Receiver.isTailscale(it) }
         assumeTrue(me != null)
+        // L'adresse vue par le logiciel, pas celle visée : Docker, par exemple, réécrit la première (machines de compilation).
+        val seen = java.net.ServerSocket(0).use { p -> java.net.Socket(me, p.localPort).use { p.accept().use { it.inetAddress } } }
+        assumeTrue(!seen.isLoopbackAddress && !Receiver.isTailscale(seen))
         java.net.ServerSocket(0).use { echo ->
             Thread { while (!echo.isClosed) runCatching { echo.accept().use { it.getOutputStream().write(7) } } }.apply { isDaemon = true; start() }
             val port = 26000 + (System.nanoTime() % 900).toInt()
             Gate(port, echo.localPort, strangers = 0) {}.use { g ->
                 fun enter() = runCatching { java.net.Socket(me, port).use { it.soTimeout = 3_000; it.getInputStream().read() } }.getOrDefault(-1)
-                assertEquals(-1, enter()); g.trust(me!!.hostAddress); assertEquals(7, enter())
+                assertEquals(-1, enter()); g.trust(seen.hostAddress); assertEquals(7, enter())
             }
         }
     }

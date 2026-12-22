@@ -44,7 +44,9 @@ class SegmentMuxer(
     private var videoFormat: MediaFormat? = null
     private var audioFormat: MediaFormat? = null
     private var current: Seg? = null
-    private var previous: Seg? = null
+    /** Morceaux coupés qui attendent la fin de leur son, du plus ancien au plus récent : sur un téléphone chargé, il arrive jusqu'à 3 s après l'image. */
+    private val waiting = ArrayDeque<Seg>()
+    private fun closeWaiting() { while (waiting.isNotEmpty()) closeSeg(waiting.removeFirst()) }
     private var index = 0
     private var whole: Seg? = null
     private var wholeIndex = 0
@@ -65,7 +67,7 @@ class SegmentMuxer(
      * nouveau morceau et une nouvelle partie du fichier complet, car le nouvel encodeur peut avoir d'autres paramètres.
      */
     @Synchronized fun encoderLost() {
-        closeSeg(previous); previous = null
+        closeWaiting()
         closeSeg(current); current = null
         if (whole != null) { closeWhole(); reopenWhole = true }
         videoFormat = null
@@ -102,15 +104,15 @@ class SegmentMuxer(
             current = open(pts)
             if (reopenWhole) { reopenWhole = false; openWhole(pts) }
         } else if (switching || (key && pts >= nextCutUs)) {
-            closeSeg(previous)
-            previous = cur
+            waiting += cur
+            while (waiting.size > MAX_WAITING) closeSeg(waiting.removeFirst())
             current = null // si l'ouverture échoue (mémoire pleine), le morceau terminé ne doit pas rester aussi « en cours »
             if (switching) {
                 orientation = pendingOrientation!!; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE
                 closeWhole()
                 openWhole(pts)
             }
-            try { current = open(pts) } catch (e: Exception) { closeSeg(previous); previous = null; throw e }
+            try { current = open(pts) } catch (e: Exception) { closeWaiting(); throw e }
         } else if (pendingOrientation != null && pts >= switchAfterUs) {
             return // images de la nouvelle caméra avant sa première image clé : écartées (rotation encore inconnue)
         }
@@ -119,33 +121,30 @@ class SegmentMuxer(
         seg.samples++
         seg.lastUs = maxOf(seg.lastUs, pts)
         whole?.let { w -> runCatching { w.muxer.writeSampleData(w.v, buf, info); w.samples++; w.lastUs = pts }.onFailure { abandonWhole() } }
-        // Si le son n'arrive plus, ne pas garder l'ancien segment ouvert indéfiniment. Un peu plus que la réserve du micro (1 s) : un son en retard n'est pas jeté.
-        previous?.let { if (pts - seg.startUs > 1_300_000) { closeSeg(it); previous = null } }
+        if (pts - lastSoundUs > 3_000_000) closeWaiting() // le son ne vient plus : ne pas attendre
     }
 
     /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
     @Synchronized
     fun cutDue(ptsUs: Long) = !finished && current != null && (ptsUs >= nextCutUs || pendingOrientation != null && ptsUs >= switchAfterUs)
 
+    private var lastSoundUs = Long.MIN_VALUE / 2
+
     @Synchronized
     fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        lastSoundUs = info.presentationTimeUs
         val cur = current ?: return
         // Plus d'images depuis longtemps (caméra perdue) : fermer ce qui est déjà filmé pour qu'il soit envoyé,
         // au lieu d'accumuler le son dans un morceau qui ne serait jamais fermé.
         if (info.presentationTimeUs - cur.lastUs > segmentUs * 3) {
-            closeSeg(previous); previous = null
+            closeWaiting()
             closeSeg(cur); current = null
             return
         }
-        val prev = previous
-        val target = when {
-            info.presentationTimeUs >= cur.startUs -> {
-                if (prev != null) { closeSeg(prev); previous = null }
-                cur
-            }
-            prev != null && info.presentationTimeUs >= prev.startUs -> prev
-            else -> return
-        }
+        // Le morceau auquel ce son appartient ; ceux d'avant ont tout le leur.
+        while (waiting.isNotEmpty() && info.presentationTimeUs >= (waiting.getOrNull(1) ?: cur).startUs) closeSeg(waiting.removeFirst())
+        val target = waiting.firstOrNull() ?: cur
+        if (info.presentationTimeUs < target.startUs) return
         if (target.a >= 0) { target.muxer.writeSampleData(target.a, buf, info); target.samples++; target.sounds++ }
         whole?.let { w -> if (w.a >= 0 && info.presentationTimeUs >= w.startUs) runCatching { w.muxer.writeSampleData(w.a, buf, info); w.sounds++ }.onFailure { abandonWhole() } }
     }
@@ -154,7 +153,7 @@ class SegmentMuxer(
     @Synchronized
     fun finish(): List<File> {
         finished = true
-        closeSeg(previous); previous = null
+        closeWaiting()
         closeSeg(current); current = null
         closeWhole()
         if (wholeFailed) { wholeDone.forEach { it.delete() }; wholeDone.clear() }
@@ -189,7 +188,7 @@ class SegmentMuxer(
         if (originUs < 0) originUs = startUs
         if (dir.usableSpace < reserveBytes) { problem("Téléphone plein : la suite n'est plus enregistrée. Libérez de la place."); throw java.io.IOException("mémoire pleine") }
         nextCutUs = originUs + cutAfter(startUs - originUs, segmentUs)
-        if (index == 0) openWhole(startUs)
+        if (index == 0) { openWhole(startUs); lastSoundUs = maxOf(lastSoundUs, startUs) } // le premier son aussi peut tarder
         // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
         if (whole != null && dir.usableSpace < 600L * 1024 * 1024) abandonWhole()
         index++
@@ -211,6 +210,7 @@ class SegmentMuxer(
     }
 
     companion object {
+        private const val MAX_WAITING = 4
         /** Toujours en chiffres 0-9, même sur un téléphone réglé en arabe ou en persan : l'ordinateur refuserait tout autre nom. */
         fun pieceName(n: Int): String = "seg_%06d.mp4".format(java.util.Locale.ROOT, n)
 

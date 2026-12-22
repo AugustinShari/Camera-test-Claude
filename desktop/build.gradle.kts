@@ -53,4 +53,4 @@ tasks.register("cheminBanc") {
 }
 
 // Les classes de tests ne dépendent pas les unes des autres : les lancer en même temps.
-tasks.test { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
+tasks.test { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }; maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
