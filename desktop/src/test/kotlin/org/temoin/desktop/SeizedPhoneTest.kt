@@ -168,13 +168,15 @@ class SeizedPhoneTest {
 
     /** Coupure de courant : la dernière ligne du journal manque. Une vraie prise ne doit pas passer pour modifiée, une retouche doit rester visible. */
     @Test fun aLostJournalLineIsNotAnAnomaly() {
-        val log = File(dir, Receiver.JOURNAL); fun lose() = log.writeText(log.readLines().dropLast(1).joinToString("") { it + "\n" })
+        val log = File(dir, Receiver.JOURNAL); fun lose(n: Int = 1) = log.writeText(log.readLines().dropLast(n).joinToString("") { it + "\n" })
         send("vrai", 1..3); put(manifest(hd(1..3))); send("vrai", 4..5); val last = manifest(hd(1..5), end = true); put(last); assertTrue(Verifier(null).verify(dir).ok)
         lose(); val r1 = Verifier(null).verify(dir); assertEquals(r1.lines.joinToString("\n"), Verifier.Verdict.PARTIAL, r1.verdict); assertTrue(r1.lines.any { "coupure de courant" in it.detail })
+        lose(2); val r3 = Verifier(null).verify(dir); assertEquals(r3.lines.joinToString("\n"), Verifier.Verdict.PARTIAL, r3.verdict); assertTrue(r3.reasons.joinToString(), r3.reasons.any { "et de 2 morceau(x)" in it })
         assertEquals(204, put(last)); assertTrue("remise au renvoi du téléphone", Verifier(null).verify(dir).ok); val n = log.readLines().size; put(last); assertEquals(n, log.readLines().size)
         // Raccourci à la main, ou prolongé d'un morceau changé ici : anomalie.
         val m = File(dir, "manifest.json"); m.writeText(manifest(hd(1..4), end = true).toString()); assertEquals(Verifier.Verdict.ANOMALY, Verifier(null).verify(dir).verdict)
-        lose(); File(dir, "morceaux/${name(5)}").writeBytes(seg("faux", 5)); m.writeText(manifest(hd(1..4) + hd(5..5, "faux"), end = true).toString())
+        lose(); m.writeText(last.toString()); for (i in 4..5) assertEquals(204, call("PUT", "/Temoin/$s/morceaux/${name(i)}", seg("vrai", i))) // lignes remises
+        File(dir, "morceaux/${name(5)}").writeBytes(seg("faux", 5)); m.writeText(manifest(hd(1..4) + hd(5..5, "faux"), end = true).toString())
         assertEquals(Verifier.Verdict.ANOMALY, Verifier(null).verify(dir).verdict)
     }
 
@@ -191,6 +193,9 @@ class SeizedPhoneTest {
     @Test fun aLockedJournalIsCompletedLater() {
         send("vrai", 1..2); val log = File(dir, Receiver.JOURNAL); val kept = log.readText(); log.delete(); log.mkdirs()
         send("vrai", 3..4); assertEquals(201, put(manifest(hd(1..4)))); log.delete(); log.writeText(kept); send("vrai", 5..5); assertEquals(204, put(manifest(hd(1..5), end = true)))
+        // Bloqué jusqu'à la fermeture du logiciel : écrit à ce moment-là.
+        val held = log.readText(); log.delete(); log.mkdirs(); send("vrai", 6..6); log.delete(); log.writeText(held); r.stop(); assertEquals(8, log.readLines().count { it.isNotBlank() }); log.writeText(held)
+        File(dir, "morceaux/${name(6)}").delete()
         val lines = log.readLines().filter { it.isNotBlank() }; assertEquals(7, lines.size); assertTrue(Verifier(null).verify(dir).lines.joinToString("\n"), Verifier(null).verify(dir).ok)
     }
 

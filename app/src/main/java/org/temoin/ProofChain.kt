@@ -48,6 +48,7 @@ class ProofChain(
             put("closedAtMs", System.currentTimeMillis())
         }
         segments.put(entry)
+        if (segments.length() == 1) tracks?.let { t -> runCatching { notebook.appendText(JSONObject().put("tracks", JSONArray(t)).toString() + "\n") } }
         runCatching { notebook.appendText(entry.toString() + "\n") }
         // Le manifeste est réécrit en entier : à chaque morceau au début, puis moins souvent quand il grossit (50 Ko/s au plus),
         // sinon une prise de 3 h écrirait des gigaoctets dans la mémoire du téléphone. finish() écrit toujours la version finale.
@@ -85,7 +86,8 @@ class ProofChain(
             if (finishedAtMs > 0) put("finishedAtMs", finishedAtMs)
         }
         val tmp = File(manifestDir, manifest.name + ".part")
-        tmp.writeText(doc.toString(2))
+        // Forcé dans la mémoire du téléphone avant de remplacer le précédent : batterie vide à cet instant, il serait vide lui aussi.
+        java.io.FileOutputStream(tmp).use { it.write(doc.toString(2).toByteArray()); runCatching { it.fd.sync() } }
         tmp.renameTo(manifest)
         writtenAt = System.currentTimeMillis()
         if (finishedAtMs > 0) notebook.delete()
@@ -96,12 +98,13 @@ class ProofChain(
     private fun resume(): Boolean {
         val old = runCatching { JSONObject(manifest.readText()) }.getOrNull()
         if (old?.has("finishedAtMs") == true) return false
-        tracks = old?.optJSONArray("tracks")?.let { a -> (0 until a.length()).map { a.getString(it) } }
+        fun announced(j: JSONObject) { j.optJSONArray("tracks")?.let { a -> tracks = (0 until a.length()).map { a.getString(it) } } }
+        old?.let(::announced)
         val seen = HashSet<String>()
         fun take(e: JSONObject) { if (seen.add(e.getString("file"))) segments.put(e) }
         old?.optJSONArray("segments")?.let { a -> for (i in 0 until a.length()) take(a.getJSONObject(i)) }
         old?.optJSONArray("complete")?.let { a -> for (i in 0 until a.length()) complete.put(a.getJSONObject(i)) }
-        if (notebook.exists()) notebook.readLines().forEach { l -> runCatching { JSONObject(l) }.getOrNull()?.let(::take) } // dernière ligne peut-être coupée
+        if (notebook.exists()) notebook.readLines().forEach { l -> runCatching { JSONObject(l) }.getOrNull()?.let { if (it.has("file")) take(it) else announced(it) } } // dernière ligne peut-être coupée
         if (segments.length() > 0) chain = segments.getJSONObject(segments.length() - 1).getString("chain").let { h -> ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
         return true
     }

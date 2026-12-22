@@ -6,11 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Une ancienne version ne doit pas être publiée après une plus récente : une nouvelle compilation annule la précédente. Sur main elle attend son
-# tour, pour ne pas couper une publication en plein milieu.
-concurrency:
-  group: compilation-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+# Une nouvelle compilation annule la précédente (« concurrency » de chaque travail), sauf une publication, qui ne doit pas être coupée en plein
+# milieu. Une version dépassée ne se publie plus, même si elle attendait un accord : voir la première vérification de « Signature ».
 
 # Rien n'est modifiable par défaut : seul le travail « publication », qui n'exécute aucun code venu d'ailleurs, peut publier et voit la clé.
 # Les actions sont désignées par leur empreinte exacte : une étiquette comme « v4 » peut être déplacée vers un autre code par un pirate.
@@ -19,6 +16,9 @@ permissions:
 
 jobs:
   build:
+    concurrency:
+      group: compilation-app-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -60,6 +60,9 @@ jobs:
 
   # Images de tous les écrans, pour vérifier l'interface sans téléphone (ne bloque pas la compilation).
   captures:
+    concurrency:
+      group: compilation-captures-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
@@ -86,6 +89,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    concurrency:
+      group: compilation-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -115,6 +121,9 @@ jobs:
     needs: [build, desktop]
     # Même si un installateur manque (GitHub n'a pas toujours de Mac libre) : relancer les travaux en échec publie à nouveau, au complet.
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: publication
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # La clé est un secret de cet environnement, réservé à la branche main : une autre branche ne peut pas l'utiliser, ni même la voir.
     # On peut aussi y exiger un accord avant chaque signature.
@@ -141,6 +150,8 @@ jobs:
             echo "::warning title=Rien de publié::La clé de signature n'est pas encore dans le secret CLE_SIGNATURE. Ouvrez outils/signature/creer-la-cle.html."
             exit 0
           fi
+          DERNIERE=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [ "$DERNIERE" != "$GITHUB_SHA" ]; then echo "::notice title=Rien de publié::Une version plus récente arrive : ${DERNIERE::7}."; exit 0; fi
           mkdir publie enligne repris
           # Page déjà en ligne : sa clé doit être la même, et ses installateurs remplacent ceux qui manqueraient cette fois, si GitHub atteste
           # qu'ils ont été compilés ici (un fichier remplacé à la main sur la page ne passe pas).

@@ -79,7 +79,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     private val asker = http.newBuilder().readTimeout(4, TimeUnit.SECONDS).callTimeout(7, TimeUnit.SECONDS).build()
     // Autre réseau : l'adresse qui marchait peut y être celle d'un inconnu, qui laisserait attendre. Toutes sont essayées à nouveau.
     override fun networkChanged() { moved += bases; http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
-    override val host: String? get() = Tls.hostOf(baseUrl)
+    /** Adresse à revérifier : c'est la première, celle de Tailscale, qui compte pour conseiller de l'ouvrir. */
+    override val host: String? get() = Tls.hostOf(if (bases in moved) bases[0] else baseUrl)
     private val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // deux voies d'envoi en parallèle
 
     private fun req(base: String, path: String) = Request.Builder().url("$base/$path").apply { auth?.let { header("Authorization", it) } }

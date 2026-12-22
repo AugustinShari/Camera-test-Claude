@@ -23,6 +23,15 @@ class UpkeepTest {
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
     private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
 
+    /** Le manifeste lui-même est illisible après la coupure : le carnet suffit à tout retrouver, y compris les autres vidéos annoncées, sans quoi l'ordinateur refuserait la suite. */
+    @Test fun theNotebookAloneIsEnough() {
+        val c = ProofChain(s.apply { mkdirs() }, S, false, "full", tracks = listOf("avant", "light")); for (i in 1..3) c.add(piece(i), (i - 1) * 2_000_000L, 2_000_000L)
+        val before = manifest(); File(s, "manifest.json").writeBytes(ByteArray(900))
+        Upkeep.run(root, emptyList(), listOf(pc)) { 2_000L }; val m = manifest()
+        assertEquals("""["avant","light"]""", m.getJSONArray("tracks").toString()); assertTrue(m.has("finishedAtMs")); assertEquals((1..3).map { "morceaux/seg_%06d.mp4".format(it) }, files(m))
+        assertEquals("ce que l'ordinateur a déjà reçu ne change pas", before.getJSONArray("segments").getJSONObject(0).toString(), m.getJSONArray("segments").getJSONObject(0).toString())
+    }
+
     /** Batterie vide ou app tuée en pleine prise : le manifeste écrit par intervalles est en retard, les derniers morceaux n'y sont pas. */
     @Test fun aRecordingCutShortIsClosedAtTheNextStart() {
         val c = ProofChain(s.apply { mkdirs() }, S, false, "full", tracks = listOf("avant"))

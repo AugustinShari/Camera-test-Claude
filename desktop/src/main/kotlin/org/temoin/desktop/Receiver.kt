@@ -252,6 +252,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         guard?.interrupt(); guard = null
         gate?.close(); gate = null
         server?.stop(1); pool?.shutdownNow(); pool = null
+        synchronized(publishLock) { flushJournals() }
         if (server != null) log("Réception arrêtée")
         server = null
     }

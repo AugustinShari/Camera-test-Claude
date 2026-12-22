@@ -102,6 +102,12 @@ class WebDavAddressesTest {
         assertTrue("reprise en $t s", t < 3); assertEquals(listOf("b.mp4"), far.puts())
     }
 
+    /** Sorti de chez soi sans Tailscale : le conseil « ouvrez l'app Tailscale » dépend de la première adresse, pas de celle du Wi-Fi que l'on vient de quitter. */
+    @Test fun awayFromHomeTheTailscaleAddressIsTheOneThatMatters() {
+        val home = server(); val d = pc("https://localhost:1", home.address()); d.put("Temoin/a.mp4", video("a.mp4")); assertEquals("127.0.0.1", d.host)
+        home.shutdown(); d.networkChanged(); assertTrue(runCatching { d.put("Temoin/b.mp4", video("b.mp4")) }.isFailure); assertEquals("localhost", d.host)
+    }
+
     /** Antenne saturée juste après avoir quitté le Wi-Fi : aucune adresse ne répond en 4 s, mais la 4G passe, lentement. L'envoi doit finir par partir. */
     @Test fun aVerySlowNetworkStillGetsVideosThrough() {
         val home = server(); val far = server { MockResponse().setResponseCode(201).setHeadersDelay(4500, java.util.concurrent.TimeUnit.MILLISECONDS) }

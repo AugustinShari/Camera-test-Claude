@@ -145,7 +145,7 @@ class Verifier(private val identities: List<Age.Identity>) {
         // Un seul dossier permis, celui dont les morceaux forment la vidéo. À plat : prises des toutes premières versions de l'app.
         val prefix = Manifests.prefix(dir.name, m.name)!!.let { if (it.isNotEmpty() && !File(session, folder).isDirectory) "" else it }
         val secret = j?.optString("encrypted")?.startsWith("age") == true
-        val listed = HashSet<String>(); val segs = j?.optJSONArray("segments"); var chain = ByteArray(32); var strange = 0; t.total = segs?.length() ?: 0
+        val listed = HashSet<String>(); val segs = j?.optJSONArray("segments"); var chain = ByteArray(32); var strange = 0; var lost = 0; t.total = segs?.length() ?: 0
         for (i in 0 until t.total) {
             val s = segs!!.getJSONObject(i); val rel = s.getString("file"); val expected = s.getString("sha256")
             if (!Manifests.isPiece(rel, prefix) || !listed.add(rel.removePrefix(prefix))) { t.bad++; lines += Line(false, rel, "entrée inattendue dans ce manifeste : fichier ou dossier que l'app n'utilise pas"); continue }
@@ -157,13 +157,13 @@ class Verifier(private val identities: List<Age.Identity>) {
             val f = find(base, dir, rel, journal) ?: run { t.missing++; null } ?: continue
             if (secret && !f.name.endsWith(".age")) t.clear++
             val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; continue }; lines += Line(false, rel, it.message ?: "erreur"); t.bad++; continue }
-            if (got == expected) { t.good++; if (unnoted && journal.sha(f.relativeTo(base).invariantSeparatorsPath) != hex(raw(f))) strange++; continue }
+            if (got == expected) { t.good++; if (unnoted) journal.sha(f.relativeTo(base).invariantSeparatorsPath).let { if (it == null) lost++ else if (it != hex(raw(f))) strange++ }; continue }
             t.bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu" + if (rival(f, expected)) " ; une autre version, arrivée ensuite et gardée à part, correspond, elle, au manifeste" else "")
         }
         if (unnoted) {
-            // Il prolonge ce qui a été noté, et tout ce qu'il annonce est arrivé tel quel : c'est une ligne de journal perdue, pas une retouche.
+            // Il prolonge ce qui a été noté, et rien de ce qu'il annonce ne contredit le journal : des lignes ont été perdues, ce n'est pas une retouche.
             if (t.bad == 0 && strange == 0 && journal.beyond(path, t.total, j!!.has("finishedAtMs"))) {
-                lines += Line(null, path, "la dernière version de ce manifeste n'est pas dans le journal de cet ordinateur (coupure de courant à ce moment-là ?)"); reasons += "$label : l'arrivée de la dernière version du manifeste n'a pas été notée"
+                lines += Line(null, path, "la dernière version de ce manifeste n'est pas dans le journal de cet ordinateur (coupure de courant à ce moment-là ?)"); reasons += "$label : l'arrivée de la dernière version du manifeste" + (if (lost > 0) " et de $lost morceau(x)" else "") + " n'a pas été notée"
             } else { lines += Line(false, path, "ce manifeste a été modifié sur cet ordinateur depuis son arrivée"); t.bad++ }
         }
         t.wholeCounts = journal.empty || present.isEmpty()
