@@ -69,7 +69,30 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | Un appareil du Wi-Fi pouvait prendre toutes les connexions | 31,5 s de retard | 1,7 s |
 | Essai de mots de passe à la chaîne | 4 574 par seconde | 8 par seconde |
 | Un manifeste refusé, ou trop lourd pour un réseau très lent, retenait toute la version légère | 0 morceau sur 20 envoyé | tous |
+| Service caméra du téléphone redémarré, sur Android 11 | la prise ne reprenait jamais | reprise avec des encodeurs neufs |
 | Au retour du réseau, d'anciennes vidéos passaient devant la prise en cours | 26 fichiers | 1 au plus |
+
+## Sur un vrai Android
+
+À chaque modification, GitHub installe l'app sur deux téléphones virtuels (Android 11 et Android 16, les deux bouts de la plage prise en
+charge) et la fait utiliser comme par une personne : assistant, code d'appairage, bouton rouge, historique (`.github/workflows/android.yml`).
+
+```
+outils/banc/android-emulateur.sh 36                  # crée et démarre le téléphone virtuel (KVM nécessaire)
+./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest :desktop:classes
+outils/banc/android.py RÉSULTATS                     # une prise avec coupures, l'empreinte, le téléphone verrouillé, les pannes
+outils/banc/android_reseaux.py RÉSULTATS PROGRAMMES  # la même chose entre deux réseaux, avec la vraie app Tailscale
+```
+
+- **Prise d'une minute, réseau coupé sans prévenir puis mode avion** : une seule vidéo sur l'ordinateur, aucune image perdue, son compris.
+- **Code d'arrêt** : impossible à créer, changer ou supprimer sans l'empreinte ; un doigt ajouté après coup ne suffit pas.
+- **Téléphone verrouillé** : un appui sur la tuile filme sans déverrouiller. Le code de contrainte rend l'écran verrouillé, la prise continue,
+  et ni l'accueil ni l'historique ne la trahissent. Faire semblant de l'effacer ne l'efface pas.
+- **Pannes** : encodeur, son et caméra d'Android tués en pleine prise, puis l'app elle-même, sans réseau et sans jamais la rouvrir.
+- **Deux réseaux différents, vraie app Tailscale** (compilée depuis ses sources officielles) : liaison directe interdite, passage du Wi-Fi au
+  réseau mobile, mode avion, Tailscale arrêté puis relancé, pendant une prise de plus de deux minutes. Aucun contenu ne sort de Tailscale.
+
+Ce que ces essais ne disent pas : la caméra est simulée, et un vrai téléphone chauffe, se met en veille et change d'antenne.
 
 ## Limites connues
 

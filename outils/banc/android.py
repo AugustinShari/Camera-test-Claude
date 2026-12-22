@@ -74,12 +74,6 @@ def pannes(constat):
     def manifeste(prise, f='manifest.json'):
         try: return json.load(open(f'{R}/pc/reception/Temoin/{prise}/{f}'))
         except (OSError, ValueError): return {}
-    def autre_app():
-        """L'app « Appareil photo » d'Android arrive-t-elle à ouvrir la caméra ? Si non, c'est le téléphone virtuel qui n'en a plus."""
-        n = 'com.android.camera2'; debut = len(lire(jl)); [adb('shell', f'pm grant {n} android.permission.{x}', ok=False) for x in ('CAMERA', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION')]
-        adb('shell', f'am force-stop {n}; am start -a android.media.action.STILL_IMAGE_CAMERA', ok=False); time.sleep(10); q = adb('shell', f'pidof {n}', ok=False).strip() or 'absente'
-        l = [x for x in lire(jl)[debut:].splitlines() if re.search(r'rror configuring streams|Function not implemented|CAMERA_ERROR|onConfigureFailed', x)]; siennes = [x for x in l if f' {q} ' in x]
-        adb('shell', f'am force-stop {n}; input keyevent KEYCODE_HOME', ok=False); print(f"      app Appareil photo ({q}) : {len(siennes)} erreurs de caméra", *[x[:200] for x in (siennes or l)[:3]], sep='\n      '); return q != 'absente' and not siennes
     adb('shell', 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard', ok=False)
     # App tuée net, sans réseau, et jamais rouverte : Android relance l'envoi par la tâche de secours.
     prise = filmer(); time.sleep(6); adb('shell', 'cmd connectivity airplane-mode enable'); time.sleep(7); tuer('org.temoin'); avant = len(arrivees(prise)); time.sleep(1)
@@ -96,16 +90,20 @@ def pannes(constat):
     if e.get('etat') != 'COMPLETE':
         print('      ', e.get('detail')); print('\n'.join('      ' + l[:220] for l in lire(jl).splitlines() if re.search(r'JobS.*temoin|temoin.*(Job|died|Killing|Start proc)', l))[-3000:])
     # Services d'Android tués en pleine prise.
-    ancien = int(adb('shell', 'getprop', 'ro.build.version.sdk')) <= 30; prise = filmer(); t0 = time.time(); faits = []
+    prise = filmer(); t0 = time.time(); faits = []
     for nom, quoi in (('media.swcodec', 'encodeur vidéo'), ('audioserver', 'son'), ('cameraserver', 'caméra')):
         time.sleep(11)
         if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
     time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
     e = etat_final(prise, 90, 'COMPLETE'); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000
     trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]; voulu = film - 9 # la caméra, tuée 12 s avant la fin, doit être revenue
-    if vu <= voulu and ancien and not autre_app():
-        voulu = faits[-1][1] - 12; print("      Sur ce téléphone virtuel, plus aucune app ne peut ouvrir la caméra une fois son service tué : la reprise de la caméra n'y est pas vérifiable (elle l'est sur Android 16).")
     constat(f"services d'Android tués en pleine prise ({', '.join(f'{q} à {t:.0f} s' for q, t in faits)}) : la prise continue ({len(segs)} morceaux, {vu:.0f} s filmées sur {film:.0f}, trous {trous} s)", len(faits) == 3 and vu > voulu)
+    if e.get('etat') != 'COMPLETE': # quoi manque-t-il ?
+        base = f'{R}/pc/reception/Temoin/{prise}'
+        for f2 in ('manifest.json', 'version-legere/manifest.json'):
+            q = manifeste(prise, f2); print(f"       {f2} : fini {q.get('finishedAtMs')}, interrompu {q.get('interrupted')}, {len(q.get('segments', []))} morceaux, absents :",
+                [x['file'] for x in q.get('segments', []) if not any(os.path.exists(f"{base}/{d}{x['file']}") for d in ('', 'version-legere/'))])
+        print('       arrivés :', sorted(os.path.relpath(f2, base) for f2 in glob.glob(f'{base}/**/*', recursive=True))); print('       fiche :', json.dumps(e, ensure_ascii=False)[:1500])
     v = [x['fichier'] for x in e.get('videos', [])]
     constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", e.get('etat') in ('COMPLETE', 'PARTIAL') and v and e['dureeMs'] / 1000 > voulu)
     time.sleep(1); lc.terminate(); f.close(); j = lire(jl); constat("aucun plantage de l'app pendant ces pannes", not plante(j))

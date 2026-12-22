@@ -219,7 +219,7 @@ class CameraRecorder(
      * Caméra perdue en pleine prise : la caméra avant (double caméra) est abandonnée ; la caméra principale est
      * rouverte toutes les 2 s tant que la prise continue. Les encodeurs et le son ne s'arrêtent pas.
      */
-    private fun lost(u: CamUnit, why: String) {
+    private fun lost(u: CamUnit, why: String, delayMs: Long = 2_000) {
         if (u.closing || !running) return
         if (dual && !u.hasPreview) { dropFront("$why : la caméra avant est coupée, la caméra arrière continue"); return }
         u.interrupted = true
@@ -227,16 +227,16 @@ class CameraRecorder(
         camHandler.removeCallbacksAndMessages(u) // un seul essai en attente à la fois
         camHandler.postDelayed({
             if (running && !u.closing && u.device == null && !u.opening) runCatching { open(u) }.onFailure { lost(u, why) } // caméra pas encore revenue : essayer encore
-        }, u, 2_000)
+        }, u, delayMs)
     }
 
     /** Ferme la caméra et la rouvre : dernier recours quand elle ne répond plus ou refuse tout réglage. */
-    private fun restart(u: CamUnit, why: String) {
+    private fun restart(u: CamUnit, why: String, delayMs: Long = 2_000) {
         u.generation++; u.turn++; u.opening = false
         runCatching { u.session?.close() }; u.session = null
         runCatching { u.device?.close() }; u.device = null
         u.outs.forEach { it.lastImageNs = System.nanoTime() }
-        lost(u, why)
+        lost(u, why, delayMs)
     }
 
     /**
@@ -246,7 +246,7 @@ class CameraRecorder(
      */
     private fun renewEncoders(u: CamUnit, withPreview: Boolean): Boolean {
         if (!u.worked || u.renewed || withPreview && !u.serviceDied) return false
-        u.renewed = true; restart(u, "Caméra relancée par le téléphone") // d'abord fermer la caméra : les encodeurs neufs attendent sa réouverture
+        u.renewed = true; restart(u, "Caméra relancée par le téléphone", 200) // d'abord fermer la caméra : les encodeurs neufs attendent sa réouverture
         u.outs.filter { it.alive }.forEach { encoderLost(it, it.codec) }; return true
     }
 

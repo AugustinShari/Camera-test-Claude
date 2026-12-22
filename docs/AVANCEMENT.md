@@ -83,6 +83,7 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   - le fichier complet du téléphone ne sert que si aucun morceau n'est là. Ne pas l'accepter sous prétexte qu'il est absent du journal ;
   - chiffrement activé : plus aucun `.mp4` lisible, y compris les fichiers complets déjà envoyés ;
   - pendant un faux arrêt, l'historique montre la prise terminée (`SessionSummary.disguised`) ; aucun code n'efface la prise en cours ;
+  - service caméra d'Android redémarré : l'entrée des encodeurs reste branchée sur l'ancien, il en faut des neufs (`renewEncoders`) ;
   - le certificat de l'ordinateur n'est recréé que si son contenu est vraiment abîmé, jamais parce qu'il est bloqué un instant.
 - Une prise = une vidéo principale, celle qui montre le plus. Si la HD a des trous que la version légère n'a pas, la légère est la principale et
   les passages HD sont rangés à côté.
