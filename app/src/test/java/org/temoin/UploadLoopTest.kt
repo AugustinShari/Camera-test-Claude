@@ -124,7 +124,7 @@ class UploadLoopTest {
         run({ if (it.startsWith("morceaux")) Thread.sleep(500) }, live = { live.get() }) {
             if (sent.size == 1 && t == 0L) t = System.nanoTime()
             if (t != 0L && System.nanoTime() - t > 1_500_000_000L && live.get() != null) { assertEquals(listOf("morceaux/seg_000001.mp4"), sent.toList()); live.set(null) }
-            sent.size == 4
+            sent.size == 4 && live.get() == null
         }
     }
 

@@ -76,8 +76,12 @@ def pannes(constat):
         except (OSError, ValueError): return {}
     adb('shell', 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard', ok=False)
     prise = filmer(); t0 = time.time(); faits = []
+    # Android 11 : sur ce téléphone virtuel, la caméra simulée ne survit pas à la mort du service « caméra » (« endConfigure : Function not
+    # implemented », même pour une app neuve). Un vrai téléphone relance les deux ensemble : on tue donc aussi son pilote.
+    pilote = [l.split()[-1] for l in adb('shell', 'ps -A -o NAME', ok=False).splitlines() if 'camera.provider' in l]
     for nom, quoi in (('media.swcodec', 'encodeur vidéo'), ('cameraserver', 'caméra'), ('audioserver', 'son')):
         time.sleep(11)
+        if nom == 'cameraserver' and int(adb('shell', 'getprop', 'ro.build.version.sdk')) <= 30: [tuer(p) for p in pilote]
         if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
     time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
     e = etat_final(prise); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000

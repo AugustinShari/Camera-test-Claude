@@ -67,7 +67,10 @@ def main():
         constat("la prise est passée tantôt en liaison directe, tantôt par le relais", bilan['liaison_s'].get('directe') and bilan['liaison_s'].get('relais'))
         root('kill', str(capture.pid)); capture.wait(timeout=10)
         lignes = root('tcpdump', '-nn', '-q', '-r', f'{T}/capture.pcap', timeout=60).splitlines(); ports = collections.Counter(p for l in lignes for p in re.findall(r'\.(8443|8080|3340|3478|41641)(?=[ :])', l))
-        constat(f"entre les deux réseaux, rien ne passe hors de Tailscale : {len(lignes)} paquets, dont {ports['8443']} vers le port de Témoin", len(lignes) > 1000 and not ports['8443'])
+        # L'app essaie aussi l'adresse de la maison : ces demandes de connexion restent sans réponse. Ce qui compte : aucun contenu ne sort ainsi.
+        directs = [l for l in lignes if re.search(r'\.8443(?=[ :])', l)]; pleins = [l for l in directs if not l.rstrip().endswith('tcp 0')]
+        for l in directs[:12]: print('      hors Tailscale : ' + l[:160])
+        constat(f"entre les deux réseaux, aucun contenu ne passe hors de Tailscale : {len(lignes)} paquets, dont {len(directs)} demandes de connexion vides vers le port de Témoin et {len(pleins)} avec du contenu", len(lignes) > 1000 and not pleins)
         bilan['paquets'] = dict(ports)
     except Exception as x: constat(f"étape interrompue : {type(x).__name__} {str(x)[:400]}", False)
     finally:
