@@ -80,6 +80,10 @@ class CameraRecorder(
         @Volatile var opening = false
         /** Un incident a été annoncé : le dire aussi quand il est réparé. */
         @Volatile var interrupted = false
+        /** La caméra a déjà filmé avec ces encodeurs / ils viennent d'être remplacés après un refus / le service caméra d'Android est mort. */
+        @Volatile var worked = false
+        @Volatile var renewed = false
+        @Volatile var serviceDied = false
         var quiet = 0
     }
 
@@ -206,7 +210,7 @@ class CameraRecorder(
                     u.opening = false; u.device = d; configure(u)
                 }
                 override fun onDisconnected(d: CameraDevice) = gone(d, "Caméra prise par une autre app")
-                override fun onError(d: CameraDevice, error: Int) = gone(d, "Erreur caméra $error")
+                override fun onError(d: CameraDevice, error: Int) { if (error == ERROR_CAMERA_SERVICE) { u.serviceDied = true; u.renewed = false }; gone(d, "Erreur caméra $error") }
             })
         } catch (e: Exception) { u.opening = false; throw e }
     }
@@ -233,6 +237,17 @@ class CameraRecorder(
         runCatching { u.device?.close() }; u.device = null
         u.outs.forEach { it.lastImageNs = System.nanoTime() }
         lost(u, why)
+    }
+
+    /**
+     * Réglage refusé alors que tout marchait avant. Si le service caméra d'Android a redémarré, l'entrée des encodeurs reste branchée sur l'ancien,
+     * qui est mort : la caméra ne pourra plus jamais s'en servir (constaté sur Android 11). Avec des encodeurs neufs, la prise reprend. À essayer
+     * avant de renoncer à la version légère ; l'aperçu, lui, est un coupable bien plus fréquent, sauf si l'on sait que le service est mort.
+     */
+    private fun renewEncoders(u: CamUnit, withPreview: Boolean): Boolean {
+        if (!u.worked || u.renewed || withPreview && !u.serviceDied) return false
+        u.renewed = true; restart(u, "Caméra relancée par le téléphone") // d'abord fermer la caméra : les encodeurs neufs attendent sa réouverture
+        u.outs.filter { it.alive }.forEach { encoderLost(it, it.codec) }; return true
     }
 
     /** Surveillance : une caméra « ouverte » qui n'envoie plus rien ne prévient pas toujours. Sans cela, l'écran dirait « Enregistrement » pour rien. */
@@ -321,6 +336,7 @@ class CameraRecorder(
         runCatching { createSession(u, gen) }.onFailure {
             Log.w("Temoin", "session caméra", it)
             if (gen != u.generation || u.closing || !running) return
+            if (renewEncoders(u, u.hasPreview && previewSurface != null)) return
             if (u.hasPreview && previewSurface != null) dropPreview(u) else restart(u, "Session caméra refusée (${it.message})")
         }
     }
@@ -343,7 +359,7 @@ class CameraRecorder(
             object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(s: CameraCaptureSession) {
                     if (gen != u.generation || u.device == null || u.closing || !running) { runCatching { s.close() }; return } // configuration périmée
-                    u.session = s
+                    u.session = s; u.worked = true; u.renewed = false; u.serviceDied = false
                     runCatching {
                         val req = d.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                             targets.forEach { addTarget(it) }
@@ -359,6 +375,7 @@ class CameraRecorder(
                     if (gen != u.generation) return
                     // Replis successifs : sans aperçu, puis sans version légère, puis (double caméra) sans caméra avant.
                     when {
+                        renewEncoders(u, preview != null) -> {}
                         preview != null -> dropPreview(u)
                         light != null && outs.contains(light) -> { dropLight(u); configure(u) }
                         dual && !u.hasPreview -> dropFront("Le téléphone refuse les deux caméras en même temps : la caméra arrière continue seule")
