@@ -492,16 +492,17 @@ class CameraRecorder(
         runCatching { rec.startRecording() }
         fun clock(startUs: Long) = SoundClock(rate, (audioRecord?.bufferSizeInFrames ?: 0).coerceAtLeast(minBuf * 2) * 1_000_000L / rate, startUs)
         fun feed(aenc: MediaCodec) {
-            var clock = clock(nowUs()); var refused = 0; var slowestUs = 0L
+            var clock = clock(nowUs()); var refused = 0; var slowestUs = 0L; var tRead = 0L; var tDeq = 0L; var tQueue = 0L; var nb = 0; val t0 = nowUs(); var said = 0L
             val tmp = ByteArray(minBuf)
             fun give(n: Int, waitedUs: Long, waitUs: Long) {
                 val pts = clock.stamp(n / 2, nowUs(), waitedUs) // avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son
                 val t = nowUs(); val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
-                slowestUs = maxOf(slowestUs, nowUs() - t); if (idx < 0) { refused++; return }
+                tDeq += nowUs() - t; slowestUs = maxOf(slowestUs, nowUs() - t); if (idx < 0) { refused++; return }
                 val ib = aenc.getInputBuffer(idx)
                 if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); return }
                 ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
-                aenc.queueInputBuffer(idx, 0, len, pts, 0)
+                val q = nowUs(); aenc.queueInputBuffer(idx, 0, len, pts, 0); tQueue += nowUs() - q
+                if (nowUs() - said > 10_000_000) { said = nowUs(); Log.i("Temoin", "mesure : ${(said - t0) / 1000000} s, $nb blocs, lecture ${tRead / 1000} ms, attente encodeur ${tDeq / 1000}, depot ${tQueue / 1000} ; $clock ; vidage : $drainFigures") }
             }
             while (running) {
                 val asked = nowUs()
@@ -515,6 +516,7 @@ class CameraRecorder(
                     clock = clock(maxOf(nowUs(), clock.endUs))
                     continue
                 }
+                tRead += nowUs() - asked; nb++
                 if (nowUs() - lastSoundUs > MUTE_US) onError(null)
                 lastSoundUs = nowUs()
                 give(n, nowUs() - asked, 500_000) // le micro garde plus que cela en réserve : mieux vaut attendre un encodeur chargé que perdre du son
@@ -552,6 +554,8 @@ class CameraRecorder(
         onError("Micro indisponible : vidéo sans son")
     }
 
+    private var dDeq = 0L; private var dWrite = 0L; private var dN = 0
+    private val drainFigures get() = "$dN trames, attente ${dDeq / 1000} ms, ecriture ${dWrite / 1000} ms"
     private fun nowUs() = System.nanoTime() / 1000
 
     /** Dernier bloc reçu du micro. Sans micro du tout, l'utilisateur est déjà prévenu : pas de surveillance. */
@@ -580,7 +584,7 @@ class CameraRecorder(
         var askedUs = 0L
         var idle = 0
         while (true) {
-            val idx = codec.dequeueOutputBuffer(info, 10_000)
+            val z0 = nowUs(); val idx = codec.dequeueOutputBuffer(info, 10_000); if (video == null) dDeq += nowUs() - z0
             idle = if (idx >= 0 || running) 0 else idle + 1
             if (idle > 100) break // à l'arrêt, plus rien depuis 1 s : tout est écrit
             when {
@@ -590,11 +594,13 @@ class CameraRecorder(
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         if (video != null) { video.lastImageNs = System.nanoTime(); video.imageNs = video.lastImageNs; info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
+                        val z = nowUs(); if (video == null) dN++
                         for (m in target) {
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
                                 .onFailure { Log.e("Temoin", "mux", it) }
                         }
+                        if (video == null) dWrite += nowUs() - z
                         // Image clé attendue pour couper, mais pas encore venue : certains encodeurs ignorent la cadence demandée
                         // (vu sur Android 11), ou filment moins vite que prévu. Sans cette demande, le morceau ne partirait jamais.
                         if (video != null && info.presentationTimeUs - askedUs > 300_000 && target.any { it.cutDue(info.presentationTimeUs) }) {
