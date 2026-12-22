@@ -35,6 +35,25 @@ def logiciel():
         time.sleep(0.1)
     raise RuntimeError('logiciel non démarré : ' + lire(log.name)[-600:])
 
+def empreinte(constat):
+    """Code d'arrêt et empreinte : le doigt est posé sur le lecteur virtuel quand l'essai le demande."""
+    adb('shell', 'locksettings set-pin 1234', ok=False); jl = f'{R}/logcat-empreinte.txt'; adb('logcat', '-c', ok=False)
+    f = open(jl, 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=f, stderr=subprocess.DEVNULL); fini = threading.Event()
+    def doigt():
+        n = 0
+        while not fini.is_set():
+            l = re.findall(r'TemoinEssai: DOIGT (\d)', lire(jl))
+            for x in l[n:]: adb('emu', 'finger', 'touch', x, ok=False); time.sleep(0.4); adb('emu', 'finger', 'remove', ok=False)
+            n = len(l); time.sleep(0.2)
+    t = threading.Thread(target=doigt); t.start()
+    s = sh('adb', 'shell', 'am instrument -w -r -e empreinte oui -e class org.temoin.FingerprintTest org.temoin.test/androidx.test.runner.AndroidJUnitRunner', timeout=600, ok=False)
+    fini.set(); t.join(); time.sleep(1); lc.terminate(); f.close(); adb('shell', 'locksettings clear --old 1234', ok=False)
+    open(f'{R}/essai-empreinte.txt', 'w').write(s); j = lire(jl)
+    for l in re.findall(r'TemoinEssai: (OK .*)', j): constat(l[3:], True)
+    constat("code d'arrêt protégé par l'empreinte, du début à la fin", re.search(r'^OK \(1 test\)', s, re.M) and 'FIN EMPREINTE' in j)
+    if 'FIN EMPREINTE' not in j: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l)[:1200])
+    constat("aucun plantage de l'app pendant cet essai", not re.search(r'Process: org\.temoin,', j))
+
 def arrivees(prise):
     """Heure d'arrivée de chaque vidéo sur l'ordinateur."""
     return sorted(os.path.getmtime(f) for f in glob.glob(f'{R}/pc/reception/Temoin/{prise}/**/seg_*.mp4', recursive=True))
@@ -93,6 +112,7 @@ def main():
             for c in bilan['coupures']:
                 r = c.pop('retour'); apres = [x for x in a if x >= r]; c['reprise_s'] = round(apres[0] - r, 1) if apres else None
                 constat(f"{c['nom']} de {c['duree_s']} s : l'envoi reprend {c['reprise_s']} s après le retour ({c['arrives_pendant']} fichier arrivé pendant)", apres and c['reprise_s'] < 25)
+        empreinte(constat); adb('pull', '/sdcard/Android/data/org.temoin/files/.', f'{R}/ecrans', ok=False)
     finally:
         pc.terminate(); bilan['constats'] = [{'ok': o, 'quoi': q} for o, q in constats]; bilan['ok'] = bool(constats) and all(o for o, _ in constats)
         json.dump(bilan, open(f'{R}/bilan.json', 'w'), ensure_ascii=False, indent=1)

@@ -104,6 +104,10 @@ class SegmentMuxer(
         previous?.let { if (pts - seg.startUs > 500_000) { closeSeg(it); previous = null } }
     }
 
+    /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
+    @Synchronized
+    fun cutDue(ptsUs: Long) = !finished && current != null && (ptsUs >= nextCutUs || pendingOrientation != null && ptsUs >= switchAfterUs)
+
     @Synchronized
     fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         val cur = current ?: return

@@ -401,6 +401,7 @@ class CameraRecorder(
 
     private fun drainLoop(codec: MediaCodec, video: String?, target: List<SegmentMuxer>) {
         val info = MediaCodec.BufferInfo()
+        var askedUs = 0L
         var idle = 0
         while (true) {
             val idx = codec.dequeueOutputBuffer(info, 10_000)
@@ -417,6 +418,12 @@ class CameraRecorder(
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
                                 .onFailure { Log.e("Temoin", "mux", it) }
+                        }
+                        // Image clé attendue pour couper, mais pas encore venue : certains encodeurs ignorent la cadence demandée
+                        // (vu sur Android 11), ou filment moins vite que prévu. Sans cette demande, le morceau ne partirait jamais.
+                        if (video != null && info.presentationTimeUs - askedUs > 300_000 && target.any { it.cutDue(info.presentationTimeUs) }) {
+                            askedUs = info.presentationTimeUs
+                            runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
                         }
                     }
                     codec.releaseOutputBuffer(idx, false)

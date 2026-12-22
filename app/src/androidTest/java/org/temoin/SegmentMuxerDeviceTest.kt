@@ -31,7 +31,10 @@ class SegmentMuxerDeviceTest {
             if (sent <= frames) c.dequeueInputBuffer(5_000).takeIf { it >= 0 }?.let { i ->
                 val b = c.getInputBuffer(i)!!; val size = 320 * 240 * 3 / 2
                 if (sent == frames) c.queueInputBuffer(i, 0, 0, T0 + sent * 33_333L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                else { b.clear(); b.put(ByteArray(size) { (it / 320 + sent * 3).toByte() }); c.queueInputBuffer(i, 0, size, T0 + sent * 33_333L, 0) }
+                else {
+                    // Android 11 (encodeur logiciel) ne donne pas d'image clé de lui-même : l'app la demande, l'essai aussi.
+                    if (sent > 0 && sent % 30 == 0) c.setParameters(android.os.Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+                    b.clear(); b.put(ByteArray(size) { (it / 320 + sent * 3).toByte() }); c.queueInputBuffer(i, 0, size, T0 + sent * 33_333L, 0) }
                 sent++
             }
             val o = c.dequeueOutputBuffer(info, 5_000)
@@ -73,7 +76,7 @@ class SegmentMuxerDeviceTest {
     private fun check(name: String, r: Pair<List<Map<String, Int>>, Map<String, Int>?>) {
         assertEquals("$name : aucune image perdue dans les morceaux ${r.first}", frames, r.first.sumOf { it["video"] ?: 0 })
         assertEquals("$name : ni dans le fichier complet", frames, r.second?.get("video"))
-        assertTrue("$name : morceaux de 2 s", r.first.size == 3)
+        assertTrue("$name : morceaux de 2 s environ ${r.first}", r.first.size in 2..4)
     }
 
     @Test fun soundAllAlong() = film("normal", 0L..Long.MAX_VALUE).let { check("son normal", it); assertTrue(it.first.all { p -> p["audio"]!! > 80 }) }

@@ -17,23 +17,21 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.regex.Pattern
 
-/**
- * Sur un vrai Android, les gestes d'une personne qui ouvre Témoin pour la première fois, relie son ordinateur et filme.
- * Lancé par outils/banc/android.py, qui joue l'ordinateur, coupe le réseau pendant la prise, puis contrôle la vidéo reçue.
- */
-@RunWith(AndroidJUnit4::class)
-class RealPhoneTest {
-    private val inst = InstrumentationRegistry.getInstrumentation()
-    private val ctx = inst.targetContext
-    private val args = InstrumentationRegistry.getArguments()
-    private val d = UiDevice.getInstance(inst)
+/** Gestes d'une personne sur un vrai Android : chercher un texte à l'écran, le toucher, attendre. */
+abstract class HandsOnTest {
+    protected val inst = InstrumentationRegistry.getInstrumentation()
+    protected val ctx = inst.targetContext
+    protected val args = InstrumentationRegistry.getArguments()
+    protected val d = UiDevice.getInstance(inst)
     private var shots = 0
 
-    private fun say(m: String) { Log.i("TemoinEssai", m) }
-    private fun shot(name: String) { d.takeScreenshot(File(ctx.getExternalFilesDir(null), "${++shots}-$name.png")) }
+    protected fun say(m: String) { Log.i("TemoinEssai", m) }
+    protected fun shot(name: String) { d.takeScreenshot(File(ctx.getExternalFilesDir(null), "${javaClass.simpleName.take(4)}-${++shots}-$name.png")) }
+    protected fun open() = ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    protected fun sees(what: BySelector, ms: Long = 2500) = d.wait(Until.hasObject(what), ms) == true
 
     /** Cherche un élément, en faisant défiler la page comme le ferait une personne. */
-    private fun find(what: BySelector, seconds: Int = 20): UiObject2 {
+    protected fun find(what: BySelector, seconds: Int = 20): UiObject2 {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (true) {
             d.wait(Until.findObject(what), 1500)?.let { return it }
@@ -41,23 +39,30 @@ class RealPhoneTest {
             d.swipe(d.displayWidth / 2, d.displayHeight * 3 / 4, d.displayWidth / 2, d.displayHeight / 3, 20)
         }
     }
-    private fun tap(text: String) {
+    protected fun tap(text: String) {
         repeat(3) { try { find(By.text(text)).click(); say("touché : $text"); return } catch (e: StaleObjectException) { Thread.sleep(300) } } // la page a bougé entre-temps
         throw AssertionError("« $text » change sans arrêt")
     }
-    private fun until(what: String, seconds: Int, ok: () -> Boolean) {
+    protected fun until(what: String, seconds: Int, ok: () -> Boolean) {
         val end = System.nanoTime() + seconds * 1_000_000_000L
         while (!ok()) {
             if (System.nanoTime() > end) { shot("trop-long"); throw AssertionError("$what : toujours pas après $seconds s (erreur : ${RecorderState.error.value} ; envoi : ${RecorderState.uploadError.value} ; en attente : ${RecorderState.pending.value})") }
             Thread.sleep(200)
         }
     }
+}
 
+/**
+ * Sur un vrai Android, les gestes d'une personne qui ouvre Témoin pour la première fois, relie son ordinateur et filme.
+ * Lancé par outils/banc/android.py, qui joue l'ordinateur, coupe le réseau pendant la prise, puis contrôle la vidéo reçue.
+ */
+@RunWith(AndroidJUnit4::class)
+class RealPhoneTest : HandsOnTest() {
     @Test fun pairFilmStop() {
         val code = args.getString("code"); assumeTrue("à lancer par outils/banc/android.py", code != null)
         val seconds = (args.getString("duree") ?: "20").toInt()
         d.wakeUp()
-        ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        open()
 
         // Premier lancement : profil, puis assistant.
         find(By.text("Comment allez-vous utiliser Témoin ?")); shot("profil")
@@ -71,6 +76,7 @@ class RealPhoneTest {
 
         // Filmer : un appui, puis les autorisations d'Android.
         find(By.desc("Filmer")); shot("accueil")
+        assertEquals("aucun message d'erreur une fois l'ordinateur relié", false, sees(By.textContains("Aucun stockage"), 500))
         find(By.desc("Filmer")).click()
         val allow = By.res(Pattern.compile(".*:id/permission_allow(_foreground_only)?_button"))
         repeat(4) { if (!RecorderState.recording.value) { d.wait(Until.findObject(allow), 4000)?.click(); Thread.sleep(700) } }
