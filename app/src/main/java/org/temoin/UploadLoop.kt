@@ -10,6 +10,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 
 /**
  * Moteur d'envoi d'UNE destination, sans aucune dépendance Android : c'est exactement ce code qui est éprouvé sur le
@@ -50,6 +51,7 @@ class UploadLoop(private val root: File, private val env: Env) {
 
     private suspend fun lane(id: String, wake: ReceiveChannel<Unit>, big: Boolean, say: (Destination, String?) -> Unit) {
         var backoff = MIN_BACKOFF
+        var failingSince = 0L
         // Fichiers refusés définitivement par le serveur : mis de côté (1 min → 1 h) sans bloquer les autres.
         val skip = HashMap<String, Pair<Long, Long>>()
         while (currentCoroutineContext().isActive) {
@@ -77,22 +79,38 @@ class UploadLoop(private val root: File, private val env: Env) {
                     if (!e.permanent) { networkError = e; break }
                     val delayMs = ((skip[f.path]?.second ?: 30_000L) * 2).coerceAtMost(3_600_000L)
                     skip[f.path] = (now + delayMs) to delayMs
-                    skipped = "${d.label} : ${f.name} refusé par le serveur (HTTP ${e.code}) ; nouvel essai dans ${delayMs / 60_000} min, les autres fichiers continuent."
+                    skipped = "${d.label} : ${f.name} refusé (HTTP ${e.code}) ; nouvel essai dans ${delayMs / 60_000} min, les autres fichiers continuent."
                 } catch (e: Throwable) { // réseau, ou même OutOfMemoryError : jamais de plantage de toute la file
                     networkError = e; break
                 }
             }
             if (networkError == null) {
-                backoff = MIN_BACKOFF
+                backoff = MIN_BACKOFF; failingSince = 0
                 say(d, skipped)
             } else {
-                say(d, "${d.label} : envoi en attente (${networkError.message ?: networkError.javaClass.simpleName}).${env.hint(d)} Nouvel essai automatique.")
+                if (failingSince == 0L) failingSince = now
+                say(d, "${d.label} : ${explain(networkError)}${env.hint(d)} Rien n'est perdu, l'envoi reprendra tout seul.")
                 // Réveillé (nouveau morceau, réseau revenu) : on réessaie tout de suite, sans allonger l'attente.
                 val woken = withTimeoutOrNull(backoff) { wake.receive() } != null
-                backoff = if (woken) MIN_BACKOFF else (backoff * 2).coerceAtMost(MAX_BACKOFF)
+                // Essais rapprochés pendant dix minutes (coupure passagère), puis plus espacés (ordinateur éteint) pour la batterie.
+                val max = if (System.currentTimeMillis() - failingSince in 0..600_000) 5_000L else 30_000L
+                backoff = if (woken) MIN_BACKOFF else (backoff * 2).coerceAtMost(max)
             }
         }
     }
 
-    private companion object { const val MIN_BACKOFF = 1_000L; const val MAX_BACKOFF = 30_000L }
+    companion object {
+        private const val MIN_BACKOFF = 1_000L
+
+        /** Raison d'un échec, en mots simples. */
+        fun explain(e: Throwable): String = when {
+            e is HttpException && e.code == 401 -> "mot de passe refusé. Reliez à nouveau cet appareil."
+            e is HttpException && e.code == 507 -> "disque plein. Faites de la place."
+            e is HttpException -> "le serveur répond par une erreur (HTTP ${e.code})."
+            e is javax.net.ssl.SSLPeerUnverifiedException || e is javax.net.ssl.SSLHandshakeException -> "identité du serveur non reconnue, rien ne lui est envoyé."
+            e is java.net.UnknownHostException -> "pas de réseau, ou adresse introuvable."
+            e is IOException -> "ne répond pas (éteint, ou réseau coupé)."
+            else -> "envoi impossible (${e.message ?: e.javaClass.simpleName})."
+        }
+    }
 }

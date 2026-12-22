@@ -7,7 +7,7 @@ Prérequis dans /opt/banc : voir LISEZMOI.md. Résultats : /opt/banc/resultats/<
 import concurrent.futures as cf, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 
 ICI = os.path.dirname(os.path.abspath(__file__)); B = os.environ.get('BANC', '/opt/banc')
-ENV = {'PATH': os.environ['PATH'], 'BANC': B}
+ENV = {'PATH': os.environ['PATH'], 'BANC': B, 'GOMEMLIMIT': '200MiB'}
 BON = dict(latence=30, gigue=10, perte=0.5, montant=12, descendant=40, coupe=0)
 FAIBLE = dict(latence=90, gigue=40, perte=3, montant=1.5, descendant=6, coupe=0)
 PRISE = '2026-12-22_10-00-00'
@@ -19,16 +19,21 @@ def sha(f):
     return h.hexdigest()
 
 class Banc:
-    def __init__(self, p, nat_facile=False, lien=BON):
-        self.p, self.r, self.nat, self.reg = p, f'/run/banc/{p}', nat_facile, dict(lien)
+    def __init__(self, p, nat_facile=False, lien=BON, upnp=False):
+        self.p, self.r, self.reg = p, f'{B}/essais/{p}', dict(lien)
+        self.nat = {k: '1' for k, v in (('NAT_FACILE', nat_facile), ('UPNP', upnp)) if v}
     def __enter__(self):
         self.demonter(); os.makedirs(self.r); self.lien()
-        self.sh([f'{ICI}/reseau.sh', 'monter', self.p], env=dict(ENV, **({'NAT_FACILE': '1'} if self.nat else {})))
-        self.sh([f'{ICI}/tailnet.sh', self.p]); open(f'{self.r}/signal', 'w').close(); self.procs = []
+        self.sh([f'{ICI}/reseau.sh', 'monter', self.p], env=dict(ENV, **self.nat))
+        self.sh([f'{ICI}/tailnet.sh', self.p]); open(f'{self.r}/signal', 'w').close(); self.procs = []; self.retours = []
         return self
     def __exit__(self, *a):
         for q in self.procs:
             if q.poll() is None: q.kill()
+        if a[0]: # échec : garder la fin des journaux avant de tout démonter
+            for j in ('tel/sortie.log', 'pc/temoin.log'):
+                try: a[1].args = (str(a[1]) + f'\n--- {j}\n' + ''.join(l for l in open(f'{self.r}/{j}', errors='replace').readlines()[-12:] if 'JAVA_' not in l and 'temoin://' not in l),)
+                except OSError: pass
         if not os.environ.get('GARDER'): self.demonter()
     def sh(self, c, env=None, timeout=60):
         q = subprocess.run(c, env=env or ENV, capture_output=True, text=True, timeout=timeout)
@@ -88,6 +93,7 @@ class Banc:
 
 def bilan(b, q, n, hd=True):
     q.wait(timeout=120); j = json.load(open(f'{b.r}/bilan.json')); r = {'tout_arrive': j['toutArrive'], 'leger': j['leger'], 'hd': j['hd'], 'apres_arret_s': j['apresArret'], 'messages': [m.split(' ', 1)[1] for m in j['messages']]}
+    if b.retours: r['reprises_s'] = [round((min([c for c in j['confirmes'] if c >= t] or [0]) - t) / 1000, 1) for t in b.retours]
     a, d = b.intacts('version-legere'); r['legers_recus'], r['legers_differents'] = a, d
     if hd: a, d = b.intacts('morceaux'); r['hd_recus'], r['hd_differents'] = a, d
     v = b.video(etat=('COMPLETE',) if hd else ('LIGHT',)); r['video'] = v
@@ -104,16 +110,32 @@ def s_direct(p):
     "4G correcte, liaison directe téléphone ↔ PC, HD en direct"
     with Banc(p, nat_facile=True) as b: b.pc(); q = b.tel(14); b.a(20); c = b.chemin(); r = bilan(b, q, 14); r['chemin'] = c; return r
 
+def s_upnp(p):
+    "Réseau d'opérateur strict, mais option UPnP activée sur la box : liaison directe, HD en direct"
+    with Banc(p, upnp=True) as b: b.pc(); q = b.tel(14); b.a(20); c = b.chemin(); r = bilan(b, q, 14); r['chemin'] = c; r['ok'] = r['ok'] and c.startswith('direct'); return r
+
 def s_faible(p):
     "4G faible (180 ms, 3 % de pertes, 1,5 Mbit/s), version légère seule"
     with Banc(p, lien=FAIBLE) as b: b.pc(); q = b.tel(14, envoihd='non'); b.a(20); c = b.chemin(); r = bilan(b, q, 14, hd=False); r['chemin'] = c; return r
 
+def coupures(p, facile, duree=17, **opts):
+    with Banc(p, nat_facile=facile) as b:
+        b.pc(); q = b.tel(duree, **opts)
+        # Coupures muettes : le téléphone n'est prévenu ni de la perte ni du retour du réseau (tunnel, ascenseur).
+        for debut, d in ((5, 10), (20, 5), (29, 3)): b.a(debut); b.lien(coupe=1); b.a(debut + d); b.lien(coupe=0); b.retours.append(int(time.time() * 1000))
+        c = b.chemin(); r = bilan(b, q, duree, hd=opts.get('envoihd') != 'non'); r['chemin'] = c; return r
+
 def s_coupures(p):
-    "Trois coupures de réseau pendant la prise (10 s, 5 s, 3 s)"
-    with Banc(p) as b:
-        b.pc(); q = b.tel(17)
-        for debut, duree in ((5, 10), (20, 5), (29, 3)): b.a(debut); b.lien(coupe=1); b.a(debut + duree); b.lien(coupe=0); b.signal()
-        return bilan(b, q, 17)
+    "Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), liaison directe"
+    return coupures(p, True)
+
+def s_coupures_sans_veille(p):
+    "Pour comparaison : mêmes coupures, liaison directe, sans la surveillance des connexions"
+    return coupures(p, True, veille='non')
+
+def s_coupures_relais(p):
+    "Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), par le relais, version légère seule (réglage d'origine en 4G)"
+    return coupures(p, False, envoihd='non')
 
 def s_changement(p):
     "Départ en 4G, arrivée sur le Wi-Fi de la maison, puis retour en 4G"
@@ -129,7 +151,7 @@ def s_changement(p):
 def s_pc_arrete(p):
     "Logiciel du PC tué brutalement pendant la prise, relancé 10 s plus tard"
     with Banc(p) as b:
-        b.pc(); q = b.tel(13); b.a(6); subprocess.run(['ip', 'netns', 'exec', p + 'pc', 'pkill', '-9', '-f', f'{b.r}/pc/reglages'], capture_output=True)
+        b.pc(); q = b.tel(13); b.a(6); b.logiciel.kill()
         b.a(16); b.pc(); return bilan(b, q, 13)
 
 def s_vpn(p):
@@ -141,7 +163,7 @@ def s_vpn(p):
 def s_detruit(p):
     "Téléphone détruit en pleine prise : ce qui est arrivé est assemblé"
     with Banc(p) as b:
-        b.pc('--attente', '6'); q = b.tel(30); b.a(20.9); subprocess.run(['ip', 'netns', 'exec', p + 'tel', 'pkill', '-9', '-f', 'BancTelephone'], capture_output=True)
+        b.pc('--attente', '6'); q = b.tel(30); b.a(20.9); q.kill()
         v = b.video(etat=('PARTIAL',), attente=30); l, dl = b.intacts('version-legere'); h, dh = b.intacts('morceaux')
         return {'filme_s': 20.9, 'sauve_s': v['images'] / 30, 'perdu_s': round(20.9 - v['images'] / 30, 1), 'legers_recus': l, 'hd_recus': h, 'video': v, 'ok': bool(v['images'] >= 18 * 30 and dl == dh == 0)}
 
@@ -158,16 +180,17 @@ TOUS = {k[2:]: f for k, f in list(globals().items()) if k.startswith('s_') and c
 def lancer(nom, i):
     t = time.time()
     try: r = TOUS[nom](f'b{i}')
-    except Exception as e: r = {'ok': False, 'erreur': f'{type(e).__name__}: {e}'[:900]}
+    except Exception as e:
+        r = {'ok': False, 'erreur': f'{type(e).__name__}: {e}'[:3000]}
     r.update(nom=nom, titre=TOUS[nom].__doc__, duree_essai_s=round(time.time() - t)); os.makedirs(f'{B}/resultats', exist_ok=True)
     json.dump(r, open(f'{B}/resultats/{nom}.json', 'w'), ensure_ascii=False, indent=1); return r
 
 def resume(r):
     l, h, v = r.get('leger', {}), r.get('hd', {}), r.get('video', {})
     f = lambda x: '-' if x in (None, -1) else f'{x:.1f}'
-    return f"{'OK   ' if r['ok'] else 'ÉCHEC'} {r['nom']:<11} léger méd {f(l.get('median'))} max {f(l.get('max'))} | HD méd {f(h.get('median'))} max {f(h.get('max'))} | après l'arrêt {f(r.get('apres_arret_s'))} s | vidéo {v.get('etat')} {v.get('images')} img | {r.get('chemin') or ''} {('perdu %s s' % r['perdu_s']) if 'perdu_s' in r else ''} {r.get('erreur','')}"
+    return f"{'OK   ' if r['ok'] else 'ÉCHEC'} {r['nom']:<21} léger méd {f(l.get('median'))} max {f(l.get('max'))} | HD méd {f(h.get('median'))} max {f(h.get('max'))} | après l'arrêt {f(r.get('apres_arret_s'))} s | vidéo {v.get('etat')} {v.get('images')} img | {r.get('chemin') or ''} {('perdu %s s' % r['perdu_s']) if 'perdu_s' in r else ''} {('reprise en %s s' % r['reprises_s']) if 'reprises_s' in r else ''} {r.get('erreur','')}"
 
 if __name__ == '__main__':
-    noms = sys.argv[1:] or list(TOUS); signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
+    noms = sys.argv[1:] or [n for n in TOUS if n != 'coupures_sans_veille']; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
     with cf.ThreadPoolExecutor(int(os.environ.get('PARALLELE', 3))) as ex:
         for f in cf.as_completed([ex.submit(lancer, n, i) for i, n in enumerate(noms)]): print(resume(f.result()), flush=True)

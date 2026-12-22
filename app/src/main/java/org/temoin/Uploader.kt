@@ -3,6 +3,8 @@ package org.temoin
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,14 +54,20 @@ class Uploader(private val context: Context, private val root: File, private val
     })
 
     /** Réseau revenu ou changé (Wi-Fi ↔ 4G, Tailscale connecté) : relancer tout de suite, sans attendre le prochain essai. */
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+    private inner class Watch : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { scope.launch(Dispatchers.IO) { destinations().forEach { it.networkChanged() }; poke() } }
     }
+    private val defaultWatch = Watch()
+    /** Avec un VPN (Tailscale), Android ne signale pas le retour du Wi-Fi ou de la 4G qui le porte : on les surveille aussi. */
+    private val physicalWatch = Watch()
     private var watching = false
 
     @Synchronized
     fun start() {
-        if (!watching) watching = runCatching { cm.registerDefaultNetworkCallback(networkCallback) }.isSuccess
+        if (!watching) {
+            watching = runCatching { cm.registerDefaultNetworkCallback(defaultWatch) }.isSuccess
+            runCatching { cm.registerNetworkCallback(NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), physicalWatch) } // hors VPN par défaut
+        }
         for (d in destinations()) {
             if (jobs[d.id]?.isActive == true) continue
             val ch = Channel<Unit>(Channel.CONFLATED).also { wakes[d.id] = it }
@@ -69,7 +77,7 @@ class Uploader(private val context: Context, private val root: File, private val
         if (!settings.storageConfigured) RecorderState.uploadError.value = "Aucun stockage configuré : les vidéos restent sur le téléphone."
     }
 
-    fun stop() { if (watching) runCatching { cm.unregisterNetworkCallback(networkCallback) }; watching = false }
+    fun stop() { for (w in listOf(defaultWatch, physicalWatch)) runCatching { cm.unregisterNetworkCallback(w) }; watching = false }
 
     @Synchronized fun poke() { wakes.values.forEach { it.trySend(Unit) }; scope.launch(Dispatchers.IO) { updateCounts() } }
     @Synchronized private fun forget(id: String) { jobs.remove(id); wakes.remove(id); errors.remove(id) }

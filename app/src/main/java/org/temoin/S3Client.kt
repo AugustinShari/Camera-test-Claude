@@ -1,7 +1,6 @@
 package org.temoin
 
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -13,7 +12,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -28,8 +26,8 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
     override val label = "S3"
     private val base = endpoint.trimEnd('/')
     override val host: String = runCatching { URI(base).let { u -> (u.host ?: "") + if (u.port == -1) "" else ":${u.port}" } }.getOrDefault("")
-    private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+    private val http = Tls.client(pin = "", connectTimeoutS = 10, deadMs = 15_000)
+    override fun networkChanged() { http.connectionPool.evictAll() }
 
     /** Envoi en flux : jamais le fichier entier en mémoire (le fichier complet peut peser des Go). */
     override fun put(remotePath: String, file: File) =

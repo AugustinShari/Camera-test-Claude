@@ -1,14 +1,22 @@
 package org.temoin
 
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Envoi WebDAV (Q19A/C) : NAS Synology/QNAP/TrueNAS, Nextcloud, ownCloud…
@@ -21,30 +29,52 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     @Volatile override var assembles: Boolean = assembles; private set
     constructor(baseUrl: String, user: String, pass: String, pin: String = "") : this(listOf(baseUrl), user, pass, pin)
 
-    /** Adresse qui a répondu en dernier ; en cas de panne réseau, on essaie les autres (Wi-Fi local ↔ Tailscale). */
-    private var current: Int
-        get() = (lastGood[bases] ?: 0).coerceIn(bases.indices)
-        set(v) { lastGood[bases] = v } // partagé entre les instances : pas de nouvel essai sur une adresse morte à chaque envoi
+    /** Adresse qui a répondu en dernier, partagée entre les instances. */
+    private val current get() = (lastGood[bases] ?: 0).coerceIn(bases.indices)
     private val baseUrl get() = bases[current]
 
+    /**
+     * Exécute [block] sur l'adresse qui marchait. Si elle ne répond plus (ou au tout premier envoi), toutes les adresses de
+     * l'ordinateur sont essayées presque en même temps et la première qui répond est gardée : Wi-Fi de la maison, 4G par
+     * Tailscale… sans jamais attendre l'une après l'autre des adresses injoignables.
+     */
     private fun <T> onBase(block: (String) -> T): T {
-        var last: IOException? = null
-        for (i in bases.indices) {
-            val idx = (current + i) % bases.size
-            try {
-                val r = block(bases[idx]); current = idx
-                (r as? okhttp3.Response)?.header("X-Temoin-Assemble")?.let { assembles = it == "1" }
-                return r
-            }
-            catch (e: HttpException) { current = idx; throw e } // le serveur a répondu : inutile d'essayer ailleurs
-            catch (e: IOException) { last = e }
+        var failure: IOException? = null
+        if (bases.size == 1 || lastGood[bases] != null) {
+            try { return done(block(baseUrl)) }
+            catch (e: IOException) { if (bases.size == 1 || e is HttpException) throw e; failure = e } // HttpException : le serveur a répondu, inutile d'essayer ailleurs
         }
-        throw last ?: IOException("aucune adresse configurée")
+        val found = race { if (failure == null || it is javax.net.ssl.SSLException) failure = it } ?: throw failure ?: IOException("aucune adresse ne répond")
+        lastGood[bases] = found
+        return done(block(bases[found]))
+    }
+
+    private fun <T> done(r: T): T { (r as? okhttp3.Response)?.header("X-Temoin-Assemble")?.let { assembles = it == "1" }; return r }
+
+    /** Première adresse qui répond avec le bon certificat (le mot de passe ne part jamais vers un autre serveur). */
+    private fun race(onError: (IOException) -> Unit): Int? {
+        val winner = CompletableFuture<Int>(); val left = AtomicInteger(bases.size); val errors = ConcurrentLinkedQueue<IOException>()
+        val calls = bases.map { base -> asker.newCall(req(base, "").head().build()) }
+        calls.forEachIndexed { i, c ->
+            // Tailscale d'abord : cette adresse reste valable en changeant de réseau. Les autres partent juste après.
+            timer.schedule({
+                if (!winner.isDone) c.enqueue(object : Callback {
+                    override fun onResponse(call: Call, response: Response) { response.close(); winner.complete(i) }
+                    override fun onFailure(call: Call, e: IOException) { errors += e; if (left.decrementAndGet() == 0) winner.complete(-1) }
+                })
+            }, i * 250L, TimeUnit.MILLISECONDS)
+        }
+        val found = try { winner.get(8, TimeUnit.SECONDS).takeIf { it >= 0 } } catch (e: TimeoutException) { null } finally { calls.forEach { it.cancel() } }
+        if (found == null) errors.forEach(onError)
+        return found
     }
 
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
-    private val http = Tls.client(pin, timeoutS = 30, connectTimeoutS = if (bases.size > 1) 4 else 15)
-    override fun networkChanged() { http.connectionPool.evictAll() } // connexions liées à l'ancien réseau
+    private val http = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 6)
+    /** Gros fichiers : plus de patience, car un envoi abandonné repart de zéro. */
+    private val big = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 6, deadMs = 25_000)
+    private val asker = http.newBuilder().readTimeout(4, TimeUnit.SECONDS).callTimeout(7, TimeUnit.SECONDS).build()
+    override fun networkChanged() { http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // deux voies d'envoi en parallèle
 
@@ -70,7 +100,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
             file.name.endsWith(".mp4") -> "video/mp4"
             else -> "application/octet-stream"
         }
-        onBase { base -> http.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
+        val client = if (file.length() > BIG) big else http
+        onBase { base -> client.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
             if (r.code == 507) throw HttpException(507, "disque plein")
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
         }
@@ -96,7 +127,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         // Plusieurs adresses (ordinateur) : une seule qui répond suffit.
         var last = "Échec : aucune adresse configurée"
         for (i in bases.indices) {
-            current = i
+            lastGood[bases] = i
             last = testCurrent()
             if (!last.startsWith("Échec")) return last
         }
@@ -139,6 +170,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
 
     companion object {
         const val ROOT = "Temoin"
+        private const val BIG = 2_000_000L
         private val lastGood = java.util.concurrent.ConcurrentHashMap<List<String>, Int>()
+        private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "adresses").apply { isDaemon = true } }
     }
 }

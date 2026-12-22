@@ -2,14 +2,14 @@
 # Installe un réseau Tailscale complet dans le banc : serveur de contrôle et relais Headscale (libre), et deux clients Tailscale officiels.
 # usage : tailnet.sh PREFIXE
 set -e
-P=$1; R=/run/banc/$P; B=${BANC:-/opt/banc}; E=(env -i PATH="$PATH" HOME=$R TS_NO_LOGS_NO_SUPPORT=true)
+P=$1; B=${BANC:-/opt/banc}; R=$B/essais/$P; E=(env -i PATH="$PATH" HOME=$R TS_NO_LOGS_NO_SUPPORT=true GOMEMLIMIT=200MiB)
 mkdir -p $R/hs $R/pc $R/tel
 if [ ! -f $B/ca.pem ]; then
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -keyout $B/tls.key -out $B/ca.pem -subj /CN=headscale.banc -addext subjectAltName=DNS:headscale.banc,IP:198.51.100.1 2>/dev/null
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -keyout $B/tls.key -out $B/ca.pem -subj /CN=headscale.banc -addext subjectAltName=DNS:headscale.banc,IP:5.6.7.1 2>/dev/null
 fi
 cat > $R/hs/config.yaml <<Y
 server_url: https://headscale.banc
-listen_addr: 198.51.100.1:443
+listen_addr: 5.6.7.1:443
 metrics_listen_addr: 127.0.0.1:9090
 grpc_listen_addr: 127.0.0.1:50443
 tls_cert_path: $B/ca.pem
@@ -17,7 +17,7 @@ tls_key_path: $B/tls.key
 noise: {private_key_path: $R/hs/noise.key}
 prefixes: {v4: 100.64.0.0/10, v6: "fd7a:115c:a1e0::/48", allocation: sequential}
 derp:
-  server: {enabled: true, region_id: 999, region_code: banc, region_name: Banc, stun_listen_addr: "198.51.100.1:3478", private_key_path: $R/hs/derp.key, automatically_add_embedded_derp_region: true, ipv4: 198.51.100.1}
+  server: {enabled: true, region_id: 999, region_code: banc, region_name: Banc, stun_listen_addr: "5.6.7.1:3478", private_key_path: $R/hs/derp.key, automatically_add_embedded_derp_region: true, ipv4: 5.6.7.1}
   urls: []
   paths: []
   auto_update_enabled: false

@@ -1,7 +1,13 @@
 package org.temoin
 
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URI
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -25,9 +31,38 @@ object Tls {
     private fun systemTrust(): X509TrustManager = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
         .apply { init(null as KeyStore?) }.trustManagers.filterIsInstance<X509TrustManager>().first()
 
+    /**
+     * Connexions surveillées par le système : sans AUCUN accusé de réception pendant [deadMs], la connexion est déclarée morte
+     * et l'envoi repart aussitôt sur une neuve. Sans cela, après une coupure muette (tunnel, ascenseur), Android attend des
+     * réémissions de plus en plus espacées : jusqu'à 30 s perdues alors que le réseau est déjà revenu.
+     * Un réseau lent mais vivant n'est jamais coupé, puisque les accusés de réception continuent d'arriver.
+     */
+    class WatchedSockets(private val deadMs: Int) : javax.net.SocketFactory() {
+        override fun createSocket(): Socket = Socket().also { s -> runCatching { watch(s, deadMs) } }
+        override fun createSocket(host: String, port: Int): Socket = createSocket().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(local, localPort)); connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress, port: Int): Socket = createSocket().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = createSocket().apply { bind(InetSocketAddress(local, localPort)); connect(InetSocketAddress(host, port)) }
+        override fun equals(other: Any?) = other is WatchedSockets && other.deadMs == deadMs
+        override fun hashCode() = deadMs
+    }
+
+    /** Réglage d'une connexion auprès du système (remplacé sur le banc d'essai, qui n'est pas un téléphone). */
+    @Volatile internal var watch: (Socket, Int) -> Unit = { s, deadMs ->
+        s.tcpNoDelay = true // crée la connexion système, pas encore ouverte
+        s.keepAlive = true
+        ParcelFileDescriptor.fromSocket(s).use { p ->
+            fun set(option: Int, value: Int) = runCatching { Os.setsockoptInt(p.fileDescriptor, OsConstants.IPPROTO_TCP, option, value) }
+            set(OsConstants.TCP_USER_TIMEOUT, deadMs)
+            // Pendant l'attente d'une réponse, rien ne part : une petite sonde vérifie que le chemin est toujours là.
+            set(TCP_KEEPIDLE, (deadMs / 2000).coerceAtLeast(2)); set(TCP_KEEPINTVL, 2); set(TCP_KEEPCNT, 3)
+        }
+    }
+    private const val TCP_KEEPIDLE = 4; private const val TCP_KEEPINTVL = 5; private const val TCP_KEEPCNT = 6 // constantes de Linux
+
     /** Client HTTP : certificats reconnus par Android, OU le certificat épinglé. */
-    fun client(pin: String, timeoutS: Long = 60, connectTimeoutS: Long = 15): OkHttpClient {
-        val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS)
+    fun client(pin: String, timeoutS: Long = 90, connectTimeoutS: Long = 6, deadMs: Int = 7_000): OkHttpClient {
+        val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS).socketFactory(WatchedSockets(deadMs))
             .writeTimeout(timeoutS, TimeUnit.SECONDS).readTimeout(timeoutS, TimeUnit.SECONDS).retryOnConnectionFailure(true)
         if (pin.isBlank()) return b.build()
         val sys = systemTrust()

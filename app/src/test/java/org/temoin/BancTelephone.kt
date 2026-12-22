@@ -19,8 +19,21 @@ import java.util.concurrent.ConcurrentHashMap
  * chiffre (clé publique age), signal (fichier : sa date change quand le « téléphone » change de réseau), attente (s), bilan (fichier).
  */
 object BancTelephone {
+    /** Pose sur une connexion les mêmes réglages système que l'app sur Android (voir Tls.watch et outils/banc/veille.c). */
+    @JvmStatic private external fun veille(fd: Int, deadMs: Int): Int
+
+    private fun watchLikeAndroid() {
+        System.loadLibrary("veille")
+        val impl = java.net.Socket::class.java.getDeclaredMethod("getImpl").apply { isAccessible = true }
+        val fd = java.net.SocketImpl::class.java.getDeclaredMethod("getFileDescriptor").apply { isAccessible = true }
+        val num = java.io.FileDescriptor::class.java.getDeclaredField("fd").apply { isAccessible = true }
+        Tls.watch = { s, ms -> s.tcpNoDelay = true; s.keepAlive = true; check(veille(num.getInt(fd.invoke(impl.invoke(s))), ms) == 0) { "réglage refusé" } }
+        java.net.Socket().use { Tls.watch(it, 7_000) } // échoue tout de suite si le réglage ne marche pas
+    }
+
     @JvmStatic fun main(args: Array<String>) {
         val a = args.associate { it.substringBefore('=') to it.substringAfter('=') }
+        if (a["veille"] == "non") Tls.watch = { _, _ -> } else watchLikeAndroid() // « non » : pour mesurer ce que la surveillance apporte
         val code = PairingCode.parse(File(a.getValue("code")).readText().trim())!!
         val hd = File(a.getValue("hd")).listFiles()!!.sortedBy { it.name }; val light = File(a.getValue("leger")).listFiles()!!.sortedBy { it.name }
         val n = a.getValue("morceaux").toInt(); val seg = a.getValue("secondes").toDouble(); val name = a.getValue("prise")
@@ -70,7 +83,8 @@ object BancTelephone {
                 .put("median", lat.getOrNull(lat.size / 2) ?: -1).put("p95", lat.getOrNull((lat.size * 95 / 100).coerceAtMost(lat.size - 1)) ?: -1).put("max", lat.lastOrNull() ?: -1)
         }
         val j = JSONObject().put("leger", stats("version-legere/")).put("hd", stats("morceaux/")).put("toutArrive", drained).put("assemble", pc.assembles).put("adresse", pc.host)
+            .put("confirmes", JSONArray(sent.filterKeys { it.startsWith("version-legere/seg_") }.values.sorted())).put("confirmesHd", JSONArray(sent.filterKeys { it.startsWith("morceaux/") }.values.sorted()))
             .put("apresArret", if (drained) (System.currentTimeMillis() - stoppedAt) / 1000.0 else -1).put("messages", JSONArray(messages.toList()))
-        File(a.getValue("bilan")).writeText(j.toString(1)); println(j.toString(1)); System.exit(if (drained) 0 else 3)
+        File(a.getValue("bilan")).writeText(j.toString()); println(j.toString()); System.exit(if (drained) 0 else 3)
     }
 }

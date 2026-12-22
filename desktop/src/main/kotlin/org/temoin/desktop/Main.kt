@@ -216,7 +216,7 @@ internal fun ReceiveTab(app: AppState) {
         val pairing = remember(n?.addresses, code) { n?.let { receiver.pairingCode(it.addresses) } }
         if (n == null || pairing == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else if (n.addresses.isEmpty()) Card { Text("Aucun réseau trouvé : reliez cet ordinateur au Wi-Fi ou à la box.", Modifier.padding(16.dp)) }
-        else Card { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        else Card { Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.background(Color.White).padding(10.dp)) {
                 Image(remember(pairing) { qrImage(pairing) }, contentDescription = "QR code d'appairage", modifier = Modifier.size(240.dp))
             }
@@ -273,6 +273,10 @@ private fun OutsideCard(n: NetState) {
             }
             else -> {
                 Text("✓ Tailscale relie cet ordinateur et " + phones.joinToString(", ") { "« ${it.name} »" + if (it.online) "" else " (hors ligne)" } + ".", color = Ok)
+                val live = phones.filter { it.direct != null }
+                if (live.any { it.direct == false }) Text("En ce moment, l'envoi passe par un relais de Tailscale : tout reste chiffré et arrive, mais plus lentement. " +
+                    "Pour une liaison directe, activez l'option « UPnP » dans les réglages de votre box.", color = Warn, fontSize = 13.sp)
+                else if (live.isNotEmpty()) Text("Liaison directe, sans intermédiaire.", fontSize = 13.sp)
                 Text("Si le téléphone a été relié avant l'installation de Tailscale, scannez une nouvelle fois le QR code ci-dessus.", fontSize = 13.sp)
             }
         }

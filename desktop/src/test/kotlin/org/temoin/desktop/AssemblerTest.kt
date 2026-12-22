@@ -157,13 +157,100 @@ class AssemblerTest {
         assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s - camera avant.mp4", "$s.mp4"), videos)
     }
 
-    @Test fun completeFileFromOlderAppIsUsed() {
-        put("hd", 1..2, finished = false)
-        val whole = File(dir, "$s.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "hd/seg_%06d.mp4".format(it))) }, whole)
-        val m = File(dir, "manifest.json"); val j = JSONObject(m.readText())
-        j.put("complete", JSONArray().put(JSONObject().put("file", whole.name).put("sha256", hex(sha(whole.readBytes()))).put("durationMs", 6000))); m.writeText(j.toString())
+    /** Dossier copié d'un NAS : seulement le fichier complet et son manifeste. */
+    @Test fun completeFileAloneIsUsed() {
+        put("hd", emptyList(), finished = false); whole()
         val r = run()
         assertEquals(Assembler.State.COMPLETE, r.state); assertEquals(N * SEG_FRAMES, images(r.videos[0]).size)
+    }
+
+    private fun whole(content: String = "hd") {
+        val whole = File(dir, "$s.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "$content/seg_%06d.mp4".format(it))) }, whole)
+        val m = File(dir, "manifest.json"); val j = JSONObject(m.readText())
+        j.put("complete", JSONArray().put(JSONObject().put("file", whole.name).put("sha256", hex(sha(whole.readBytes()))).put("durationMs", 6000))); m.writeText(j.toString())
+    }
+
+    // ------------------------------------------------------------------ téléphone saisi : il connaît le mot de passe et envoie n'importe quoi
+
+    /** Note l'arrivée de fichiers dans le journal de l'ordinateur, comme le récepteur. */
+    private fun journal(vararg paths: String, note: String = "") = paths.forEach { p ->
+        File(dir, Receiver.JOURNAL).appendText("2026-12-21T10:00:00.000+01:00\t$p\t1 octets\tsha256=${hex(sha(File(dir, p).readBytes()))}\tdepuis 100.64.0.2$note\n")
+    }
+    private fun pieces(r: IntRange, sub: String = "morceaux") = r.map { "$sub/seg_%06d.mp4".format(it) }.toTypedArray()
+    private fun edit(f: File, block: (JSONObject) -> Unit) { val j = JSONObject(f.readText()); block(j); f.writeText(j.toString()); f.setLastModified(now - 500) }
+    private fun forge(i: Int, from: Int, kind: String = "hd") = File(media, "$kind/seg_%06d.mp4".format(from)).copyTo(File(dir, "morceaux/seg_%06d.mp4".format(i)), overwrite = true)
+
+    /** Prise interrompue : 5 morceaux arrivés, 3 seulement annoncés. Un faux manifeste envoyé ensuite contredit les 2 derniers. */
+    @Test fun forgedManifestCannotRemoveWhatArrivedBefore() {
+        put("hd", 1..5, listed = 3, finished = false); journal("manifest.json", note = "  (3 morceaux inscrits)"); journal(*pieces(1..5))
+        later(3); val before = run(); assertEquals(5 * SEG_FRAMES, images(before.videos[0]).size)
+        put("hd", emptyList(), listed = 6, finished = true)
+        edit(File(dir, "manifest.json")) { j -> for (i in 3..5) j.getJSONArray("segments").getJSONObject(i).put("sha256", "0".repeat(64)) }
+        journal("manifest.json", note = "  (6 morceaux inscrits, ${Receiver.END_MARK})"); later(3)
+        val r = run()
+        assertEquals(Assembler.State.PARTIAL, r.state); assertEquals(5 * SEG_FRAMES, images(r.videos[0]).size)
+        assertTrue(r.detail, r.detail.contains("2 morceau(x) contredit(s)"))
+    }
+
+    /** Fin annoncée trop tôt par un tiers : les derniers morceaux, arrivés avant cette annonce, restent dans la vidéo. */
+    @Test fun earlyForgedEndDoesNotDropTheLastPieces() {
+        put("hd", 1..5, listed = 3, finished = false); journal("manifest.json", note = "  (3 morceaux inscrits)"); journal(*pieces(1..5))
+        put("hd", emptyList(), listed = 3, finished = true); journal("manifest.json", note = "  (3 morceaux inscrits, ${Receiver.END_MARK})")
+        val r = run()
+        assertEquals(listOf("$s.mp4"), videos); assertEquals(5 * SEG_FRAMES, images(r.videos[0]).size); assertEquals(Assembler.State.PARTIAL, r.state)
+        // La vraie suite, arrivée après : à part, et signalée. La vidéo principale n'est pas touchée.
+        put("hd", 6..6, listed = 3, finished = true); journal(*pieces(6..6))
+        later(3); val after = run()
+        assertEquals(listOf("$s - suite non verifiee.mp4", "$s.mp4"), videos); assertEquals(5 * SEG_FRAMES, images(File(box, "Videos/$s.mp4")).size)
+        assertTrue(after.detail, after.detail.contains("suite non verifiee"))
+    }
+
+    /** Prise terminée et assemblée : de faux morceaux ajoutés à la fin n'entrent pas dans la vidéo. */
+    @Test fun extraPiecesNeverEnterAFinishedVideo() {
+        put("hd", 1..4, listed = 4); journal(*pieces(1..4)); journal("manifest.json", note = "  (4 morceaux inscrits, ${Receiver.END_MARK})")
+        val r = run(); assertEquals(Assembler.State.COMPLETE, r.state); val stamp = r.videos[0].lastModified(); val sha = hex(sha(r.videos[0].readBytes()))
+        forge(5, 1).setLastModified(now); journal(*pieces(5..5))
+        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos); assertEquals(stamp, r.videos[0].lastModified()) // pas de travail à chaque envoi
+        later(3); val after = run()
+        assertEquals(Assembler.State.COMPLETE, after.state); assertEquals(sha, hex(sha(File(box, "Videos/$s.mp4").readBytes())))
+        assertEquals(listOf("$s - suite non verifiee.mp4", "$s.mp4"), videos); assertEquals(SEG_FRAMES, images(File(box, "Videos/$s - suite non verifiee.mp4")).size)
+    }
+
+    /** Un faux morceau envoyé après l'annonce de la vraie empreinte est écarté ; le vrai, reçu ensuite, prend sa place. */
+    @Test fun genuinePieceWinsOverAForgedOneSentFirst() {
+        put("hd", 1..3); journal("manifest.json", note = "  ($N morceaux inscrits, ${Receiver.END_MARK})"); journal(*pieces(1..3))
+        forge(4, 1); journal(*pieces(4..4))
+        put("hd", 5..N); journal(*pieces(5..N)); later(3)
+        val r = run(); assertEquals(Assembler.State.PARTIAL, r.state); assertEquals(5 * SEG_FRAMES, images(r.videos[0]).size); assertTrue(r.detail, r.detail.contains("1 morceau(x) abîmé(s)"))
+        File(media, "hd/seg_000004.mp4").copyTo(File(dir, "morceaux/seg_000004.mp4${Receiver.OTHER}20261221-100100-000"))
+        val full = run(); assertEquals(Assembler.State.COMPLETE, full.state); assertEquals(original("hd"), images(full.videos[0]))
+    }
+
+    /** Un faux « fichier complet » ne remplace jamais les morceaux arrivés pendant la prise. */
+    @Test fun forgedWholeFileIsIgnoredWhenPiecesAreHere() {
+        put("hd", 1..3, listed = 3, finished = false); journal("manifest.json", note = "  (3 morceaux inscrits)"); journal(*pieces(1..3)); later(3)
+        assertEquals(3 * SEG_FRAMES, images(run().videos[0]).size)
+        put("hd", emptyList(), listed = N, finished = true); whole("leger") // « il manque des morceaux, mais voici la vidéo complète »
+        journal("manifest.json", note = "  ($N morceaux inscrits, ${Receiver.END_MARK})"); journal("$s.mp4"); later(3)
+        val r = run(); assertEquals(Assembler.State.PARTIAL, r.state); assertEquals(listOf("$s.mp4"), videos); assertEquals(3 * SEG_FRAMES, images(r.videos[0]).size); assertEquals(320, Mp4Join.probe(r.videos[0]).width)
+    }
+
+    /** Morceaux effacés pour faire de la place, ou abîmés par le disque : la bonne vidéo n'est pas remplacée par une moins bonne. */
+    @Test fun goodVideoSurvivesTheLossOfItsPieces() {
+        put("hd", 1..N); put("leger", 1..N)
+        val r = run(); assertEquals(Assembler.State.COMPLETE, r.state); val sha = hex(sha(r.videos[0].readBytes()))
+        fun same(what: String) { later(5); val x = run(); assertEquals(what, Assembler.State.COMPLETE, x.state); assertEquals(what, listOf("$s.mp4"), videos); assertEquals(what, sha, hex(sha(x.videos[0].readBytes()))) }
+        File(dir, "morceaux/seg_000002.mp4").let { it.writeBytes(it.readBytes().copyOf(5000)) }; same("un morceau abîmé")
+        File(dir, "morceaux/seg_000003.mp4").delete(); same("un morceau effacé")
+        File(dir, "morceaux").deleteRecursively(); same("tous les morceaux HD effacés")
+        assertEquals(Assembler.State.COMPLETE, run(force = true).state); assertEquals(sha, hex(sha(File(box, "Videos/$s.mp4").readBytes())))
+    }
+
+    @Test fun hdRequestedEarlyIsNotUndoneByTheNextPiece() {
+        put("leger", 1..N); put("hd", 1..2); assertEquals(Assembler.State.LIGHT, run().state)
+        assertEquals(Assembler.State.PARTIAL, run(force = true).state); assertEquals(320, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
+        put("hd", 3..3); assertEquals(Assembler.State.PARTIAL, run().state); assertEquals(320, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
+        put("hd", 4..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
     }
 
     @Test fun piecesWithoutPositionFromOlderAppAreJoinedInOrder() {

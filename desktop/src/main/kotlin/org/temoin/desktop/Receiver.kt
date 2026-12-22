@@ -134,7 +134,13 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private val DEFAULT_FOLDER = if (runCatching { File("Témoin").toPath() }.isSuccess) "Témoin" else "Temoin"
         /** Seul dossier où le téléphone peut écrire (même nom que sur un NAS). */
         const val ROOT = "Temoin"
+        /** Journal d'arrivée de chaque enregistrement, tenu par l'ordinateur : le téléphone ne peut pas l'écrire. */
+        const val JOURNAL = "journal-reception.txt"
+        const val END_MARK = "fin de prise"
+        const val OTHER = ".autre-version-"
         private const val TMP = ".reception"
+        /** Une prise de 24 h donne un manifeste d'environ 15 Mo. */
+        private const val MAX_MANIFEST = 64L * 1024 * 1024
         private const val MAX_CONNECTIONS = 200
         /** Le téléphone abandonne de son côté après 30 s sans réponse. */
         private const val SILENCE_S = 45L
@@ -307,7 +313,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     /** Reçoit un fichier en entier, puis le publie sous son nom d'un seul coup. Renvoie le code HTTP. */
     private fun receive(ex: HttpExchange, f: File, w: Work?): Int {
-        val length = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull() ?: return 411
+        val length = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 } ?: return 411
+        if (!f.name.contains(".mp4") && length > MAX_MANIFEST) return 413 // un faux manifeste énorme saturerait la mémoire à l'assemblage
         if (f.parentFile.usableSpace - length < SPACE_RESERVE) {
             if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
             return 507
@@ -327,28 +334,34 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         } finally { tmp.delete() }
     }
 
+    /**
+     * Publie un fichier reçu en entier. Règle : ce qui est arrivé en premier n'est jamais remplacé. Seule exception, le manifeste
+     * qui s'allonge pendant la prise, et seulement s'il reprend à l'identique tout ce que le précédent annonçait. Tout le reste est
+     * gardé à côté : un téléphone volé, qui connaît le mot de passe, ne peut ni effacer ni réécrire ce qu'il a déjà envoyé.
+     */
     private fun publish(f: File, tmp: File, sha: ByteArray, bytes: Long, from: String): Int {
-        val manifest = f.name.startsWith("manifest") || f.name == "test-connexion.txt"
+        val test = f.name == "test-connexion.txt"
+        val manifest = f.name.startsWith("manifest") && f.name.endsWith(".json")
         var code = 201; var note = ""; var dst = f
         if (f.exists()) {
             if (f.length() == bytes && sha256(f).contentEquals(sha)) return 204 // simple renvoi identique (confirmation perdue en route)
-            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())
-            if (manifest) {
-                // Manifeste complété pendant la prise : remplacé. S'il ne prolonge pas le précédent, l'ancien est gardé à côté.
-                code = 204
-                if (f.name != "test-connexion.txt" && !continues(f, tmp)) { val old = File(f.parentFile, ".versions-${f.name}.$stamp"); f.renameTo(old); note = "  (ancienne version gardée : ${old.name})" }
-            } else {
-                // Vidéo différente sous le même nom : gardée À CÔTÉ, l'originale reste intacte (un téléphone saisi ne peut rien écraser).
-                dst = File(f.parentFile, "${f.name}.autre-version-$stamp"); note = "  (contenu différent de l'original, qui reste intact)"
+            if (test || manifest && continues(f, tmp)) code = 204
+            else {
+                dst = File(f.parentFile, "${f.name}$OTHER${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())}")
+                note = "  (contenu différent de l'original, qui reste intact)"
                 log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${dst.name} (l'original est intact)")
             }
         }
+        if (manifest && dst == f) runCatching {
+            val j = org.json.JSONObject(tmp.readText())
+            note = "  (${j.getJSONArray("segments").length()} morceaux inscrits${if (j.has("finishedAtMs")) ", $END_MARK" else ""})"
+        }
         runCatching { java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
             .onFailure { return 500 }
-        // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : heure d'arrivée et empreinte de chaque fichier.
-        if (f.name != "test-connexion.txt") runCatching {
+        // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier.
+        if (!test) runCatching {
             val session = generateSequence(f.parentFile) { it.parentFile }.first { it.parentFile?.name == ROOT }
-            File(session, "journal-reception.txt").appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(
+            File(session, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(
                 java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), dst.relativeTo(session).invariantSeparatorsPath, bytes,
                 sha.joinToString("") { "%02x".format(it) }, from, note))
         }
@@ -356,14 +369,15 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         return code
     }
 
-    /** Vrai si le manifeste [new] ne fait que prolonger [old] (mêmes morceaux, mêmes empreintes, plus d'autres). */
+    /** Vrai si le manifeste [new] ne fait que prolonger [old] : mêmes morceaux, mêmes empreintes, plus d'autres. Une prise terminée ne change plus. */
     private fun continues(old: File, new: File): Boolean = runCatching {
-        if (!old.name.endsWith(".json")) return false
         val a = org.json.JSONObject(old.readText()); val b = org.json.JSONObject(new.readText())
-        val x = a.getJSONArray("segments"); val y = b.getJSONArray("segments")
-        a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") && y.length() >= x.length() &&
-            (!a.has("finishedAtMs") || b.has("finishedAtMs")) && (a.optJSONArray("complete")?.length() ?: 0) <= (b.optJSONArray("complete")?.length() ?: 0) &&
-            (0 until x.length()).all { i -> x.getJSONObject(i).let { p -> y.getJSONObject(i).let { q -> p.getString("file") == q.getString("file") && p.getString("sha256") == q.getString("sha256") && p.getString("chain") == q.getString("chain") } } }
+        fun prefix(key: String, vararg fields: String): Boolean {
+            val x = a.optJSONArray(key) ?: return true; val y = b.optJSONArray(key) ?: return false
+            return y.length() >= x.length() && (0 until x.length()).all { i -> fields.all { x.getJSONObject(i).optString(it) == y.getJSONObject(i).optString(it) } }
+        }
+        !a.has("finishedAtMs") && a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") &&
+            prefix("segments", "file", "sha256", "chain") && prefix("complete", "file", "sha256")
     }.getOrDefault(false)
 
     private val publishLock = Any()

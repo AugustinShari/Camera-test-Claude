@@ -10,7 +10,8 @@ import java.util.concurrent.TimeUnit
  */
 object Tailscale {
     enum class State { ABSENT, DISCONNECTED, CONNECTED }
-    data class Phone(val name: String, val online: Boolean)
+    /** [direct] : liaison en cours directe (vrai) ou par un relais de Tailscale (faux) ; null si rien ne passe en ce moment. */
+    data class Phone(val name: String, val online: Boolean, val direct: Boolean? = null)
     data class Status(val state: State, val name: String? = null, val phones: List<Phone> = emptyList())
 
     private val windows = System.getProperty("os.name").startsWith("Windows")
@@ -42,7 +43,8 @@ object Tailscale {
         val name = j.optJSONObject("Self")?.optString("DNSName")?.trimEnd('.')?.takeIf { it.isNotBlank() }
         val peers = j.optJSONObject("Peer")
         val phones = peers?.keySet().orEmpty().map { peers!!.getJSONObject(it) }.filter { it.optString("OS").lowercase() in setOf("android", "ios") }
-            .map { Phone(it.optString("DNSName").substringBefore('.').ifBlank { it.optString("HostName") }, it.optBoolean("Online")) }.sortedBy { it.name }
+            .map { Phone(it.optString("DNSName").substringBefore('.').ifBlank { it.optString("HostName") }, it.optBoolean("Online"),
+                if (it.optBoolean("Active")) it.optString("CurAddr").isNotBlank() else null) }.sortedBy { it.name }
         Status(if (j.optString("BackendState") == "Running") State.CONNECTED else State.DISCONNECTED, name, phones)
     }.getOrNull()
 

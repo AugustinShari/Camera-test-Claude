@@ -84,6 +84,6 @@ dependencies {
 
 // Banc d'essai réseau (outils/banc) : liste des classes du « téléphone » de test.
 tasks.register("cheminBanc") {
-    dependsOn("compileDebugUnitTestKotlin")
+    dependsOn((tasks.getByName("testDebugUnitTest") as Test).classpath) // compile tout ce que la liste contient
     doLast { println((tasks.getByName("testDebugUnitTest") as Test).classpath.asPath) }
 }

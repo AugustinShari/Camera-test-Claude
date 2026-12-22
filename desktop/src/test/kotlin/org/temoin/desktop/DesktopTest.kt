@@ -57,11 +57,11 @@ class ReceiverTest {
             assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4", "remplacement"))
             assertEquals("video", File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").readText())
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("seg_000001.mp4.autre-version-") })
-            // Manifeste mis à jour : remplacé, l'ancienne version est conservée.
+            // Manifeste réécrit : l'original reste, le nouveau est gardé à part.
             assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v1"))
-            assertEquals(204, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v2"))
-            assertEquals("v2", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
-            assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith(".versions-manifest.json.") })
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v2"))
+            assertEquals("v1", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
+            assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("manifest.json.autre-version-") })
             assertEquals(405, call("DELETE", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4"))
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").exists())
             // Chemins malveillants bruts (le client HTTP du test les normaliserait) : jamais hors du dossier.
@@ -86,22 +86,32 @@ class ReceiverTest {
         } finally { r.stop() }
     }
 
-    /** Manifeste qui s'allonge pendant la prise : pas de copies inutiles ; manifeste falsifié : l'ancien est gardé. */
-    @Test fun growingManifestIsReplacedButRewrittenOneIsKept() {
+    /** Manifeste qui s'allonge pendant la prise : remplacé. Manifeste réécrit, ou prise déjà terminée : l'original reste en place. */
+    @Test fun onlyAGrowingManifestReplacesTheOriginal() {
         val cfg = createTempDirectory().toFile(); val got = java.util.Collections.synchronizedList(ArrayList<String>())
-        val r = Receiver(cfg, { got += it.name }) {}
+        val r = Receiver(cfg, { got += it.name.replace(Regex("-2.*"), "") }) {}
         r.folder = File(cfg, "reception"); r.port = 19000 + (System.nanoTime() % 1000).toInt(); r.start()
         try {
             val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_11-00-00"
             fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
                 .method(m, body?.toRequestBody("application/json".toMediaType())).build()).execute().use { it.code }
-            fun manifest(vararg sha: String) = JSONObject().put("session", "a").put("variant", "full").put("segments", JSONArray(sha.map { JSONObject().put("file", it).put("sha256", it).put("chain", "c$it") })).toString()
+            fun manifest(vararg sha: String, end: Long = 0, complete: String? = null) = JSONObject().put("session", "a").put("variant", "full")
+                .put("segments", JSONArray(sha.map { JSONObject().put("file", it).put("sha256", it).put("chain", "c$it") }))
+                .also { j -> if (end > 0) j.put("finishedAtMs", end); complete?.let { j.put("complete", JSONArray().put(JSONObject().put("file", "a.mp4").put("sha256", it))) } }.toString()
+            fun here() = File(r.folder, "$s/manifest.json").readText()
             call("MKCOL", "/Temoin/"); call("MKCOL", "$s/")
             assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(204, call("PUT", "$s/manifest.json", manifest("1", "2")))
-            fun kept() = File(r.folder, s).list()!!.count { it.startsWith(".versions-") }
-            assertEquals(0, kept())
-            assertEquals(204, call("PUT", "$s/manifest.json", manifest("9"))); assertEquals(1, kept())
-            assertEquals(listOf("manifest.json", "manifest.json", "manifest.json"), got)
+            assertEquals(manifest("1", "2"), here())
+            // Raccourci, réécrit : gardé à part, l'original reste.
+            assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(201, call("PUT", "$s/manifest.json", manifest("1", "9", "3")))
+            assertEquals(manifest("1", "2"), here())
+            // Fin de la prise : ensuite, plus rien ne change, même un simple ajout.
+            val final = manifest("1", "2", "3", end = 5, complete = "x"); assertEquals(204, call("PUT", "$s/manifest.json", final))
+            for (forged in listOf(manifest("1", "2", "3", "4", end = 5, complete = "x"), manifest("1", "2", "3", end = 6, complete = "x"), manifest("1", "2", "3", complete = "x"), manifest("1", "2", "3", end = 5, complete = "y")))
+                assertEquals(201, call("PUT", "$s/manifest.json", forged))
+            assertEquals(final, here()); assertEquals(204, call("PUT", "$s/manifest.json", final)) // renvoi identique : sans effet
+            assertEquals(3, got.count { it == "manifest.json" }); assertEquals(6, got.count { it == "manifest.json.autre-version" })
+            assertTrue(File(r.folder, "$s/journal-reception.txt").readText().contains("(3 morceaux inscrits, fin de prise)"))
         } finally { r.stop() }
     }
 
@@ -124,9 +134,20 @@ class ReceiverTest {
         } finally { open.forEach { runCatching { it.close() } }; r.stop() }
     }
 
+    /** Le nom d'un appareil n'est jamais cherché sur le réseau (attente de 5 s et plus à chaque connexion) ; les noms ordinaires marchent toujours. */
+    @Test fun deviceNamesAreNeverLookedUp() {
+        val t = System.nanoTime()
+        for (i in 1..20) assertEquals("192.0.2.$i", java.net.InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, i.toByte())).hostName)
+        assertEquals("127.0.0.1", java.net.InetSocketAddress(java.net.InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), 1).hostName) // sans le réglage : « localhost »
+        assertTrue((System.nanoTime() - t) / 1e9 < 1); assertTrue(java.net.InetAddress.getByName("localhost").isLoopbackAddress)
+    }
+
     @Test fun tailscaleStatusIsUnderstood() {
         val on = Tailscale.parse("""{"BackendState":"Running","Self":{"DNSName":"mon-pc.tail1.ts.net."},"Peer":{"a":{"OS":"android","DNSName":"pixel.tail1.ts.net.","Online":true},"b":{"OS":"linux","DNSName":"nas.tail1.ts.net."}}}""")!!
-        assertEquals(Tailscale.State.CONNECTED, on.state); assertEquals("mon-pc.tail1.ts.net", on.name); assertEquals(listOf(Tailscale.Phone("pixel", true)), on.phones)
+        assertEquals(Tailscale.State.CONNECTED, on.state); assertEquals("mon-pc.tail1.ts.net", on.name); assertEquals(listOf(Tailscale.Phone("pixel", true, null)), on.phones)
+        // Liaison en cours : directe, ou par un relais (plus lente).
+        fun link(extra: String) = Tailscale.parse("""{"BackendState":"Running","Peer":{"a":{"OS":"android","DNSName":"pixel.tail1.ts.net.","Online":true,"Relay":"par"$extra}}}""")!!.phones.single().direct
+        assertEquals(true, link(""","Active":true,"CurAddr":"90.1.2.3:41641"""")); assertEquals(false, link(""","Active":true,"CurAddr":""""")); assertEquals(null, link(""","Active":false,"CurAddr":""""")) 
         assertEquals(Tailscale.State.DISCONNECTED, Tailscale.parse("""{"BackendState":"NeedsLogin"}""")!!.state)
     }
 
