@@ -74,27 +74,36 @@ def pannes(constat):
     def manifeste(prise, f='manifest.json'):
         try: return json.load(open(f'{R}/pc/reception/Temoin/{prise}/{f}'))
         except (OSError, ValueError): return {}
+    def autre_app():
+        """L'app « Appareil photo » d'Android arrive-t-elle à ouvrir la caméra ? Si non, c'est le téléphone virtuel qui n'en a plus."""
+        n = 'com.android.camera2'; debut = len(lire(jl)); [adb('shell', f'pm grant {n} android.permission.{x}', ok=False) for x in ('CAMERA', 'RECORD_AUDIO', 'ACCESS_FINE_LOCATION')]
+        adb('shell', f'am force-stop {n}; am start -a android.media.action.STILL_IMAGE_CAMERA', ok=False); time.sleep(10); q = adb('shell', f'pidof {n}', ok=False).strip() or 'absente'
+        l = [x for x in lire(jl)[debut:].splitlines() if re.search(r'rror configuring streams|Function not implemented|CAMERA_ERROR|onConfigureFailed', x)]; siennes = [x for x in l if f' {q} ' in x]
+        adb('shell', f'am force-stop {n}; input keyevent KEYCODE_HOME', ok=False); print(f"      app Appareil photo ({q}) : {len(siennes)} erreurs de caméra", *[x[:200] for x in (siennes or l)[:3]], sep='\n      '); return q != 'absente' and not siennes
     adb('shell', 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard', ok=False)
-    prise = filmer(); t0 = time.time(); faits = []
-    # Android 11 : sur ce téléphone virtuel, la caméra simulée ne survit pas à la mort du service « caméra » (« endConfigure : Function not
-    # implemented », même pour une app neuve). Un vrai téléphone relance les deux ensemble : on tue donc aussi son pilote.
-    pilote = [l.split()[-1] for l in adb('shell', 'ps -A -o NAME', ok=False).splitlines() if 'camera.provider' in l]
-    for nom, quoi in (('media.swcodec', 'encodeur vidéo'), ('cameraserver', 'caméra'), ('audioserver', 'son')):
-        time.sleep(11)
-        if nom == 'cameraserver' and int(adb('shell', 'getprop', 'ro.build.version.sdk')) <= 30: [tuer(p) for p in pilote]
-        if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
-    time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
-    e = etat_final(prise); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000
-    trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]
-    constat(f"services d'Android tués en pleine prise ({', '.join(f'{q} à {t:.0f} s' for q, t in faits)}) : la prise continue ({len(segs)} morceaux, {vu:.0f} s filmées sur {film:.0f}, trous {trous} s)", len(faits) == 3 and vu > film - 25)
-    v = [x['fichier'] for x in e.get('videos', [])]
-    constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", e.get('etat') in ('COMPLETE', 'PARTIAL') and v and e['dureeMs'] / 1000 > film - 25)
     # App tuée net, sans réseau, et jamais rouverte : Android relance l'envoi par la tâche de secours.
     prise = filmer(); time.sleep(6); adb('shell', 'cmd connectivity airplane-mode enable'); time.sleep(7); tuer('org.temoin'); avant = len(arrivees(prise)); time.sleep(1)
-    adb('shell', 'cmd connectivity airplane-mode disable'); time.sleep(4); adb('shell', 'cmd jobscheduler run -f org.temoin 1', ok=False)
+    adb('shell', 'cmd connectivity airplane-mode disable'); retour = time.time(); time.sleep(4); adb('shell', 'cmd jobscheduler run -f org.temoin 1', ok=False)
     e = etat_final(prise); m = manifeste(prise)
     constat(f"app tuée net, sans réseau, puis jamais rouverte : la suite part toute seule ({avant} fichiers avant, {len(arrivees(prise))} après) et la prise est refermée ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)",
             e.get('etat') == 'COMPLETE' and m.get('interrupted') and len(arrivees(prise)) > avant)
+    for g in sorted(glob.glob(f'{R}/pc/reception/Temoin/{prise}/**/*', recursive=True), key=os.path.getmtime):
+        if os.path.isfile(g) and os.path.getmtime(g) > retour: print(f'      {os.path.getmtime(g) - retour:5.1f} s après le retour du réseau : {g.split(prise + "/")[1]}')
+    if e.get('etat') != 'COMPLETE':
+        print('      ', e.get('detail')); print('\n'.join('      ' + l[:220] for l in lire(jl).splitlines() if re.search(r'JobS.*temoin|temoin.*(Job|died|Killing|Start proc)', l))[-3000:])
+    # Services d'Android tués en pleine prise.
+    ancien = int(adb('shell', 'getprop', 'ro.build.version.sdk')) <= 30; prise = filmer(); t0 = time.time(); faits = []
+    for nom, quoi in (('media.swcodec', 'encodeur vidéo'), ('audioserver', 'son'), ('cameraserver', 'caméra')):
+        time.sleep(11)
+        if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
+    time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
+    e = etat_final(prise, 90, 'COMPLETE'); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000
+    trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]; voulu = film - 15
+    if vu <= voulu and ancien and not autre_app():
+        voulu = faits[-1][1] - 12; print("      Sur ce téléphone virtuel, plus aucune app ne peut ouvrir la caméra une fois son service tué : la reprise de la caméra n'y est pas vérifiable (elle l'est sur Android 16).")
+    constat(f"services d'Android tués en pleine prise ({', '.join(f'{q} à {t:.0f} s' for q, t in faits)}) : la prise continue ({len(segs)} morceaux, {vu:.0f} s filmées sur {film:.0f}, trous {trous} s)", len(faits) == 3 and vu > voulu)
+    v = [x['fichier'] for x in e.get('videos', [])]
+    constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", e.get('etat') in ('COMPLETE', 'PARTIAL') and v and e['dureeMs'] / 1000 > voulu)
     time.sleep(1); lc.terminate(); f.close(); j = lire(jl); constat("aucun plantage de l'app pendant ces pannes", not plante(j))
     for l in re.findall(r' Temoin *: (.*)', j)[:30]: print('      ' + l[:200])
 

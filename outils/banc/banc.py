@@ -83,7 +83,7 @@ class Banc:
         n = 0
         for v in j['videos']:
             o = subprocess.run(['ffprobe', '-v', 'error', '-count_packets', '-select_streams', 'v:0', '-show_entries', 'stream=nb_read_packets', '-of', 'csv=p=0', f'{self.r}/pc/reception/Videos/' + v['fichier']], capture_output=True, text=True).stdout.strip()
-            n += int(o or 0)
+            n = max(n, int(o or 0)) # la vidéo principale ; les passages HD à part ne comptent pas deux fois
         return {'etat': j['etat'], 'images': n, 'fichiers': len(j['videos']), 'detail': j['detail']}
     def intacts(self, sous, prise=PRISE, ext=''):
         """Morceaux arrivés, comparés octet pour octet à ceux du téléphone. Renvoie (arrivés, différents)."""

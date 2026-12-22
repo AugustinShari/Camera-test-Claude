@@ -475,6 +475,17 @@ class CameraRecorder(
             var startUs = nowUs()
             var frames = 0L
             val tmp = ByteArray(minBuf)
+            fun give(n: Int, waitUs: Long) {
+                // L'horodatage avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son.
+                val pts = startUs + frames * 1_000_000L / rate
+                frames += n / 2
+                val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
+                if (idx < 0) return
+                val ib = aenc.getInputBuffer(idx)
+                if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); return }
+                ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
+                aenc.queueInputBuffer(idx, 0, len, pts, 0)
+            }
             while (running) {
                 val n = audioRecord?.read(tmp, 0, tmp.size) ?: -1
                 if (n <= 0) {
@@ -490,16 +501,10 @@ class CameraRecorder(
                 // Un trou plutôt qu'un décalage, qui finirait par priver tous les morceaux suivants de leur son.
                 val late = nowUs() - (startUs + (frames + n / 2) * 1_000_000L / rate)
                 if (late > bufferUs + 150_000) startUs += late - bufferUs / 2
-                // L'horodatage avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son.
-                val pts = startUs + frames * 1_000_000L / rate
-                frames += n / 2
-                val idx = aenc.dequeueInputBuffer(10_000) // échoue si l'encodeur du son a été perdu : il est alors remplacé
-                if (idx < 0) continue
-                val ib = aenc.getInputBuffer(idx)
-                if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); continue }
-                ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
-                aenc.queueInputBuffer(idx, 0, len, pts, 0)
+                give(n, 10_000)
             }
+            // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une demi-seconde sur un téléphone chargé). Ils comptent aussi.
+            for (i in 1..16) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 50_000) }
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
