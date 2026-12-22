@@ -248,6 +248,7 @@ internal fun ReceiveTab(app: AppState) {
         if (details && n != null && qr != null) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Code à copier dans l'app (Assistant › Mon ordinateur › Coller le code) :", fontWeight = FontWeight.SemiBold)
             SelectionContainer { Text(qr, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+            org.temoin.PairingCode.parse(qr)?.let { Text("Numéro de contrôle : ${it.control}  (le téléphone doit afficher le même)", fontWeight = FontWeight.SemiBold) }
             Text("Adresses : " + n.addresses.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" }, fontSize = 13.sp)
             Text("Si le pare-feu demande l'autorisation, acceptez (port ${receiver.port}), y compris pour le réseau Tailscale.", fontSize = 13.sp)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

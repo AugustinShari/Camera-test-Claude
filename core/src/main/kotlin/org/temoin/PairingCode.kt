@@ -17,6 +17,13 @@ data class PairingCode(val user: String, val password: String, val fingerprint: 
         urls.forEach { append("&a=").append(enc(it)) }
     }
 
+    /**
+     * Numéro affiché des deux côtés quand le code est collé : une autre app du téléphone peut remplacer le contenu du presse-papiers.
+     * Il dépend du mot de passe, qu'elle ne connaît pas : elle ne peut pas fabriquer un code qui donne le même numéro.
+     */
+    val control: String get() = java.security.MessageDigest.getInstance("SHA-256").digest("controle\n$user\n$password\n${fingerprint.replace(":", "").lowercase()}".toByteArray())
+        .take(7).fold(0L) { a, b -> (a shl 8) or (b.toLong() and 0xff) }.mod(100_000_000L).toString().padStart(8, '0').chunked(4).joinToString(" ")
+
     companion object {
         const val PREFIX = "temoin://ordinateur?"
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

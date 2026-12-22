@@ -581,7 +581,8 @@ class CameraRecorder(
     /** Vide un encodeur (image si [video] est donné, son sinon). Ne laisse sortir aucune erreur : elle fermerait l'app en pleine prise. */
     private fun drain(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor? = null) {
         // L'encodeur peut être arrêté à tout instant par un autre fil : chacun de ses appels peut alors échouer.
-        try { drainLoop(codec, video, target, writer) } catch (e: Exception) { Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
+        try { drainLoop(codec, video, target, writer) } catch (e: Throwable) { // mémoire saturée comprise
+             Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
     }
 
     private fun drainLoop(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor?) {

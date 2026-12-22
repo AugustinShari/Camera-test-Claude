@@ -119,9 +119,10 @@ private fun SessionCard(item: SessionSummary, dests: Map<String, String>, onDele
 /** Suppression protégée (Q10C) : code d'arrêt demandé s'il existe, avertissement si tout n'est pas encore à l'abri. */
 @Composable
 private fun DeleteDialog(item: SessionSummary, s: Settings, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+    val ctx = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var err by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss,
+    AlertDialog(onDismissRequest = onDismiss, properties = SecureDialog,
         title = { Text("Retirer cette prise du téléphone ?") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -134,12 +135,15 @@ private fun DeleteDialog(item: SessionSummary, s: Settings, onDismiss: () -> Uni
         },
         confirmButton = { TextButton(onClick = {
             val forced = s.duressPin.isNotEmpty() && pin == s.duressPin
-            if (s.stopPin.isNotEmpty() && pin != s.stopPin && !forced) { err = "Code incorrect"; return@TextButton }
+            if (s.stopPin.isNotEmpty()) CodeGuard.attempt(ctx, pin) { if (it != s.stopPin && !forced) "Code incorrect" else null }?.let { err = it; pin = ""; return@TextButton }
             when {
                 // La prise en cours n'est jamais effacée, quel que soit le code : on fait seulement semblant.
-                item.fake != null -> RecorderState.fakes.value = RecorderState.fakes.value.map { if (it == item.fake) it.copy(removed = item.missingIfRemoved()) else it }
+                item.fake != null -> {
+                    RecorderState.fakes.value = RecorderState.fakes.value.map { if (it == item.fake) it.copy(removed = item.missingIfRemoved()) else it }
+                    RecorderState.hide(ctx, item.name, item.missingIfRemoved(), now = false)
+                }
                 item.name == RecorderState.currentSession.value -> {}
-                forced -> RecorderState.hidden.value += item.name to item.missingIfRemoved() // code de contrainte : tout se passe pareil à l'écran, mais rien n'est effacé
+                forced -> RecorderState.hide(ctx, item.name, item.missingIfRemoved(), now = true) // code de contrainte : tout se passe pareil à l'écran, mais rien n'est effacé
                 else -> SessionSummary.deleteLocalVideos(item)
             }
             onDeleted()

@@ -43,7 +43,7 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
         val req = Request.Builder().url(base + uri)
             .header("x-amz-date", amzDate).header("x-amz-content-sha256", hash).header("Authorization", auth)
             .put(body).build()
-        http.newCall(req).execute().use { r -> if (!r.isSuccessful) throw HttpException(r.code, "S3 PUT : HTTP ${r.code} ${r.body?.string()?.take(200)}") }
+        http.newCall(req).execute().use { r -> if (!r.isSuccessful) throw HttpException(r.code, "S3 PUT : HTTP ${r.code} ${r.peekBody(400).string()}") }
     }
 
     override fun test(): String = runCatching {

@@ -213,7 +213,60 @@ class SeizedPhoneTest {
         assertEquals("à moi", mine.readText()); assertTrue("Rapport de vérification" in out.readText()); assertFalse(java.nio.file.Files.isSymbolicLink(out.toPath()))
     }
 
+    /** Un dossier au nom presque semblable ferait passer une fausse vidéo pour la suite d'une vraie prise. */
+    @Test fun onlyRecordingNamesAreAccepted() {
+        for (n in listOf("$s - caméra avant", "$s - partie 2", "${s}_", "${s}_AB", "autre", "2026-12-21")) assertEquals(n, 403, call("MKCOL", "/Temoin/${n.replace(" ", "%20")}/"))
+        for (n in listOf("2026-12-21_10-00-01", "2026-12-21_10-00-00_k3m9x2pq")) assertEquals(n, 201, call("MKCOL", "/Temoin/$n/"))
+    }
+
+    /** Fichier complet ajouté à côté de vrais morceaux : le rapport ne s'appuie pas sur lui, puisque la vidéo n'en vient pas. */
+    @Test fun aWholeFileAddedToPiecesProvesNothing() {
+        send("vrai", 1..3); val w = File(cfg, "entier.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "faux/${name(it)}")) }, w)
+        assertEquals(201, call("PUT", "/Temoin/$s/$s.mp4", w.readBytes()))
+        put(manifest(emptyList(), end = true).put("complete", JSONArray().put(JSONObject().put("file", "$s.mp4").put("sha256", hex(sha(w.readBytes()))).put("durationMs", 6000))))
+        assertEquals(genuine(1..3), from(look().videos.single())); val p = Verifier(null).verify(dir)
+        assertFalse(p.title, p.ok); assertTrue(p.lines.joinToString("\n") { it.detail }, p.lines.any { "ce n'est pas elle qui a servi" in it.detail })
+    }
+
     // ------------------------------------------------------------------ bloquer
+
+    /** Morceau qui annonce une durée [times] fois plus longue que la sienne (la durée de chaque image est dans la table « stts »). */
+    private fun stretched(kind: String, i: Int, times: Int) = seg(kind, i).also { b ->
+        val t = java.nio.ByteBuffer.wrap(b)
+        for (p in 4 until b.size - 4) if (String(b, p, 4, Charsets.ISO_8859_1) == "stts") for (k in 0 until t.getInt(p + 8)) (p + 16 + 8 * k).let { t.putInt(it, t.getInt(it) * times) }
+    }
+
+    /** Un seul morceau qui prétend durer des heures ferait une vidéo presque vide : écarté. */
+    @Test fun aPieceThatClaimsToLastForHoursIsLeftOut() {
+        send("vrai", 1..3); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(4)}", stretched("faux", 4, 7200)))
+        val x = look(); assertEquals(genuine(1..3), from(x.videos.single())); assertTrue(x.detail, "1 morceau(x) abîmé(s)" in x.detail)
+    }
+
+    /** Morceaux corrects un par un, mais dont l'ensemble ne peut pas faire une vidéo : quelques pièges sont écartés, une foule arrête la vidéo juste avant elle. */
+    @Test fun piecesThatCannotBeJoinedDoNotLockTheRecording() {
+        fun kept(n: Int, traps: Set<Int>) = Assembler.joinable((1..n).toList()) { l -> l.none { it in traps } }
+        assertEquals((1..100).toList(), kept(100, emptySet())); assertEquals((1..100) - setOf(1, 50, 100), kept(100, setOf(1, 50, 100)))
+        assertEquals((1..70).toList(), kept(5000, (71..5000).toSet())); assertEquals(emptyList<Int>(), kept(5, (1..5).toSet()))
+        // Trop long tous ensemble : ce qui tient est gardé.
+        assertEquals((1..40).toList(), Assembler.joinable((1..45).toList()) { it.size <= 40 }.sorted().take(40))
+    }
+
+    /** Éléments du manifeste qui ne sont pas ce qu'ils devraient être : ignorés, la prise reste assemblable. */
+    @Test fun aMalformedManifestDoesNotLockTheRecording() {
+        send("vrai", 1..3); put(manifest(hd(1..3), end = true).put("complete", JSONArray().put(12).put("x").put(JSONObject().put("file", 7)).put(JSONObject.NULL)))
+        val x = look(); assertEquals(x.detail, genuine(1..3), from(x.videos.single())); Verifier(null).verify(dir)
+    }
+
+    /** Envoi « par bouts » avec une taille annoncée fausse : elle sert à garder de la place sur le disque, la dépasser arrête l'envoi. */
+    @Test fun anUploadLargerThanAnnouncedIsRefused() {
+        http.sslSocketFactory.createSocket("127.0.0.1", r.port).use { c ->
+            c.soTimeout = 15_000; val o = c.getOutputStream()
+            o.write("PUT /Temoin/$s/morceaux/${name(1)} HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: 10\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n".toByteArray())
+            runCatching { repeat(20) { o.write("10000\r\n".toByteArray()); o.write(ByteArray(65536)); o.write("\r\n".toByteArray()) }; o.write("0\r\n\r\n".toByteArray()); o.flush() }
+            val answer = runCatching { c.getInputStream().bufferedReader().readLine() }.getOrNull(); assertFalse("$answer", answer != null && " 201 " in "$answer ")
+        }
+        assertEquals(emptyList<String>(), File(dir, "morceaux").list()!!.filter { it.endsWith(".mp4") }); send("vrai", 1..1)
+    }
 
     @Test fun unreadablePieceDoesNotLockTheRecording() {
         send("vrai", 1..5); put(manifest(hd(1..5)))
@@ -299,6 +352,25 @@ class SeizedPhoneTest {
                 assertEquals(-1, enter()); g.trust(seen.hostAddress); assertEquals(7, enter())
             }
         }
+    }
+
+    /** L'ordinateur vient de redémarrer, il ne reconnaît encore personne, et un inconnu garde toutes les places : le téléphone entre quand même. */
+    @Test fun aNewcomerTakesThePlaceOfWhoeverHoldsTheMost() {
+        val me = java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress && !Receiver.isTailscale(it) }
+        assumeTrue(me != null); fun from(a: java.net.InetAddress?, port: Int) = java.net.Socket().apply { soTimeout = 3_000; a?.let { bind(java.net.InetSocketAddress(it, 0)) }; connect(java.net.InetSocketAddress(me, port), 2_000) }
+        java.net.ServerSocket(0).use { echo ->
+            Thread { while (!echo.isClosed) runCatching { val c = echo.accept(); Thread { runCatching { c.getOutputStream().write(7); c.getInputStream().read(); c.close() } }.start() } }.apply { isDaemon = true; start() }
+            val port = 27000 + (System.nanoTime() % 900).toInt()
+            Gate(port, echo.localPort, strangers = 4) {}.use {
+                // Un seul appareil ici : ses propres connexions ne se chassent pas entre elles, il est limité comme avant.
+                val held = List(4) { from(me, port) }; held.forEach { assertEquals(7, it.getInputStream().read()) }
+                assertEquals(-1, runCatching { from(me, port).use { it.getInputStream().read() } }.getOrDefault(-1)); held.forEach { it.close() }
+            }
+        }
+        // IPv6 : tout un réseau compte pour un appareil, et Internet n'entre pas. Adresses locales et de Tailscale : admises.
+        fun ip(a: String) = java.net.InetAddress.getByName(a)
+        assertEquals(Gate.who(ip("fe80::1")), Gate.who(ip("fe80::abcd:1"))); assertFalse(Gate.who(ip("fd00:1::1")) == Gate.who(ip("fd00:2::1"))); assertEquals("192.168.1.4", Gate.who(ip("192.168.1.4")))
+        assertTrue(Gate.fromInternet(ip("2a01:e0a::1"))); for (a in listOf("fe80::1", "fd7a:115c:a1e0::1", "::1", "192.168.1.4", "100.64.0.1")) assertFalse(a, Gate.fromInternet(ip(a)))
     }
 
     // ------------------------------------------------------------------ coupures et copies

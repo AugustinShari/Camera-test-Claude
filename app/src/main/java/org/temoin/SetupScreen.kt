@@ -176,11 +176,23 @@ private fun PcStep(onBack: () -> Unit) {
     }
 
     val gate = rememberGate { status = it; ok = false }
-    fun pair(text: String) {
+    var check by remember { mutableStateOf<PairingCode?>(null) }
+    fun link(code: PairingCode) = gate.runIf(s.sensitive, "Relier un ordinateur") { save(code) }
+    fun pair(text: String, typed: Boolean = false) {
         val code = try { PairingCode.parse(text) } catch (e: IllegalArgumentException) { status = e.message; ok = false; return }
         if (code == null) { status = "Ce QR code ne vient pas du logiciel Témoin pour ordinateur."; ok = false; return }
         // Relier un appareil, c'est décider où partent les vidéos : empreinte demandée dès que l'app est configurée.
-        gate.runIf(s.sensitive, "Relier un ordinateur") { save(code) }
+        if (typed) check = code else link(code)
+    }
+    check?.let { code ->
+        AlertDialog(onDismissRequest = { check = null }, title = { Text("Est-ce bien votre ordinateur ?") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sous le code à copier, l'ordinateur affiche un numéro de contrôle. Est-ce celui-ci ?")
+                Text(code.control, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                Text("S'il est différent, une autre app a remplacé le code copié : ne continuez pas, et scannez plutôt le QR code.", color = Mute, fontSize = 13.sp)
+            } },
+            confirmButton = { TextButton(onClick = { check = null; link(code) }) { Text("Oui, c'est le même") } },
+            dismissButton = { TextButton(onClick = { check = null; status = "Ordinateur non relié."; ok = false }) { Text("Non") } })
     }
     if (scanning) {
         BackHandler { scanning = false }
@@ -210,7 +222,7 @@ private fun PcStep(onBack: () -> Unit) {
         if (paste) {
             // Ni correction ni suggestion : le clavier abîmerait le code. Il se referme ensuite, et la réponse s'affiche juste sous le bouton.
             val focus = androidx.compose.ui.platform.LocalFocusManager.current
-            fun go() { focus.clearFocus(); pair(pasted) }
+            fun go() { focus.clearFocus(); pair(pasted, typed = true) }
             OutlinedTextField(pasted, { pasted = it; status = null }, label = { Text("Code temoin://…") }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (pasted.isNotBlank()) go() }))
@@ -264,17 +276,19 @@ private fun NasStep(onBack: () -> Unit, onAdvanced: () -> Unit) {
 
     confirm?.let { f ->
         var details by remember { mutableStateOf(false) }
+        val other = s.webdavPin.isNotEmpty() && !s.webdavPin.equals(f.fingerprint, true)
         AlertDialog(onDismissRequest = { confirm = null },
-            title = { Text("Est-ce bien votre NAS ?") },
+            title = { Text(if (other) "Ce n'est pas le NAS déjà relié" else "Est-ce bien votre NAS ?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${f.name}\n${f.ip}", fontWeight = FontWeight.SemiBold)
-                    Text("Au premier contact, Témoin retient l'identité de ce NAS. Si un autre appareil se fait passer pour lui un jour, l'envoi s'arrête et vous êtes prévenu.")
+                    if (other) Text("Son identité est différente. Continuez seulement si vous avez changé de NAS ou renouvelé vous-même son certificat : un appareil qui se ferait passer pour lui recevrait votre mot de passe et vos vidéos.", color = Warn)
+                    else Text("Au premier contact, Témoin retient l'identité de ce NAS. Si un autre appareil se fait passer pour lui un jour, l'envoi s'arrête et vous êtes prévenu.")
                     TextButton(onClick = { details = !details }) { Text(if (details) "Masquer l'empreinte" else "Voir l'empreinte (pour vérifier sur le NAS)") }
                     if (details) SelectionContainer { Text(f.fingerprint, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                 }
             },
-            confirmButton = { TextButton(onClick = { chosen = f; confirm = null; folders = null; status = null }) { Text("Oui, c'est mon NAS") } },
+            confirmButton = { TextButton(onClick = { chosen = f; confirm = null; folders = null; status = null }) { Text(if (other) "J'ai changé de NAS ou de certificat" else "Oui, c'est mon NAS") } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Non") } })
     }
 

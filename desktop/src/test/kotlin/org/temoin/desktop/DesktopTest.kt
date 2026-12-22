@@ -77,7 +77,7 @@ class ReceiverTest {
             // Chemins malveillants bruts (le client HTTP du test les normaliserait) : jamais hors du dossier.
             for (bad in listOf("/Temoin/../../evasion.txt", "/Temoin/%2e%2e/%2e%2e/evasion.txt", "/..%2f..%2fevasion.txt", "/%2e%2e%5c%2e%2e%5cevasion.txt"))
                 assertTrue(bad, r.resolve(bad).let { it == null || it.canonicalPath.startsWith(r.folder.canonicalPath) })
-            assertEquals(409, call("PUT", "/Temoin/absente/seg_000001.mp4", "x"))
+            assertEquals(409, call("PUT", "/Temoin/2026-12-21_23-59-59/seg_000001.mp4", "x"))
             // Un téléphone volé ne peut déposer que des vidéos et leurs manifestes, dans « Temoin » seulement.
             val s = "/Temoin/2026-12-21_10-00-00"
             for (bad in listOf("/absent/seg_000001.mp4", "/Vid%C3%A9os/faux.mp4", "/intrus.mp4", "$s/programme.exe", "$s/page.html", "$s/.cache.mp4", "$s/raccourci.lnk",
@@ -213,6 +213,12 @@ class ReceiverTest {
         val c = org.temoin.PairingCode.parse(r.pairingCode())!!
         assertEquals(r.user, c.user); assertEquals(r.password, c.password); assertEquals(r.fingerprint(), c.fingerprint)
         assertTrue(c.urls.isNotEmpty() && c.urls.size <= 5)
+    }
+
+    /** Le nom Tailscale de l'ordinateur n'est donné au téléphone que sans adresse 100.x : le chercher le révélerait au Wi-Fi. */
+    @Test fun theTailscaleNameIsOnlyALastResort() {
+        val l = Receiver(createTempDirectory().toFile()) {}.addresses("mon-pc.tail1.ts.net").map { it.url }
+        assertEquals(l.none { "//100." in it && Receiver.isTailscale(java.net.InetAddress.getByName(java.net.URI(it).host)) }, l.any { "ts.net" in it })
     }
 
     @Test fun tailscaleRangeRecognised() {

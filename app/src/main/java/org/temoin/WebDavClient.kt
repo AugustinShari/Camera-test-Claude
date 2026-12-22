@@ -73,7 +73,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     /** Gros fichiers : plus de patience, car un envoi abandonné repart de zéro. */
     private val big = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 6, deadMs = 25_000)
     private val asker = http.newBuilder().readTimeout(4, TimeUnit.SECONDS).callTimeout(7, TimeUnit.SECONDS).build()
-    override fun networkChanged() { http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
+    // Autre réseau : l'adresse qui marchait peut y être celle d'un inconnu, qui laisserait attendre. Toutes sont essayées à nouveau.
+    override fun networkChanged() { lastGood.remove(bases); http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // deux voies d'envoi en parallèle
 
@@ -141,7 +142,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
             .header("Depth", depth.toString())
             .method("PROPFIND", body.toRequestBody("application/xml".toMediaType())).build()).execute()
         return r.use { resp ->
-            val xml = resp.body?.string().orEmpty()
+            val xml = resp.peekBody(4L shl 20).string() // une réponse sans fin remplirait la mémoire
             val hrefs = Regex("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>").findAll(xml)
                 .map { java.net.URLDecoder.decode(it.groupValues[1], "UTF-8").trimEnd('/').substringAfterLast('/') }
                 .filter { it.isNotEmpty() }.distinct().toList()

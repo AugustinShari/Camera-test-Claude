@@ -180,7 +180,20 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
             lanHint(s.webdavUrl, ctx)?.let { result += "\n\n" + it }
         }
     }
-    certOffer?.let { (fp, subject) ->
+    // Identité déjà approuvée, et une autre se présente : c'est exactement ce que ferait un voleur d'adresse. Pas de bouton pour l'accepter d'un geste.
+    certOffer?.takeIf { s.webdavPin.isNotEmpty() && !it.first.equals(s.webdavPin, true) }?.let { (fp, _) ->
+        AlertDialog(onDismissRequest = { certOffer = null },
+            title = { Text("L'identité du NAS a changé") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Un autre appareil se fait peut-être passer pour votre NAS. Rien ne lui a été envoyé : les vidéos attendent sur ce téléphone.", color = Color(0xFFFFC36B))
+                    Text("Si vous n'avez rien changé sur le NAS, ne faites rien et réessayez sur un autre réseau.")
+                    Text("Si vous avez vous-même renouvelé son certificat, reliez-le à nouveau : Assistant › Mon NAS, depuis le Wi-Fi de la maison.")
+                    SelectionContainer { Text("Empreinte approuvée :\n${s.webdavPin}\n\nEmpreinte présentée :\n$fp", fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { certOffer = null }) { Text("Compris") } })
+    } ?: certOffer?.let { (fp, subject) ->
         AlertDialog(onDismissRequest = { certOffer = null },
             title = { Text("Certificat non reconnu") },
             text = {

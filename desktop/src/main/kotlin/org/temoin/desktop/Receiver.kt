@@ -103,10 +103,10 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             log("Certificat de réception illisible : un nouveau a été créé. Scannez à nouveau le QR code sur vos téléphones.")
         }
         val kp = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val name = X500Name("CN=Témoin – ordinateur")
+        val name = X500Name("CN=localhost")
         val now = System.currentTimeMillis()
         val b = JcaX509v3CertificateBuilder(name, BigInteger(64, SecureRandom()), Date(now - 86_400_000), Date(now + 20L * 365 * 86_400_000), name, kp.public)
-        b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, "temoin.local")))
+        b.addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, "localhost")))
         val cert = JcaX509CertificateConverter().getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(kp.private)))
         ks.load(null, null)
         ks.setKeyEntry("temoin", kp.private, pass, arrayOf(cert))
@@ -134,7 +134,9 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isMulticastAddress && !it.isAnyLocalAddress }
         val main = primary()
         val list = ips.map { Address("https://${it.hostAddress}:$port", isTailscale(it)) }.toMutableList()
-        tailscaleName?.let { list.add(0, Address("https://$it:$port", true)) }
+        // Le nom Tailscale ne sert que sans adresse 100.x (elle ne change jamais) : le chercher crierait le nom de l'ordinateur à tout le Wi-Fi quand
+        // Tailscale est coupé, et un nom, contrairement à l'adresse, peut être redonné à une autre machine.
+        if (list.none { it.tailscale }) tailscaleName?.let { list.add(0, Address("https://$it:$port", true)) }
         // Tailscale d'abord (marche partout), puis la carte réseau principale, puis les autres (machines virtuelles…).
         return list.distinctBy { it.url }
             .sortedBy { a -> if (a.tailscale) 0 else if (main != null && a.url.contains("//$main:")) 1 else 2 }.take(5)
@@ -169,6 +171,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")
         private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest(-avant)?\\.(json|tsr)")
         /** Sous-dossiers et noms exacts employés par l'app : un nom approchant pourrait se faire passer pour un vrai morceau. */
+        private val SESSION = Regex("\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}-\\d{2}(_[a-z0-9]{4,16})?")
         private val SUBS = setOf("morceaux", "morceaux-avant", "version-legere", "light")
         private val PIECE = Regex("seg_\\d{6}\\.mp4(\\.age)?|manifest\\.(json|tsr)")
         private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (0..9).flatMap { listOf("COM$it", "LPT$it") }
@@ -328,6 +331,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     /** Dossiers autorisés : Temoin/<prise>/<sous-dossier>. Fichiers : vidéos et manifestes seulement (jamais de programme ni de page web). */
     private fun allowed(rel: List<String>, file: Boolean): Boolean {
         if (rel.isEmpty() || rel[0] != ROOT || rel.size > 4 || !rel.all(::goodName)) return false
+        // Nom d'une prise tel que l'app l'écrit : un autre (« … - camera avant ») ferait passer une vidéo pour la suite d'une vraie prise.
+        if (rel.size >= 2 && !(file && rel.size == 2) && !rel[1].matches(SESSION)) return false
         if (rel.size >= 3 && !(file && rel.size == 3) && rel[2] !in SUBS) return false
         return if (!file) rel.size <= 3 else when (rel.size) { 4 -> rel[3].matches(PIECE); 3 -> rel[2].matches(FILE); 2 -> rel[1] == "test-connexion.txt"; else -> false }
     }
@@ -412,7 +417,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             var n = 0L
             java.io.FileOutputStream(tmp).use { out ->
                 val b = ByteArray(1 shl 16); val input = ex.requestBody
-                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
+                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (n + k > length) return 400; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
             // Manifeste coupé en route ou mal formé : inutilisable, et le garder ferait croire à une falsification. Le téléphone le renverra.

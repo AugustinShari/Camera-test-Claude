@@ -60,7 +60,25 @@ object Tls {
     }
     private const val TCP_KEEPIDLE = 4; private const val TCP_KEEPINTVL = 5; private const val TCP_KEEPCNT = 6 // constantes de Linux
 
-    /** Client HTTP : certificats reconnus par Android, OU le certificat épinglé. */
+    /**
+     * Un appareil qui prend l'adresse de l'ordinateur, accepte la connexion puis se tait, la bloquerait le temps d'attente d'une réponse (90 s).
+     * Pendant la présentation des certificats, 15 s de silence suffisent pour essayer ailleurs ; OkHttp remet ensuite l'attente normale.
+     */
+    private class HurriedHandshake(private val f: javax.net.ssl.SSLSocketFactory) : javax.net.ssl.SSLSocketFactory() {
+        override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket {
+            s.soTimeout = s.soTimeout.let { if (it == 0) HANDSHAKE_MS else minOf(it, HANDSHAKE_MS) }
+            return f.createSocket(s, host, port, autoClose)
+        }
+        override fun getDefaultCipherSuites(): Array<String> = f.defaultCipherSuites
+        override fun getSupportedCipherSuites(): Array<String> = f.supportedCipherSuites
+        override fun createSocket(host: String, port: Int): Socket = f.createSocket(host, port)
+        override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket = f.createSocket(host, port, local, localPort)
+        override fun createSocket(host: InetAddress, port: Int): Socket = f.createSocket(host, port)
+        override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = f.createSocket(host, port, local, localPort)
+    }
+    @Volatile internal var HANDSHAKE_MS = 15_000
+
+    /** Client HTTP : certificats reconnus par Android, ou, si un certificat a été approuvé ([pin]), celui-là et aucun autre. */
     fun client(pin: String, timeoutS: Long = 90, connectTimeoutS: Long = 6, deadMs: Int = 7_000): OkHttpClient {
         val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS).socketFactory(WatchedSockets(deadMs))
             .writeTimeout(timeoutS, TimeUnit.SECONDS).readTimeout(timeoutS, TimeUnit.SECONDS).retryOnConnectionFailure(true)
@@ -72,17 +90,16 @@ object Tls {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = sys.checkClientTrusted(chain, authType)
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
                 if (chain.isNotEmpty() && fingerprint(chain[0]).equals(pin, true)) return
-                sys.checkServerTrusted(chain, authType)
+                throw CertificateException("autre certificat que celui approuvé")
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = sys.acceptedIssuers
         }
         val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }
-        return b.sslSocketFactory(ctx.socketFactory, tm)
-            .hostnameVerifier { host, session ->
+        return b.sslSocketFactory(HurriedHandshake(ctx.socketFactory), tm)
+            .hostnameVerifier { _, session ->
                 // Un certificat auto-signé ne porte pas l'adresse IP du NAS : on accepte s'il s'agit du certificat épinglé.
                 val leaf = session.peerCertificates.firstOrNull() as? X509Certificate
-                (leaf != null && fingerprint(leaf).equals(pin, true)) ||
-                    okhttp3.internal.tls.OkHostnameVerifier.verify(host, session)
+                leaf != null && fingerprint(leaf).equals(pin, true)
             }.build()
     }
 
@@ -129,7 +146,7 @@ object Tls {
         }
     }.getOrNull()
 
-    fun isCertError(msg: String) = listOf("CertPathValidator", "Trust anchor", "SSLHandshake", "SSLPeerUnverified", "Hostname").any { msg.contains(it, true) }
+    fun isCertError(msg: String) = listOf("CertPathValidator", "Trust anchor", "SSLHandshake", "SSLPeerUnverified", "Hostname", "autre certificat").any { msg.contains(it, true) }
 
     fun hostOf(url: String) = runCatching { URI(url).host }.getOrNull() ?: url
 }

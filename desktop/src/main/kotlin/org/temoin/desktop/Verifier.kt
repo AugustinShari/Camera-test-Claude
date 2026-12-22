@@ -84,8 +84,10 @@ class Verifier(private val identities: List<Age.Identity>) {
     private class Track(val label: String) {
         var total = 0; var good = 0; var missing = 0; var bad = 0; var sealed = 0; var uncovered = 0
         var doubt: String? = null; var clear = 0; var wholes = 0; var wholesGood = 0; var finished = false; var endUs = 0L; var stamp: Date? = null
-        val entire get() = finished && bad == 0 && uncovered == 0 && total + wholes > 0 && (total > 0 && good == total || wholes > 0 && wholesGood == wholes)
-        val checked get() = good + wholesGood > 0
+        val entire get() = finished && bad == 0 && uncovered == 0 && total + wholes > 0 && (total > 0 && good == total || wholeCounts && wholes > 0 && wholesGood == wholes)
+        val checked get() = good > 0 || wholeCounts && wholesGood > 0
+        /** La vidéo est ce fichier complet (dossier copié d'un NAS). Reçu ici avec des morceaux, il n'en est qu'un ajout : la vidéo est faite des morceaux. */
+        var wholeCounts = true
     }
 
     fun verify(session: File, decryptDir: File? = null, onProgress: (String) -> Unit = {}): Report {
@@ -153,6 +155,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             if (got == expected) { t.good++; continue }
             t.bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu" + if (rival(f, expected)) " ; une autre version, arrivée ensuite et gardée à part, correspond, elle, au manifeste" else "")
         }
+        t.wholeCounts = journal.empty || present.isEmpty()
         val complete = j?.optJSONArray("complete"); t.wholes = complete?.length() ?: 0; var absent = 0
         for (i in 0 until t.wholes) {
             val c = complete!!.getJSONObject(i); val rel = c.getString("file")
@@ -161,7 +164,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             onProgress("Vérification de ${f.name}")
             val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; lines += Line(null, f.name, "chiffré : non contrôlé, faute de la bonne clé de secours"); continue }; t.bad++; lines += Line(false, f.name, it.message ?: "erreur"); continue }
             val same = got == c.getString("sha256"); if (same) t.wholesGood++ else t.bad++
-            lines += Line(same, rel, if (same) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" else "empreinte différente : fichier modifié ou corrompu")
+            lines += Line(same, rel, if (same) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" + (if (t.wholeCounts) "" else ", mais ce n'est pas elle qui a servi : la vidéo de cet ordinateur est faite des morceaux") else "empreinte différente : fichier modifié ou corrompu")
         }
         t.finished = j?.has("finishedAtMs") == true || t.wholes > 0
         if (j != null) lines += Line(if (t.bad > 0) false else if (t.checked) true else null, "$path ($label)",

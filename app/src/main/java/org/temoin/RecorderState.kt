@@ -1,6 +1,8 @@
 package org.temoin
 
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONObject
 
 /** État partagé entre le service d'enregistrement et l'interface. */
 object RecorderState {
@@ -43,8 +45,20 @@ object RecorderState {
      */
     data class Fake(val startedAt: Long, val endedAt: Long, val from: Int, val to: Int, val removed: Map<String, Int>? = null)
     val fakes = MutableStateFlow<List<Fake>>(emptyList())
-    /** Autres prises qu'on a fait semblant de retirer du téléphone avec le code de contrainte. Oublié au vrai code d'arrêt, ou à la fermeture de l'app. */
+    /** Autres prises qu'on a fait semblant de retirer du téléphone avec le code de contrainte. Oublié au vrai code d'arrêt seulement : si elles revenaient à la fermeture de l'app, elles trahiraient le code. */
     val hidden = MutableStateFlow<Map<String, Map<String, Int>>>(emptyMap())
+    private fun store(c: Context) = c.getSharedPreferences("historique", Context.MODE_PRIVATE)
+    private fun saved(c: Context): Map<String, Map<String, Int>> = runCatching {
+        val j = JSONObject(store(c).getString("retirees", "{}")!!)
+        j.keys().asSequence().associateWith { n -> j.getJSONObject(n).let { d -> d.keys().asSequence().associateWith(d::getInt) } }
+    }.getOrDefault(emptyMap())
+    fun loadHidden(c: Context) { hidden.value = saved(c) }
+    /** [now] : la cacher dès maintenant. Faux pour la prise en cours, que l'écran déguise déjà autrement (voir [Fake]) tant que l'app est ouverte. */
+    fun hide(c: Context, name: String, missing: Map<String, Int>, now: Boolean) {
+        store(c).edit().putString("retirees", JSONObject((saved(c) + (name to missing)).mapValues { JSONObject(it.value) }).toString()).commit()
+        if (now) hidden.value += name to missing
+    }
+    fun unhide(c: Context) { hidden.value = emptyMap(); store(c).edit().clear().apply() }
     /** Morceaux filmés avant le départ affiché (« Filmer » touché pendant un faux arrêt). */
     var counted = 0; private set
     /** Vrai départ, ou vrai arrêt : plus rien à cacher. */

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Attaques contre le pair à pair Témoin, dans le même réseau que banc.py (téléphone en 4G, PC derrière une box, vrai Tailscale).
 
-usage (root) : securite.py [internet|wifi|vole|ecoute|imposteur|saturation|saturation_wifi]…   sans nom : tout, trois bancs en parallèle
+usage (root) : securite.py [internet|wifi|vole|ecoute|imposteur|saturation|saturation_wifi|saturation_inconnu]…   sans nom : tout, trois bancs en parallèle
 Chaque attaque affiche OK (bloquée) ou FAILLE. Résultats : /opt/banc/resultats/securite-<nom>.json
 """
 import base64, concurrent.futures as cf, json, os, re, shutil, socket, ssl, subprocess, sys, threading, time
@@ -235,7 +235,17 @@ def saturation_wifi(b):
     out, err = x.communicate(timeout=60); r = json.loads(out.strip().splitlines()[-1]); q.wait(120); j = json.load(open(f'{b.r}/bilan.json'))
     b.dit(j['toutArrive'], 'tout finit par arriver', j['leger']); b.dit(j['leger']['max'] < 12, f"retard maximal pendant l'attaque : {j['leger']['max']:.1f} s ({r['total']} connexions hostiles, {r['ouvertes']} gardées à la fin)", [m.split(' ', 1)[1] for m in j['messages']])
 
-TOUS = {f.__name__: f for f in (internet, wifi, vole, ecoute, imposteur, saturation, saturation_wifi)}
+def saturation_inconnu(b):
+    "Même inondation depuis vingt adresses, l'ordinateur venant de redémarrer : il ne reconnaît pas encore le téléphone"
+    b.pc(); b.intrus()
+    for i in range(20): b.sh(['ip', '-n', b.p + 'intrus', 'addr', 'add', f'192.168.1.{100 + i}/24', 'dev', 'eth0'])
+    b.ts('tel', 'down')
+    for c in ('addr add 192.168.1.50/24 dev wlan0', 'link set wlan0 up', 'route replace default via 192.168.1.1 dev wlan0'): b.sh(['ip', '-n', b.p + 'tel', *c.split()])
+    x = b.dans('intrus', INONDATION, 20, fond=True); time.sleep(4); q = b.tel(10, envoihd='non')
+    out, err = x.communicate(timeout=60); r = json.loads(out.strip().splitlines()[-1]); q.wait(120); j = json.load(open(f'{b.r}/bilan.json'))
+    b.dit(j['toutArrive'], 'tout finit par arriver', j['leger']); b.dit(j['leger']['max'] < 12, f"retard maximal pendant l'attaque : {j['leger']['max']:.1f} s ({r['total']} connexions hostiles, {r['ouvertes']} gardées à la fin)", r)
+
+TOUS = {f.__name__: f for f in (internet, wifi, vole, ecoute, imposteur, saturation, saturation_wifi, saturation_inconnu)}
 
 def lancer(nom, i):
     t = time.time(); b = Lot(f's{i}', nat_facile=nom in ('vole',))

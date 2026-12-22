@@ -35,6 +35,10 @@ class LockedPhoneTest : HandsOnTest() {
         val tile = "${ctx.packageName}/.QuickRecordTile"
         d.executeShellCommand("cmd statusbar add-tile $tile"); Thread.sleep(2000)
 
+        // Une autre app demande de filmer (ici, la ligne de commande) : l'app s'ouvre, rien ne se filme.
+        d.executeShellCommand("am start -n ${ctx.packageName}/org.temoin.MainActivity -a ${MainActivity.ACTION_RECORD}"); find(filmButton); Thread.sleep(3000)
+        assertFalse("une autre app ne peut pas faire filmer", RecorderState.recording.value); say("OK une autre app ne peut pas lancer une prise"); d.pressHome()
+
         // Écran verrouillé : un appui sur la tuile, et la prise démarre sans déverrouiller.
         lock(); d.executeShellCommand("cmd statusbar expand-settings"); Thread.sleep(2000); shot("tuile")
         // Un vrai geste : téléphone verrouillé, Android ignore les appuis simulés par commande (« click-tile »), pris pour de faux contacts.
@@ -62,7 +66,8 @@ class LockedPhoneTest : HandsOnTest() {
         val pieces = java.io.File(RecorderService.sessionsRoot(ctx), "$name/morceaux"); val kept = pieces.list().orEmpty().size; assertTrue(kept > 0)
         d.findObjects(By.text("Retirer du téléphone")).first().click(); find(By.text("Retirer cette prise du téléphone ?")); find(field).text = "9137"
         d.findObjects(By.text("Retirer du téléphone")).last().click(); find(By.text("Vidéos retirées de ce téléphone")); shot("faux-effacement")
-        assertTrue("rien n'est effacé", pieces.list().orEmpty().size >= kept); say("OK le code de contrainte fait semblant d'effacer la prise, elle continue"); d.pressBack()
+        assertTrue("rien n'est effacé", pieces.list().orEmpty().size >= kept); assertTrue("restera cachée si l'app est fermée", name in ctx.getSharedPreferences("historique", 0).getString("retirees", "")!!)
+        say("OK le code de contrainte fait semblant d'effacer la prise, elle continue"); d.pressBack()
         find(filmButton).longClick(); find(By.text("Vérifier votre code d'arrêt"))
         code("1111", "Valider"); assertTrue(sees(By.text("Code incorrect"))); assertTrue(RecorderState.recording.value)
         code("9137", "Valider"); Thread.sleep(1000); assertTrue("la contrainte n'arrête toujours pas", RecorderState.recording.value && RecorderState.decoy.value)

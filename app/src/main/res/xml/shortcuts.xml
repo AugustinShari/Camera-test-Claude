@@ -9,6 +9,6 @@
         <intent
             android:action="org.temoin.action.RECORD"
             android:targetPackage="org.temoin"
-            android:targetClass="org.temoin.MainActivity" />
+            android:targetClass="org.temoin.QuickRecordActivity" />
     </shortcut>
 </shortcuts>

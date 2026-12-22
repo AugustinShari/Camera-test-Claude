@@ -42,6 +42,15 @@ class TlsTest {
         assertTrue(call(wrong, url).isFailure)
         srv.shutdown()
     }
+
+    /** Certificat approuvé : même un certificat reconnu par Android est refusé à sa place, sans consulter les autorités du téléphone. */
+    @Test fun anApprovedCertificateIsTheOnlyOneAccepted() {
+        val mine = HeldCertificate.Builder().build().certificate; val other = HeldCertificate.Builder().build().certificate
+        val tm = Tls.client(Tls.fingerprint(mine)).x509TrustManager!!
+        tm.checkServerTrusted(arrayOf(mine), "ECDHE_ECDSA")
+        val e = runCatching { tm.checkServerTrusted(arrayOf(other), "ECDHE_ECDSA") }.exceptionOrNull()!!
+        assertEquals("autre certificat que celui approuvé", e.message); assertTrue(Tls.isCertError(e.message!!))
+    }
 }
 
 class WebDavDiagnoseTest {

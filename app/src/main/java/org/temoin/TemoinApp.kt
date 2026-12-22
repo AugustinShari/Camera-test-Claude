@@ -7,6 +7,7 @@ import android.app.NotificationManager
 class TemoinApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        RecorderState.loadHidden(this); Triggers.refreshShortcut(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Enregistrement et envoi", NotificationManager.IMPORTANCE_LOW).apply {

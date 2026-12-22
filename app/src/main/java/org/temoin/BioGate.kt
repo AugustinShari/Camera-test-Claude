@@ -39,6 +39,7 @@ object BioGate {
     enum class State { READY, NOT_ENROLLED, NO_SENSOR, UNAVAILABLE, NO_LOCK }
 
     private const val ALIAS = "temoin_empreinte"
+    internal const val BLOCKED = "Lecteur d'empreinte momentanément bloqué (trop d'essais ?). Réessayez dans quelques minutes."
 
     fun state(c: Context): State {
         val bm = c.getSystemService(BiometricManager::class.java)
@@ -121,7 +122,7 @@ object BioGate {
                 // Téléphone sans capteur d'empreinte : le code de verrouillage du téléphone, lui aussi vérifié par le système.
                 State.NO_SENSOR -> b.setAllowedAuthenticators(DEVICE_CREDENTIAL).build().authenticate(cancel, a.mainExecutor, cb)
                 State.NOT_ENROLLED -> onFail("Ajoutez d'abord une empreinte dans les réglages du téléphone")
-                State.UNAVAILABLE -> onFail("Lecteur d'empreinte momentanément bloqué (trop d'essais ?). Réessayez dans quelques minutes.")
+                State.UNAVAILABLE -> onFail(BLOCKED)
                 State.NO_LOCK -> onFail("Activez d'abord un verrouillage d'écran dans les réglages du téléphone")
             }
         }.onFailure { onFail("Empreinte indisponible : ${it.message}") }
@@ -167,6 +168,8 @@ fun rememberGate(onMessage: (String) -> Unit): Gate {
                     if (BioGate.state(act) == BioGate.State.READY) runCatching { BioGate.renewKey() }
                     prompt(action, onOk); null
                 }
+                // Code de contrainte : accepté par le bouton rouge, il se trahirait en étant refusé ici. Même issue que s'il était juste, avec un lecteur bloqué.
+                else if (act != null && Settings(act).duressPin.let { it.isNotEmpty() && it == pin }) { askOld = null; message(BioGate.BLOCKED); null }
                 else "Code incorrect"
             })
     }

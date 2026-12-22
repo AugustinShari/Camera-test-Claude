@@ -28,6 +28,11 @@ class WebDavAddressesTest {
     }
     /** Adresse muette : la connexion s'ouvre, puis plus rien (réseau coupé sans prévenir). */
     private fun silent() = "https://127.0.0.1:${ServerSocket(0, 50, here).also { opened += it }.localPort}"
+    /** Prend une adresse qui vient d'être quittée ; le système met parfois un instant à la rendre. */
+    private fun mute(port: Int): ServerSocket {
+        for (i in 1..50) { val s = ServerSocket().apply { reuseAddress = true }; try { s.bind(java.net.InetSocketAddress(here, port), 50); return s } catch (e: java.net.BindException) { s.close(); Thread.sleep(100) } }
+        throw AssertionError("port $port toujours occupé")
+    }
     private fun MockWebServer.address() = "https://127.0.0.1:$port"
     private fun MockWebServer.puts() = generateSequence { takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS) }.filter { it.method == "PUT" }.map { it.path!!.substringAfterLast('/') }.toList()
     private fun pc(vararg bases: String) = WebDavClient(bases.toList(), "temoin", "secret", Tls.fingerprint(cert.certificate), id = "pc", label = "Ordinateur")
@@ -78,6 +83,27 @@ class WebDavAddressesTest {
         home.shutdown()
         val t = seconds { d.put("Temoin/b.mp4", video("b.mp4")) }
         assertTrue("reprise en $t s", t < 3); assertEquals(listOf("b.mp4"), far.puts())
+    }
+
+    /** Nouveau Wi-Fi, où un appareil inconnu a pris l'ancienne adresse de l'ordinateur, accepte la connexion et se tait : l'envoi continue ailleurs. */
+    @Test fun aSilentDeviceAtTheOldAddressDoesNotBlockSending() {
+        val home = server(); val far = server(); val d = pc(home.address(), far.address()); val port = home.port
+        d.put("Temoin/a.mp4", video("a.mp4")); assertEquals(listOf("a.mp4"), home.puts()); home.shutdown()
+        opened += mute(port)
+        d.networkChanged(); val t = seconds { d.put("Temoin/b.mp4", video("b.mp4")) }
+        assertTrue("reprise en $t s", t < 3); assertEquals(listOf("b.mp4"), far.puts())
+    }
+
+    /** Le même, sans changement de réseau : la présentation des certificats n'attend pas 90 s. */
+    @Test fun aSilentHandshakeIsShort() {
+        val before = Tls.HANDSHAKE_MS; Tls.HANDSHAKE_MS = 700
+        try {
+            val home = server(); val far = server(); val d = pc(home.address(), far.address()); val port = home.port
+            d.put("Temoin/a.mp4", video("a.mp4")); home.shutdown(); opened += mute(port)
+            val t = seconds { d.put("Temoin/b.mp4", video("b.mp4")) }; assertTrue("reprise en $t s", t < 6); assertEquals(listOf("b.mp4"), far.puts())
+            // Une réponse lente, elle, garde l'attente normale.
+            val slow = server { MockResponse().setResponseCode(201).setHeadersDelay(1500, java.util.concurrent.TimeUnit.MILLISECONDS) }; pc(slow.address()).put("Temoin/c.mp4", video("c.mp4"))
+        } finally { Tls.HANDSHAKE_MS = before }
     }
 
     @Test fun anImpostorNeverReceivesAnything() {

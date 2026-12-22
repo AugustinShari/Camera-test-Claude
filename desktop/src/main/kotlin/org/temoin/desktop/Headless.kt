@@ -25,7 +25,7 @@ object Headless {
         assembler.start()
         val a = receiver.addresses()
         say(if (a.isEmpty()) "Aucun réseau trouvé." else "Adresses : " + a.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" })
-        if ("--code" in args) println(receiver.pairingCode(a)) else say("Ajoutez --code pour afficher le code d'appairage à coller dans l'app.")
+        if ("--code" in args) receiver.pairingCode(a).let { println(it); say("Numéro de contrôle : ${org.temoin.PairingCode.parse(it)?.control} (le téléphone doit afficher le même)") } else say("Ajoutez --code pour afficher le code d'appairage à coller dans l'app.")
         Runtime.getRuntime().addShutdownHook(Thread { receiver.stop(); assembler.stop() })
         Thread.currentThread().join()
     }

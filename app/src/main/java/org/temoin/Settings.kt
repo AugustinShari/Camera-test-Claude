@@ -14,6 +14,12 @@ import javax.crypto.spec.GCMParameterSpec
 class Settings(context: Context) {
     private val p = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
+    /** Tiré au sort une fois : reconnaît les demandes de filmer venues de Témoin (voir MainActivity.recordIntent). */
+    val triggerToken: String
+        get() = synchronized(Settings::class.java) {
+            p.getString("jeton", null) ?: ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }.also { p.edit().putString("jeton", it).commit() }
+        }
+
     var webdavUrl: String
         get() = p.getString("webdav_url", "") ?: ""
         set(v) = p.edit().putString("webdav_url", v.trim().trimEnd('/')).apply()

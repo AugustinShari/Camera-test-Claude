@@ -167,8 +167,8 @@ class Assembler(
             }
         }
         // Fichier complet déjà recollé par le téléphone (dossier copié d'un NAS).
-        val w = if (!wholes || whole == null || whole.length() == 0) null else (0 until whole.length()).map { whole.getJSONObject(it) }.map { c ->
-            val n = c.getString("file").substringAfterLast('/')
+        val w = if (!wholes || whole == null || whole.length() == 0) null else (0 until whole.length()).map { whole.optJSONObject(it) ?: JSONObject() }.map { c ->
+            val n = c.optString("file").substringAfterLast('/')
             listOf(File(dir, n), File(dir, "$n.age")).firstOrNull { it.isFile }?.let { Whole(it, c.optString("sha256")) }
         }.let { l -> if (l.any { it == null }) null else l.filterNotNull() }
         return Track(pieces, late, listed.size, closed || (whole?.length() ?: 0) > 0, w, j?.optString("encrypted")?.startsWith("age") == true)
@@ -278,9 +278,9 @@ class Assembler(
                     val match = p.sha == null || p.sha == sha
                     // Contredit par un manifeste arrivé après lui : c'est le manifeste qui est suspect, si le morceau n'a pas changé depuis son arrivée.
                     val kept = !match && i == 0 && p.trusted != null && p.trusted == (if (p.locked) sha256(f) else sha)
-                    if (!match && !kept || runCatching { Mp4Join.probe(plain) }.isFailure) continue
+                    if (!match && !kept || !playable(plain)) continue
                     if (kept) p.rival = p.files.drop(1).filter { (".mp4.age" in it.name) == p.locked }.withIndex().firstNotNullOfOrNull { (k, o) ->
-                        open(o, File(work, "$tag-${p.index}-rival-$k.mp4")) {}?.takeIf { it.second == p.sha && runCatching { Mp4Join.probe(it.first) }.isSuccess }?.first
+                        open(o, File(work, "$tag-${p.index}-rival-$k.mp4")) {}?.takeIf { it.second == p.sha && playable(it.first) }?.first
                     }?.also { notes.rivals++ }
                     if (sealedByPhone && ".mp4.age" !in f.name) notes.clear++
                     if (kept) notes.disputed++ else if (p.sha == null) notes.unsigned++ else { notes.checked++; p.verified = true }
@@ -295,9 +295,11 @@ class Assembler(
                 val base = known[name]?.progress ?: 0.6f
                 fun once(l: List<Mp4Join.Piece>, f: String) = Mp4Join.join(l, File(work, f)) { i, n -> known.computeIfPresent(name) { _, r -> r.copy(progress = base + (1 - base) * i / n) } }
                 try { into += once(pieces, file); return true } catch (e: InterruptedException) { throw e } catch (e: Exception) {
-                    val sound = pieces.filter { p -> runCatching { once(listOf(p), "essai.mp4") }.isSuccess }
-                    if (sound.isEmpty() || sound.size == pieces.size) throw e // ce n'est pas un morceau : disque plein…
-                    notes.bad += pieces.size - sound.size; into += once(sound, file); return false
+                    if (work.usableSpace < 200L * 1024 * 1024) throw e // ce n'est pas un morceau
+                    fun works(l: List<Mp4Join.Piece>) = try { once(l, "essai.mp4"); true } catch (x: InterruptedException) { throw x } catch (x: Exception) { false }
+                    val sound = joinable(pieces.filter { works(listOf(it)) }, ::works)
+                    if (sound.isEmpty()) throw e
+                    into += once(sound, file); notes.bad += pieces.size - sound.size; return false
                 }
             }
             /** Ce qui manque du morceau léger [l] dans [hd], en microsecondes. */
@@ -341,7 +343,7 @@ class Assembler(
                     val first = t.late.filter { usable(it, "suite") }
                     val chosen = (first + extra(first, fallback?.late.orEmpty()).filter { usable(it, "suite-legere") }).sortedBy { it.at }
                     if (chosen.isNotEmpty()) { join(chosen.map { Mp4Join.Piece(it.plain!!) }, file); main.late += file }
-                } catch (e: IOException) { log("$name : morceaux inconnus illisibles, laissés de côté (${e.message})") } // jamais au détriment de la vraie vidéo
+                } catch (e: InterruptedException) { throw e } catch (e: Exception) { log("$name : morceaux inconnus illisibles, laissés de côté (${e.message})") } // jamais au détriment de la vraie vidéo
                 finally { notes = main }
             }
 
@@ -353,7 +355,7 @@ class Assembler(
             fun contested(t: Track, file: String) {
                 if (t.pieces.none { it.rival != null }) return
                 try { join(t.pieces.filter { it.plain != null }.map { Mp4Join.Piece(it.rival ?: it.plain!!, it.startUs) }, file, into = aside.also { it.clear() }); results += aside; notes.contested += file }
-                catch (e: IOException) { log("$name : version contestée illisible, laissée de côté (${e.message})") }
+                catch (e: InterruptedException) { throw e } catch (e: Exception) { log("$name : version contestée illisible, laissée de côté (${e.message})") }
             }
             contested(if (hd.pieces.any { it.plain != null }) hd else light, "$name$CONTESTED")
             val qf = if (front.pieces.isNotEmpty() || plan.frontWhole != null) camera(front, plan.frontWhole, null, "$name - camera avant.mp4", Mode.REST) ?: State.PARTIAL else null
@@ -393,6 +395,9 @@ class Assembler(
         tmp.delete(); if (wrong == identities.size) sealed()
         return null
     }
+
+    /** Lisible, et d'une durée possible : l'app coupe toutes les quelques secondes, un morceau qui annonce des heures est un piège. */
+    private fun playable(f: File) = runCatching { Mp4Join.probe(f).durationMs }.getOrNull()?.let { it <= MAX_PIECE_MS } == true
 
     private fun hex(md: MessageDigest) = md.digest().joinToString("") { "%02x".format(it) }
     private fun sha256(f: File): String {
@@ -494,6 +499,23 @@ class Assembler(
         const val LIGHT_ASIDE = " - version legere.mp4"
         const val CONTESTED = " - version contestee.mp4"
         private const val FRAME_US = 33_333L
+        private const val MAX_PIECE_MS = 120_000L
+        /** Morceaux piégés écartés un par un : chaque recherche refait plusieurs fois la vidéo. */
+        private const val MAX_TRAPS = 3
+        /**
+         * Morceaux lisibles un par un, mais impossibles à coller ensemble : écarte celui avec lequel tout échoue, puis recommence. Des pièges en nombre
+         * ne peuvent être que des ajouts, numérotés après les vrais (rien n'est remplaçable) : on s'arrête alors juste avant le premier.
+         */
+        internal fun <T> joinable(all: List<T>, works: (List<T>) -> Boolean): List<T> {
+            var l = all
+            for (turn in 0..MAX_TRAPS) {
+                if (l.isEmpty() || works(l)) return l
+                var ok = 0; var ko = l.size // les [ok] premiers se collent, les [ko] premiers non
+                while (ko - ok > 1) { val m = (ok + ko) / 2; if (works(l.take(m))) ok = m else ko = m }
+                l = if (turn < MAX_TRAPS) l.take(ko - 1) + l.drop(ko) else l.take(ok)
+            }
+            return l
+        }
         /** Noms exacts écrits par l'app : « seg_4.mp4 » ne peut pas passer pour « seg_000004.mp4 ». */
         internal val PIECE = Regex("seg_(\\d{6})\\.mp4(\\.age)?(${Regex.escape(Receiver.OTHER)}.*)?")
         /** Position ou durée la plus grande possible : une semaine. */

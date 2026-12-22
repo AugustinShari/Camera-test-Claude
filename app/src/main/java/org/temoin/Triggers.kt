@@ -2,8 +2,10 @@ package org.temoin
 
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
@@ -21,12 +23,23 @@ object Triggers {
     fun canPinShortcut(c: Context) = c.getSystemService(ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
     fun pinShortcut(c: Context): Boolean {
         val sm = c.getSystemService(ShortcutManager::class.java) ?: return false
-        val info = ShortcutInfo.Builder(c, "filmer-ecran-accueil")
-            .setShortLabel("Filmer").setLongLabel("Filmer et mettre à l'abri")
-            .setIcon(Icon.createWithResource(c, R.drawable.ic_rec))
-            .setIntent(MainActivity.recordIntent(c)).build()
-        return canPinShortcut(c) && sm.requestPinShortcut(info, null)
+        return canPinShortcut(c) && sm.requestPinShortcut(shortcut(c), null)
     }
+    private const val SHORTCUT = "filmer-ecran-accueil"
+    private fun shortcut(c: Context) = ShortcutInfo.Builder(c, SHORTCUT)
+        .setShortLabel("Filmer").setLongLabel("Filmer et mettre à l'abri")
+        .setIcon(Icon.createWithResource(c, R.drawable.ic_rec))
+        .setIntent(Intent(c, QuickRecordActivity::class.java).setAction(MainActivity.ACTION_RECORD)).build()
+
+    /** Raccourci déjà posé sur l'écran d'accueil par une version plus ancienne : le faire passer par le relais, seul chemin qui lance encore une prise. */
+    fun refreshShortcut(c: Context) { runCatching {
+        val sm = c.getSystemService(ShortcutManager::class.java) ?: return
+        val old = sm.pinnedShortcuts.firstOrNull { it.id == SHORTCUT } ?: return
+        if (old.intent?.component?.className != QuickRecordActivity::class.java.name) sm.updateShortcuts(listOf(shortcut(c)))
+    } }
+
+    /** Android réveille l'app juste après sa mise à jour : le raccourci est ainsi prêt avant le prochain appui (voir TemoinApp). */
+    class Updated : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) = refreshShortcut(c) }
 
     val canAddTile get() = Build.VERSION.SDK_INT >= 33
     fun addTile(c: Context, onResult: (String) -> Unit) {

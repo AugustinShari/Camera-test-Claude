@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -62,12 +63,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Aucune fenêtre d'une autre app par-dessus Témoin : elle pourrait cacher un vrai bouton sous un faux.
+        if (Build.VERSION.SDK_INT >= 31) runCatching { window.setHideOverlayWindows(true) }
+        val quick = isRecord(intent)
         // Activité recréée (rotation, mort du processus) ou relancée depuis les récents : ne pas relancer un enregistrement tout seul.
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         // Des vidéos d'une session précédente restent à envoyer ? On reprend l'envoi.
         if (!RecorderState.recording.value && RecorderService.instance == null) RecorderService.send(this, null)
         // Premier lancement : choix du profil (sauf si un raccourci a déjà lancé un enregistrement).
-        if (savedInstanceState == null && Settings(this).profile.isEmpty() && intent?.action != ACTION_RECORD && !RecorderState.recording.value) screen = "profile"
+        if (savedInstanceState == null && Settings(this).profile.isEmpty() && !quick && !RecorderState.recording.value) screen = "profile"
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White, background = Bg, surface = Panel)) { App() } }
     }
 
@@ -83,8 +87,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
+    /** Demande de filmer venue de Témoin lui-même (tuile, widget, raccourci). L'écran principal est ouvert à toutes les apps : aucune autre ne doit pouvoir faire filmer. */
+    private fun isRecord(i: Intent?) = i?.action == ACTION_RECORD && i.getStringExtra(TOKEN) == Settings(this).triggerToken
+
     private fun handle(i: Intent?) {
-        if (i?.action == ACTION_RECORD) {
+        if (isRecord(i)) {
             setIntent(Intent(this, MainActivity::class.java))
             screen = "home" // jamais l'assistant ni les réglages par-dessus l'écran verrouillé
             // Seul un déclenchement d'enregistrement peut s'afficher par-dessus l'écran verrouillé (jamais les réglages ni l'historique).
@@ -146,7 +153,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_RECORD = "org.temoin.action.RECORD"
-        fun recordIntent(c: Context) = Intent(c, MainActivity::class.java).setAction(ACTION_RECORD)
+        private const val TOKEN = "jeton"
+        /** À garder dans l'app : ce jeton, tiré au sort sur ce téléphone, est ce qui distingue une demande de Témoin de celle d'une autre app. */
+        internal fun recordIntent(c: Context) = Intent(c, MainActivity::class.java).setAction(ACTION_RECORD).putExtra(TOKEN, Settings(c).triggerToken)
     }
 }
 
@@ -225,7 +234,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         onDismiss = { askPin = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> { askPin = false; RecorderState.hidden.value = emptyMap(); if (recording) act.stopRecording(); null }
+                pin == settings.stopPin -> { askPin = false; RecorderState.unhide(act); if (recording) act.stopRecording(); null }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
                     askPin = false; if (showRecording) { RecorderState.beginDecoy(); act.showFilming(false) }; null
@@ -333,6 +342,7 @@ internal val SecureDialog = androidx.compose.ui.window.DialogProperties(securePo
 @Composable
 internal fun PinDialog(title: String = "Code d'arrêt", message: String? = null, confirm: String = "Arrêter",
                        dismiss: String = "Annuler", onDismiss: () -> Unit, onPin: (String) -> String?) {
+    val ctx = LocalContext.current
     var pin by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     AlertDialog(onDismissRequest = onDismiss, properties = SecureDialog,
@@ -345,7 +355,7 @@ internal fun PinDialog(title: String = "Code d'arrêt", message: String? = null,
                 msg?.let { Text(it, color = Color(0xFFFFB4AB)) }
             }
         },
-        confirmButton = { TextButton(onClick = { msg = onPin(pin); pin = "" }, enabled = pin.isNotEmpty()) { Text(confirm) } },
+        confirmButton = { TextButton(onClick = { msg = CodeGuard.attempt(ctx, pin, onPin); pin = "" }, enabled = pin.isNotEmpty()) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } })
 }
 
