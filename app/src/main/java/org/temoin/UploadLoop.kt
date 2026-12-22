@@ -107,7 +107,7 @@ class UploadLoop(private val root: File, private val env: Env) {
             e is HttpException && e.code == 401 -> "mot de passe refusé. Reliez à nouveau cet appareil."
             e is HttpException && e.code == 507 -> "disque plein. Faites de la place."
             e is HttpException -> "le serveur répond par une erreur (HTTP ${e.code})."
-            e is javax.net.ssl.SSLPeerUnverifiedException || e is javax.net.ssl.SSLHandshakeException -> "identité du serveur non reconnue, rien ne lui est envoyé."
+            e is javax.net.ssl.SSLPeerUnverifiedException || generateSequence(e) { it.cause }.take(8).any { it is java.security.cert.CertificateException } -> "identité du serveur non reconnue, rien ne lui est envoyé."
             e is java.net.UnknownHostException -> "pas de réseau, ou adresse introuvable."
             e is IOException -> "ne répond pas (éteint, ou réseau coupé)."
             else -> "envoi impossible (${e.message ?: e.javaClass.simpleName})."

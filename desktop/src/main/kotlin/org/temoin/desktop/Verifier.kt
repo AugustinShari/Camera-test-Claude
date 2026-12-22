@@ -102,8 +102,15 @@ class Verifier(private val identity: Age.Identity?) {
 
     /** Horodatage RFC 3161 : l'empreinte datée doit être celle du manifeste, et la signature de l'autorité valide. */
     fun checkTimestamp(manifest: File): Line {
-        val tsr = File(manifest.parentFile, manifest.nameWithoutExtension + ".tsr")
-        if (!tsr.exists()) return Line(null, tsr.name, "pas d'horodatage certifié (pas de réseau en fin de prise ?)")
+        val name = manifest.nameWithoutExtension + ".tsr"
+        // Un téléphone volé peut envoyer un faux horodatage avant le vrai : le vrai est alors rangé à côté (voir Receiver.publish).
+        val all = manifest.parentFile.listFiles { f -> f.isFile && (f.name == name || f.name.startsWith(name + Receiver.OTHER)) }.orEmpty().sortedBy { it.name }.take(50)
+        if (all.isEmpty()) return Line(null, name, "pas d'horodatage certifié (pas de réseau en fin de prise ?)")
+        val lines = all.map { checkTimestamp(manifest, it) }
+        return lines.firstOrNull { it.ok == true } ?: lines.firstOrNull { it.ok == null } ?: lines.first()
+    }
+
+    private fun checkTimestamp(manifest: File, tsr: File): Line {
         return runCatching {
             val token = TimeStampResponse(tsr.readBytes()).timeStampToken ?: error("réponse sans jeton")
             val digest = MessageDigest.getInstance("SHA-256").digest(manifest.readBytes())

@@ -94,7 +94,15 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         }
     }
 
+    /** L'ordinateur a annoncé un disque plein : lui redemander des nouvelles au lieu d'envoyer la vidéo pour rien (données mobiles). */
+    @Volatile private var full = false
+    private fun checkRoom() {
+        full = onBase { base -> http.newCall(req(base, "").head().build()).execute() }.use { it.header("X-Temoin-Disque") == "plein" }
+        if (full) throw HttpException(507, "disque plein")
+    }
+
     override fun put(remotePath: String, file: File) {
+        if (full) checkRoom()
         val type = when {
             file.name.endsWith(".json") -> "application/json"
             file.name.endsWith(".mp4") -> "video/mp4"
@@ -102,7 +110,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         }
         val client = if (file.length() > BIG) big else http
         onBase { base -> client.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
-            if (r.code == 507) throw HttpException(507, "disque plein")
+            if (r.code == 507) { full = assembles; throw HttpException(507, "disque plein") }
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
         }
     }

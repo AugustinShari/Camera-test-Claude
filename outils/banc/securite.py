@@ -198,9 +198,9 @@ print(json.dumps({'connexions': n, 'recu': recu.decode('latin1')}))''', k, fond=
 
 def saturation(b):
     "Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement"
-    b.pc(); b.intrus(); q = b.tel(12, envoihd='non'); b.a(4)
+    b.pc(); b.intrus()
     x = b.dans('intrus', r'''
-h = '192.168.1.20'; fin = time.time() + 16; ouvertes = []; n = 0; refus = 0
+h = '192.168.1.20'; fin = time.time() + 30; ouvertes = []; n = 0; refus = 0
 while time.time() < fin:
     if len(ouvertes) < 400:
         try:
@@ -218,6 +218,7 @@ while time.time() < fin:
         viv.append(s)
     ouvertes = viv
 print(json.dumps({'ouvertes': len(ouvertes), 'total': n, 'refus': refus}))''', fond=True)
+    time.sleep(3); q = b.tel(10, envoihd='non') # le téléphone doit se connecter PENDANT l'attaque
     out, err = x.communicate(timeout=60); r = json.loads(out.strip().splitlines()[-1]); q.wait(120); j = json.load(open(f'{b.r}/bilan.json'))
     b.dit(j['toutArrive'], 'tout finit par arriver', j['leger']); b.dit(j['leger']['max'] < 12, f"retard maximal pendant l'attaque : {j['leger']['max']:.1f} s ({r['total']} connexions hostiles)", [m.split(' ', 1)[1] for m in j['messages']])
 

@@ -134,6 +134,37 @@ class ReceiverTest {
         } finally { open.forEach { runCatching { it.close() } }; r.stop() }
     }
 
+    /** Un appareil hostile ouvre des centaines de connexions : le téléphone, lui, entre toujours. Et le journal garde la vraie adresse de chacun. */
+    @Test fun oneHostileDeviceCannotBlockTheOthers() {
+        val cfg = createTempDirectory().toFile(); val logs = java.util.Collections.synchronizedList(ArrayList<String>()); val r = Receiver(cfg) { logs += it }
+        r.folder = File(cfg, "reception"); r.port = 16000 + (System.nanoTime() % 900).toInt(); r.start()
+        val hostile = ArrayList<java.net.Socket>()
+        try {
+            // Deux appareils d'essai sur la même machine : 127.0.0.2 (hostile) et 127.0.0.1 (téléphone).
+            repeat(300) { runCatching { hostile += java.net.Socket().apply { bind(java.net.InetSocketAddress("127.0.0.2", 0)); connect(java.net.InetSocketAddress("127.0.0.1", r.port), 500); getOutputStream().write(byteArrayOf(0x16, 3, 1)) } } }
+            Thread.sleep(300)
+            val alive = hostile.count { h -> h.soTimeout = 1; try { h.getInputStream().read() >= 0 } catch (e: java.net.SocketTimeoutException) { true } catch (e: java.io.IOException) { false } }
+            assertTrue("$alive connexions gardées", alive in 1..Gate.PER_DEVICE)
+            val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_13-00-00"
+            fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
+                .method(m, body?.toRequestBody("video/mp4".toMediaType())).build()).execute().use { it.code }
+            val t = System.nanoTime(); call("MKCOL", "/Temoin/"); call("MKCOL", "$s/"); assertEquals(201, call("PUT", "$s/seg_000001.mp4", "vidéo")); assertTrue((System.nanoTime() - t) / 1e9 < 2)
+            assertTrue(logs.joinToString("\n"), logs.any { "127.0.0.2 ouvre beaucoup trop de connexions" in it } && logs.none { "127.0.0.1 ouvre" in it })
+            assertTrue(File(r.folder, "$s/journal-reception.txt").readText().contains("depuis 127.0.0.1"))
+        } finally { hostile.forEach { runCatching { it.close() } }; r.stop() }
+    }
+
+    /** Refus en plein envoi d'un gros fichier : le téléphone lit bien la raison, au lieu d'une connexion cassée. */
+    @Test fun refusalIsReadableEvenDuringALargeUpload() {
+        val cfg = createTempDirectory().toFile(); val r = Receiver(cfg) {}
+        r.folder = File(cfg, "reception"); r.port = 15000 + (System.nanoTime() % 900).toInt(); r.start()
+        try {
+            val http = client(r.fingerprint()); val body = ByteArray(6_000_000).toRequestBody("video/mp4".toMediaType())
+            repeat(5) { assertEquals(403, http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}/interdit.mp4").header("Authorization", Credentials.basic(r.user, r.password)).put(body).build()).execute().use { it.code }) }
+            repeat(3) { assertEquals(401, http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}/Temoin/a.mp4").put(body).build()).execute().use { it.code }) }
+        } finally { r.stop() }
+    }
+
     /** Le nom d'un appareil n'est jamais cherché sur le réseau (attente de 5 s et plus à chaque connexion) ; les noms ordinaires marchent toujours. */
     @Test fun deviceNamesAreNeverLookedUp() {
         val t = System.nanoTime()
@@ -215,6 +246,31 @@ class VerifierTest {
         val s2 = session(id)
         val m = File(s2, "manifest.json"); m.writeText(m.readText().replaceFirst("\"durationMs\": 5000", "\"durationMs\": 4000").replaceFirst(Regex("\"sha256\": \"[0-9a-f]{4}"), "\"sha256\": \"0000"))
         assertFalse(Verifier(id).verify(s2).ok)
+    }
+
+    /** Autorité d'horodatage d'essai : signature valable, mais autorité inconnue de l'ordinateur. */
+    private fun stamp(manifest: File): ByteArray {
+        val kp = java.security.KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair(); val now = System.currentTimeMillis()
+        val name = org.bouncycastle.asn1.x500.X500Name("CN=Horodatage d'essai"); val one = java.math.BigInteger.ONE
+        val cert = org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder(name, one, java.util.Date(now - 3_600_000), java.util.Date(now + 3_600_000), name, kp.public)
+            .addExtension(org.bouncycastle.asn1.x509.Extension.extendedKeyUsage, true, org.bouncycastle.asn1.x509.ExtendedKeyUsage(org.bouncycastle.asn1.x509.KeyPurposeId.id_kp_timeStamping))
+            .build(org.bouncycastle.operator.jcajce.JcaContentSignerBuilder("SHA256withECDSA").build(kp.private))
+        val sha256 = org.bouncycastle.asn1.x509.AlgorithmIdentifier(org.bouncycastle.tsp.TSPAlgorithms.SHA256)
+        val gen = org.bouncycastle.tsp.TimeStampTokenGenerator(
+            org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoGeneratorBuilder().build("SHA256withECDSA", kp.private, org.bouncycastle.cert.jcajce.JcaX509CertificateConverter().getCertificate(cert)),
+            org.bouncycastle.operator.jcajce.JcaDigestCalculatorProviderBuilder().build().get(sha256), org.bouncycastle.asn1.ASN1ObjectIdentifier("1.2.3.4"))
+        gen.addCertificates(org.bouncycastle.cert.jcajce.JcaCertStore(listOf(cert)))
+        val req = org.bouncycastle.tsp.TimeStampRequestGenerator().apply { setCertReq(true) }.generate(org.bouncycastle.tsp.TSPAlgorithms.SHA256, sha(manifest.readBytes()))
+        return org.bouncycastle.tsp.TimeStampResponseGenerator(gen, org.bouncycastle.tsp.TSPAlgorithms.ALLOWED).generate(req, one, java.util.Date()).encoded
+    }
+
+    @Test fun aGenuineTimestampCountsEvenIfAForgeryArrivedFirst() {
+        val id = Age.generate(); val s = session(id); val m = File(s, "manifest.json"); val v = Verifier(id)
+        assertEquals(null, v.checkTimestamp(m).ok)                                        // aucun horodatage : ce n'est pas une anomalie
+        File(s, "manifest.tsr").writeText("faux"); assertEquals(false, v.checkTimestamp(m).ok)
+        File(s, "manifest.tsr${Receiver.OTHER}20261221-100000-000").writeBytes(stamp(m)) // le vrai, arrivé ensuite, est rangé à côté
+        assertTrue(v.checkTimestamp(m).detail, "signature valide" in v.checkTimestamp(m).detail)
+        m.appendText(" "); assertEquals(false, v.checkTimestamp(m).ok)                   // vrai horodatage, mais d'un autre manifeste
     }
 
     @Test fun nothingVerifiableIsNotReportedAsIntact() {

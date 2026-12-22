@@ -94,6 +94,13 @@ class UploadPlanTest {
         assertEquals(listOf("manifest.json"), names(root, UploadPlan.pending(root, "webdav", false, false))) // prise arrêtée : tout de suite
     }
 
+    @Test fun onlyHdPiecesAndTheCompleteFileAreLarge() {
+        val root = tree(finished = true); File(root, "$S/morceaux-avant").mkdirs(); File(root, "$S/morceaux-avant/seg_000001.mp4.age").writeText("f")
+        val (big, small) = UploadPlan.pending(root, "webdav", false, false).partition { UploadPlan.big(root, it) }
+        assertEquals(setOf("morceaux/seg_000001.mp4.age", "morceaux/seg_000002.mp4.age", "morceaux-avant/seg_000001.mp4.age", "$S.mp4.age"), names(root, big).toSet())
+        assertEquals(setOf("version-legere/seg_000001.mp4.age", "version-legere/seg_000002.mp4.age", "manifest.json", "version-legere/manifest.json"), names(root, small).toSet())
+    }
+
     @Test fun httpErrorsClassified() {
         assertEquals(true, HttpException(404, "x").permanent); assertEquals(true, HttpException(413, "x").permanent)
         assertEquals(false, HttpException(401, "x").permanent); assertEquals(false, HttpException(429, "x").permanent)

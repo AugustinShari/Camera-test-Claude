@@ -95,14 +95,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ordinateur-${{ runner.os }}
-          path: desktop/build/compose/binaries/main/*/*
+          path: |
+            desktop/build/compose/binaries/main/dmg/*
+            desktop/build/compose/binaries/main/msi/*
+            desktop/build/compose/binaries/main/deb/*
       - name: Ajout à la pré-version
         if: github.event_name == 'push'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for f in desktop/build/compose/binaries/main/*/*; do
+          # Installateurs seulement : sur Mac, un dossier « app » se trouve à côté.
+          for f in desktop/build/compose/binaries/main/{dmg,msi,deb}/*; do
+            [ -f "$f" ] || continue
             ext="${f##*.}"; cp "$f" "Temoin-ordinateur-${RUNNER_OS}.${ext}"
             gh release upload derniere-version "Temoin-ordinateur-${RUNNER_OS}.${ext}" --clobber
           done

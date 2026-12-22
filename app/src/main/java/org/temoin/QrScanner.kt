@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +47,9 @@ fun QrScanner(modifier: Modifier, onCode: (String) -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
     // Prise en cours (faux arrêt) : ouvrir la caméra ici couperait l'enregistrement. Message neutre, comme si une autre app l'utilisait.
-    if (RecorderState.recording.value) { Text("La caméra est occupée par une autre application. Utilisez « Coller le code », ou réessayez plus tard.", modifier = modifier, color = Color.White); return }
+    // Suivi en continu : si une prise démarre pendant la lecture, le lecteur se ferme et rend la caméra.
+    val recording by RecorderState.recording.collectAsState()
+    if (recording) { Text("La caméra est occupée par une autre application. Utilisez « Coller le code », ou réessayez plus tard.", modifier = modifier, color = Color.White); return }
     if (!granted) { Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = modifier) { Text("Autoriser la caméra pour scanner") }; return }
 
     val executor = remember { Executors.newSingleThreadExecutor() }

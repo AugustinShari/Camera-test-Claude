@@ -49,6 +49,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     private val props = Properties()
     private val propsFile = File(configDir, "recepteur.properties")
     private var server: HttpsServer? = null
+    private var gate: Gate? = null
 
     init {
         configDir.mkdirs()
@@ -141,7 +142,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private const val TMP = ".reception"
         /** Une prise de 24 h donne un manifeste d'environ 15 Mo. */
         private const val MAX_MANIFEST = 64L * 1024 * 1024
-        private const val MAX_CONNECTIONS = 200
+        /** Large : c'est le portier ([Gate]) qui limite les connexions, appareil par appareil. */
+        private const val MAX_CONNECTIONS = 1000
         /** Le téléphone abandonne de son côté après 30 s sans réponse. */
         private const val SILENCE_S = 45L
         private const val SPACE_RESERVE = 500L * 1024 * 1024
@@ -152,6 +154,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         init {
             // À poser avant la première utilisation du serveur intégré de Java.
             if (System.getProperty("jdk.httpserver.maxConnections") == null) System.setProperty("jdk.httpserver.maxConnections", MAX_CONNECTIONS.toString())
+            // Refus (disque plein…) : lire quand même la fin de l'envoi, sinon la connexion est cassée et le téléphone ne voit pas la raison.
+            if (System.getProperty("sun.net.httpserver.drainAmount") == null) System.setProperty("sun.net.httpserver.drainAmount", (32 * 1024 * 1024).toString())
         }
     }
 
@@ -178,7 +182,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val (ks, pass) = keyStore()
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
         val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
-        val s = HttpsServer.create(InetSocketAddress(port), 64)
+        val s = HttpsServer.create(InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), 0), 512) // joignable seulement par le portier
         s.httpsConfigurator = object : HttpsConfigurator(ctx) {
             override fun configure(params: HttpsParameters) { params.setSSLParameters(ctx.defaultSSLParameters.apply { protocols = arrayOf("TLSv1.3") }) }
         }
@@ -203,6 +207,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             w?.waitingSince = System.nanoTime()
             ex.close()
         }
+        gate = try { Gate(port, s.address.port, log) } catch (e: IOException) { threads.shutdownNow(); throw e } // port déjà pris : à dire à l'utilisateur
         s.start()
         server = s; pool = threads
         folder.mkdirs()
@@ -218,6 +223,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     @Synchronized
     fun stop() {
         guard?.interrupt(); guard = null
+        gate?.close(); gate = null
         server?.stop(1); pool?.shutdownNow(); pool = null
         if (server != null) log("Réception arrêtée")
         server = null
@@ -234,11 +240,15 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     private class DiskError(cause: IOException) : Exception(cause.message, cause)
 
+    /** Adresse réelle de l'appareil (le serveur ne voit que le portier). */
+    private fun from(ex: HttpExchange): String = ex.remoteAddress.let { gate?.origin(it.port) ?: it.address.hostAddress }
+
     private val refused = ConcurrentHashMap<String, Int>()
     private fun refused(ex: HttpExchange) {
-        val ip = ex.remoteAddress.address.hostAddress
+        val ip = from(ex)
         if (refused.size > 1000) refused.clear()
         val n = refused.merge(ip, 1, Int::plus)!!
+        if (n > 5) Thread.sleep(1000) // ralentit celui qui essaie des mots de passe à la chaîne
         if (n == 5 || n % 1000 == 0) log("Attention : $n demandes refusées depuis $ip (mauvais mot de passe). Si c'est votre téléphone, scannez à nouveau le QR code.")
     }
 
@@ -252,9 +262,9 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     /** Chemin demandé → fichier, sans jamais sortir du dossier de réception. */
     internal fun resolve(rawPath: String): File? {
         val root = folder.canonicalFile
-        val rel = URLDecoder.decode(rawPath, "UTF-8").trimStart('/')
-        if (rel.split('/').any { it == ".." }) return null
-        val f = File(root, rel).canonicalFile
+        val rel = runCatching { URLDecoder.decode(rawPath, "UTF-8") }.getOrElse { return null }.trimStart('/')
+        if (rel.split('/').any { it == ".." || it.length > 250 } || rel.any { it < ' ' }) return null
+        val f = runCatching { File(root, rel).canonicalFile }.getOrElse { return null }
         return if (f == root || f.path.startsWith(root.path + File.separator)) f else null
     }
 
@@ -278,7 +288,11 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val f = resolve(ex.requestURI.rawPath) ?: run { ex.sendResponseHeaders(403, -1); return }
         val rel = f.relativeTo(folder.canonicalFile).invariantSeparatorsPath.split('/').filter { it.isNotEmpty() }
         when (ex.requestMethod.uppercase()) {
-            "HEAD", "OPTIONS" -> { ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1) }
+            "HEAD", "OPTIONS" -> {
+                // Le téléphone demande des nouvelles : lui dire si c'est la peine d'envoyer.
+                if (generateSequence(folder) { it.parentFile }.firstOrNull { it.exists() }.let { it != null && it.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024 }) ex.responseHeaders.add("X-Temoin-Disque", "plein")
+                ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1)
+            }
             "PROPFIND" -> {
                 // Seul le dossier Temoin est montré : un téléphone volé n'apprend pas quels enregistrements sont ici.
                 if (rel.isNotEmpty() && rel != listOf(ROOT)) { ex.sendResponseHeaders(403, -1); return }
@@ -330,7 +344,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
             if (n != length) return 400
-            return synchronized(publishLock) { publish(f, tmp, md.digest(), n, ex.remoteAddress.address.hostAddress) }
+            return synchronized(publishLock) { publish(f, tmp, md.digest(), n, from(ex)) }
         } finally { tmp.delete() }
     }
 

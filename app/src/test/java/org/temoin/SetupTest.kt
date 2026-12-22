@@ -30,22 +30,21 @@ class MultiAddressTest {
 
     @Test fun fallsBackToTheAddressThatAnswersAndRemembersIt() {
         val dead = ServerSocket(0).use { it.localPort } // port fermé : comme Tailscale éteint
-        val srv = MockWebServer(); repeat(3) { srv.enqueue(MockResponse().setResponseCode(201)) }; srv.start()
+        val srv = MockWebServer(); repeat(4) { srv.enqueue(MockResponse().setResponseCode(201)) }; srv.start()
         val c = WebDavClient(listOf("http://127.0.0.1:$dead", "http://127.0.0.1:${srv.port}"), "u", "p", id = "pc", label = "Ordinateur")
         c.put("Temoin/a.mp4", file)
-        assertEquals("127.0.0.1", c.host)
         // Une nouvelle instance (l'envoi en crée une à chaque tour) va directement à la bonne adresse.
         WebDavClient(listOf("http://127.0.0.1:$dead", "http://127.0.0.1:${srv.port}"), "u", "p", id = "pc", label = "Ordinateur").put("Temoin/b.mp4", file)
-        assertEquals(2, srv.requestCount)
+        assertEquals(listOf("HEAD", "PUT", "PUT"), List(srv.requestCount) { srv.takeRequest().method }) // une seule recherche d'adresse
         srv.shutdown()
     }
 
     @Test fun serverRefusalIsNotRetriedElsewhere() {
-        val srv = MockWebServer(); srv.enqueue(MockResponse().setResponseCode(403)); srv.start()
+        val srv = MockWebServer(); srv.enqueue(MockResponse()); srv.enqueue(MockResponse().setResponseCode(403)); srv.start()
         val dead = ServerSocket(0).use { it.localPort }
         val c = WebDavClient(listOf("http://127.0.0.1:${srv.port}", "http://127.0.0.1:$dead"), "u", "p", id = "pc", label = "Ordinateur")
         val e = assertThrows(HttpException::class.java) { c.put("Temoin/a.mp4", file) }
-        assertEquals(403, e.code)
+        assertEquals(403, e.code); assertEquals(2, srv.requestCount) // recherche de l'adresse, puis un seul envoi
         srv.shutdown()
     }
 }
