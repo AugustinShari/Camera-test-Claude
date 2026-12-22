@@ -49,11 +49,20 @@ class UploadLoop(private val root: File, private val env: Env) {
         pump.cancel()
     }
 
+    private fun later(last: HashMap<String, Pair<Long, Long>>, f: File, now: Long) {
+        val delay = ((last[f.path]?.second ?: 7_500L) * 2).coerceAtMost(300_000L); last[f.path] = (now + delay) to delay
+    }
+
     private suspend fun lane(id: String, wake: ReceiveChannel<Unit>, big: Boolean, say: (Destination, String?) -> Unit) {
         var backoff = MIN_BACKOFF
         var failingSince = 0L
         // Fichiers refusés définitivement par le serveur : mis de côté (1 min → 1 h) sans bloquer les autres.
         val skip = HashMap<String, Pair<Long, Long>>()
+        // Fichiers qui viennent d'échouer (coupure, erreur du serveur) : ils laissent passer les autres un moment (15 s → 5 min). Sinon, un
+        // manifeste trop gros pour un réseau très lent, ou que le serveur refuse, bloquerait toute la version légère derrière lui.
+        val last = HashMap<String, Pair<Long, Long>>()
+        var rate = 0.0 // débit des derniers gros envois, en octets par seconde
+        val job = currentCoroutineContext()[kotlinx.coroutines.Job]
         var refused: String? = null // dernier refus, affiché tant qu'un fichier est de côté
         while (currentCoroutineContext().isActive) {
             // Relire la configuration à chaque tour : adresse, mot de passe ou certificat approuvé ont pu changer.
@@ -61,10 +70,12 @@ class UploadLoop(private val root: File, private val env: Env) {
             val now = System.currentTimeMillis()
             val memoryFull = if (UploadPlan.saveMarks()) null else FULL_PHONE
             // Pendant une prise, les fichiers complets des précédentes (plusieurs Go) attendent : leurs morceaux font déjà foi, et la prise en cours est en danger.
-            val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles)
-                .filter { UploadPlan.big(root, it) == big && (env.live() == null || !UploadPlan.isComplete(root, it)) }
-            if (plan.isEmpty()) skip.clear()
-            val pending = plan.filter { (skip[it.path]?.first ?: 0L) <= now }
+            // Un gros morceau d'une ancienne prise ne part que si le réseau l'avale en 2 s : sinon ceux de la prise en cours attendraient derrière lui.
+            val live = env.live(); val current = live?.let { File(root, it).path + File.separator }
+            val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, live, d.assembles, big, 50 + skip.size + last.size)
+                .filter { UploadPlan.big(root, it) == big && (current == null || !UploadPlan.isComplete(root, it) && (!big || it.path.startsWith(current) || it.length() <= rate * 2)) }
+            if (plan.isEmpty()) { skip.clear(); last.clear() }
+            val pending = plan.filter { (skip[it.path]?.first ?: 0L) <= now }.sortedBy { (last[it.path]?.first ?: 0L) > now }
             if (pending.isEmpty()) { say(d, memoryFull ?: refused.takeIf { plan.isNotEmpty() }); withTimeoutOrNull(5_000) { wake.receive() }; continue }
             var networkError: Throwable? = null
             var skipped: String? = null
@@ -74,22 +85,25 @@ class UploadLoop(private val root: File, private val env: Env) {
                     d.ensureDir("${WebDavClient.ROOT}/${rel.substringBeforeLast('/')}")
                     if (d.assembles && UploadPlan.isComplete(root, f)) continue // l'ordinateur vient d'annoncer qu'il assemble lui-même
                     val before = UploadPlan.stamp(f) // le manifeste peut être réécrit pendant l'envoi
-                    if (UploadPlan.isComplete(root, f)) d.put("${WebDavClient.ROOT}/$rel", f) { env.live() != null } else d.put("${WebDavClient.ROOT}/$rel", f)
+                    val whole = UploadPlan.isComplete(root, f); val t0 = System.nanoTime(); val size = f.length()
+                    // Abandonné aussi quand cette file s'arrête : une autre prend le relais, le fichier partirait deux fois.
+                    d.put("${WebDavClient.ROOT}/$rel", f) { job?.isActive == false || whole && env.live() != null }
                     if (env.destination(id) !== d) break // destination changée pendant l'envoi : c'est l'ancienne qui a reçu ce fichier
                     UploadPlan.markDone(f, id, before)
-                    skip.remove(f.path)
+                    if (big) (size * 1e9 / (System.nanoTime() - t0 + 1)).let { rate = if (rate == 0.0) it else (rate + it) / 2 }
+                    skip.remove(f.path); last.remove(f.path)
                     env.sent(f, d)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Yielded) {
                     break // une prise commence : ses morceaux d'abord, ce fichier repartira ensuite
                 } catch (e: HttpException) {
-                    if (!e.permanent) { networkError = e; break }
+                    if (!e.permanent) { networkError = e; later(last, f, now); break }
                     val delayMs = ((skip[f.path]?.second ?: 30_000L) * 2).coerceAtMost(3_600_000L)
                     skip[f.path] = (now + delayMs) to delayMs
                     skipped = "${d.label} : ${f.name} refusé (HTTP ${e.code}) ; nouvel essai dans ${delayMs / 60_000} min, les autres fichiers continuent."
                 } catch (e: Throwable) { // réseau, ou même OutOfMemoryError : jamais de plantage de toute la file
-                    networkError = e; break
+                    networkError = e; later(last, f, now); break
                 }
             }
             if (networkError == null) {
@@ -119,6 +133,7 @@ class UploadLoop(private val root: File, private val env: Env) {
             e is HttpException && e.code in 300..399 -> "le serveur renvoie vers une autre page (HTTP ${e.code}) : rien n'est envoyé. Vérifiez son adresse."
             e is HttpException -> "le serveur répond par une erreur (HTTP ${e.code})."
             e is javax.net.ssl.SSLPeerUnverifiedException || generateSequence(e) { it.cause }.take(8).any { it is java.security.cert.CertificateException } -> "identité du serveur non reconnue, rien ne lui est envoyé."
+            e is NotKeptException -> "le serveur répond, mais ne confirme pas avoir gardé la vidéo. Vérifiez son adresse et les droits du compte."
             e is java.net.UnknownHostException -> "pas de réseau, ou adresse introuvable."
             e is IOException -> "ne répond pas (éteint, ou réseau coupé)."
             else -> "envoi impossible (${e.message ?: e.javaClass.simpleName})."

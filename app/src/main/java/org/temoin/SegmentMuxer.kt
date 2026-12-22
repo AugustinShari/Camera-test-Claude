@@ -193,7 +193,7 @@ class SegmentMuxer(
         // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
         if (whole != null && dir.usableSpace < 600L * 1024 * 1024) abandonWhole()
         index++
-        return openAt(File(dir, "seg_%06d.mp4.part".format(index)), startUs)
+        return openAt(File(dir, "${pieceName(index)}.part"), startUs)
     }
 
     private var toldAt = 0L
@@ -211,6 +211,9 @@ class SegmentMuxer(
     }
 
     companion object {
+        /** Toujours en chiffres 0-9, même sur un téléphone réglé en arabe ou en persan : l'ordinateur refuserait tout autre nom. */
+        fun pieceName(n: Int): String = "seg_%06d.mp4".format(java.util.Locale.ROOT, n)
+
         /** Instant de coupe suivant pour un morceau commençant à [at] (5 % de tolérance : une image clé un peu en avance suffit). */
         internal fun cutAfter(at: Long, segmentUs: Long): Long { val tol = segmentUs / 20; return ((at + tol) / segmentUs + 1) * segmentUs - tol }
 

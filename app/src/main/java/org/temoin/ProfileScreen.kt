@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 
 /** Choix du profil : au premier lancement, puis depuis les réglages. */
 @Composable
-fun ProfileScreen(onDone: (Profile) -> Unit) {
+fun ProfileScreen(onLater: () -> Unit = {}, onDone: (Profile) -> Unit) {
     val ctx = LocalContext.current
     val s = remember { Settings(ctx) }
     var chosen by remember { mutableStateOf(Profile.of(s.profile) ?: Profile.SIMPLE) }
@@ -47,8 +47,11 @@ fun ProfileScreen(onDone: (Profile) -> Unit) {
         val gate = rememberGate { msg = it }
         msg?.let { Text(it, color = Color(0xFFFFC36B), fontSize = 14.sp) }
         // Un autre profil peut affaiblir la protection (version légère, durée des morceaux…) : empreinte dès que l'app est configurée.
-        Button(onClick = { gate.runIf(s.sensitive && chosen.key != s.profile, "Passer au profil ${chosen.title}") { chosen.apply(s, CameraRecorder.dualSupported(ctx)); onDone(chosen) } }, modifier = Modifier.fillMaxWidth()) {
+        // Le même profil ne change rien : le réappliquer effacerait sans prévenir ce que la personne a réglé depuis.
+        Button(onClick = { if (chosen.key == s.profile) onDone(chosen) else gate.runIf(s.sensitive, "Passer au profil ${chosen.title}") { chosen.apply(s, CameraRecorder.dualSupported(ctx)); onDone(chosen) } }, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer avec le profil ${chosen.title}")
         }
+        // App déjà configurée (relancée par un raccourci, mise à jour) : ce choix ne doit jamais se mettre entre la personne et le bouton rouge.
+        if (s.sensitive && s.profile.isEmpty()) TextButton(onClick = onLater, modifier = Modifier.fillMaxWidth()) { Text("Plus tard : aller filmer") }
     }
 }

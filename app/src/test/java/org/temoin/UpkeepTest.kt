@@ -59,9 +59,32 @@ class UpkeepTest {
         val clear = File(s, "morceaux/seg_000002.mp4").readBytes(); val id = Age.generate()
         assertEquals("rien ne part en clair", 1, UploadPlan.pending(root, "pc", false, true, encrypt = true, assembling = true).size) // le manifeste
         assertEquals(null, Upkeep.run(root, listOf(Age.parseRecipient(id.recipient)), listOf(pc)))
-        assertFalse(File(s, "morceaux/seg_000002.mp4").exists()); assertTrue("déjà reçue : laissée telle quelle", File(s, "morceaux/seg_000001.mp4").exists())
+        assertFalse(File(s, "morceaux/seg_000002.mp4").exists())
+        // Déjà reçue : chiffrée aussi, un voleur ne doit plus rien pouvoir lire. Sa marque la suit, elle ne repart pas.
+        assertFalse(File(s, "morceaux/seg_000001.mp4").exists()); assertTrue(File(s, "morceaux/seg_000001.mp4.age").exists())
         val sealed = File(s, "morceaux/seg_000002.mp4.age"); val out = File(root, "relu"); sealed.inputStream().use { i -> out.outputStream().use { o -> Age.decrypt(i, o, id) } }; assertArrayEquals(clear, out.readBytes()); out.delete()
         assertEquals(listOf("seg_000002.mp4.age"), UploadPlan.pending(root, "pc", false, true, encrypt = true, assembling = true).map { it.name }.filter { "seg" in it })
+    }
+
+    /** Ordinateur seul relié : il ne reçoit jamais le fichier complet, qui restait donc lisible sur le téléphone alors que l'app disait « chiffrée ». */
+    @Test fun noVideoStaysReadableOnceEncryptionIsOn() {
+        ProofChain(s.apply { mkdirs() }, S, false, "full").run { add(piece(1), 0, 2_000_000); finish() }
+        val whole = File(s, "$S.mp4").apply { writeText("entière") }; UploadPlan.markDone(File(s, "morceaux/seg_000001.mp4"), "pc", "")
+        fun summary() = SessionSummary.of(root, s, listOf("pc"), emptySet(), setOf("pc"))
+        val keys = listOf(Age.parseRecipient(Age.generate().recipient))
+        RecorderState.currentSession.value = "2026-12-21_11-00-00"; Upkeep.run(root, keys, listOf(pc)); assertTrue("pas pendant une autre prise", whole.exists()); assertFalse("encore lisible, donc pas « chiffrée »", summary().encrypted)
+        RecorderState.currentSession.value = null; Upkeep.run(root, keys, listOf(pc)); assertFalse(whole.exists()); assertTrue(summary().encrypted); assertEquals(null, summary().playable)
+    }
+
+    /** Prise terminée par la version 0.8.0 (sans marque de fin), déjà horodatée : la mise à jour ne doit pas toucher au manifeste. */
+    @Test fun recordingsFromTheOldVersionKeepTheirTimestamp() {
+        val m = File(s.apply { mkdirs() }, "manifest.json")
+        ProofChain(s, S, false, "full").run { add(piece(1), 0, 2_000_000); addComplete("$S.mp4", ByteArray(32), 10, 2_000) }
+        val before = m.readText(); assertFalse("finishedAtMs" in before); val tsr = File(s, "manifest.tsr").apply { writeText("horodatage") }
+        Upkeep.run(root, emptyList(), listOf(pc)) { 2_000L }; assertEquals(before, m.readText()); assertFalse(Upkeep.stampsWanted(root, "https://horodatage.exemple"))
+        // Pas encore horodatée : terminée, mais jamais présentée comme coupée net.
+        tsr.delete(); Upkeep.run(root, emptyList(), listOf(pc)) { 2_000L }; assertTrue(manifest().has("finishedAtMs")); assertFalse(manifest().has("interrupted"))
+        assertTrue("horodatage à redemander", Upkeep.stampsWanted(root, "https://horodatage.exemple")); assertFalse(Upkeep.stampsWanted(root, ""))
     }
 
     @Test fun marksFollowAnEncryptedFile() {

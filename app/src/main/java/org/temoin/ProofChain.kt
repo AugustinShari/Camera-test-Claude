@@ -107,8 +107,11 @@ class ProofChain(
          * Termine le manifeste d'une prise coupée net : morceaux notés dans le carnet, puis morceaux en clair fermés juste avant la coupure
          * (leur durée est lue par [durationMs]). L'ordinateur sait alors qu'il a tout reçu, et la prise peut être horodatée.
          */
-        fun closeInterrupted(manifestDir: File, manifestName: String, session: String, variant: String, pieces: File, durationMs: (File) -> Long): Boolean {
+        fun closeInterrupted(manifestDir: File, manifestName: String, session: String, variant: String, pieces: File, wasFinished: Boolean = false, durationMs: (File) -> Long): Boolean {
             if (!File(manifestDir, manifestName).exists() && !File(manifestDir, ".$manifestName.carnet").exists()) return false
+            // Déjà horodaté : ce manifeste est définitif, même sans marque de fin (prises de la version 0.8.0). Y toucher rendrait l'horodatage
+            // invalide, et une vidéo intacte passerait pour modifiée.
+            if (File(manifestDir, manifestName.removeSuffix(".json") + ".tsr").exists()) return false
             val found = pieces.listFiles().orEmpty().filter { it.name.startsWith("seg_") && (it.name.endsWith(".mp4") || it.name.endsWith(".mp4.age")) }.sortedBy { it.name }
             val old = runCatching { JSONObject(File(manifestDir, manifestName).readText()).optString("encrypted") }.getOrDefault("non")
             val c = ProofChain(manifestDir, session, old.startsWith("age") || found.any { it.name.endsWith(".age") }, variant, manifestName)
@@ -120,7 +123,7 @@ class ProofChain(
                 val last = c.segments.optJSONObject(c.segments.length() - 1)
                 c.add(f, last?.let { it.optLong("startUs") + it.optLong("durationMs") * 1000 } ?: 0L, d * 1000)
             }
-            c.interrupted = true
+            c.interrupted = !wasFinished
             c.finish()
             return true
         }

@@ -31,7 +31,7 @@ class S3Client(endpoint: String, private val region: String, private val bucket:
     /** Envoi en flux : jamais le fichier entier en mémoire (le fichier complet peut peser des Go). */
     override fun put(remotePath: String, file: File) = put(remotePath, file) { false }
     override fun put(remotePath: String, file: File, stop: () -> Boolean) =
-        send(remotePath, ProofChain.sha256(file).joinToString("") { "%02x".format(it) }, FileBody(file, "application/octet-stream", stop))
+        FileBody(file, "application/octet-stream", stop).let { send(remotePath, it.sha256, it) }
 
     private fun put(remotePath: String, body: ByteArray) =
         send(remotePath, sha256Hex(body), body.toRequestBody("application/octet-stream".toMediaType()))

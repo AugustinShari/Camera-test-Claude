@@ -62,6 +62,8 @@ class CameraRecorder(
         /** Faux pendant le remplacement d'un encodeur perdu. */
         @Volatile var alive = true
         @Volatile var lastImageNs = System.nanoTime()
+        /** Dernière image vraiment sortie de l'encodeur ([lastImageNs] est aussi remis à l'heure à chaque reconnexion, pour laisser du temps). */
+        @Volatile var imageNs = 0L
         var bornNs = System.nanoTime()
         var failures = 0
     }
@@ -239,7 +241,15 @@ class CameraRecorder(
             for (u in units) {
                 val outs = u.outs.filter { it.alive }
                 if (outs.isEmpty() || (u.device == null && !u.opening)) continue // déjà en cours de réparation
-                if (now - outs.maxOf { it.lastImageNs } < QUIET_NS) { if (outs.any { now - it.lastImageNs < 1_000_000_000L }) u.quiet = 0; continue }
+                if (now - outs.maxOf { it.lastImageNs } < QUIET_NS) {
+                    val busy = outs.filter { now - it.imageNs < 1_000_000_000L }
+                    if (busy.isNotEmpty()) u.quiet = 0
+                    busy.forEach { if (now - it.bornNs > 10_000_000_000L) it.failures = 0 }
+                    // Un encodeur muet pendant que l'autre travaille : il est bloqué sans l'avoir dit. En créer un autre ; de moins en moins souvent, car
+                    // chaque relance coupe aussi l'autre version un instant.
+                    if (busy.isNotEmpty()) outs.firstOrNull { it !in busy && now - it.lastImageNs > QUIET_NS * (1 + minOf(it.failures, 5)) }?.let { encoderLost(it, it.codec) }
+                    continue
+                }
                 // Deuxième silence de suite : le blocage vient peut-être des encodeurs.
                 if (u.device != null && ++u.quiet >= 2) { u.quiet = 0; outs.forEach { o -> encoderLost(o, o.codec) } }
                 restart(u, "La caméra n'envoie plus d'images")
@@ -544,7 +554,7 @@ class CameraRecorder(
                 idx >= 0 -> {
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        if (video != null) { video.lastImageNs = System.nanoTime(); info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
+                        if (video != null) { video.lastImageNs = System.nanoTime(); video.imageNs = video.lastImageNs; info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
                         for (m in target) {
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }

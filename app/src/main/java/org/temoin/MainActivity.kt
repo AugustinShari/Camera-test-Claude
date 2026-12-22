@@ -167,7 +167,7 @@ private fun App() {
     LaunchedEffect(failed) { if (failed > failedBefore) act.releaseLockScreen() }
     Surface(Modifier.fillMaxSize(), color = Bg) {
         when (act.screen) {
-            "profile" -> ProfileScreen { p -> act.screen = if (p.missing(Settings(act)).isNotEmpty()) "setup" else "home" }
+            "profile" -> ProfileScreen(onLater = { act.screen = "home" }) { p -> act.screen = if (p.missing(Settings(act)).isNotEmpty()) "setup" else "home" }
             "setup" -> SetupScreen(onDone = { act.screen = "home" }, onAdvanced = { act.screen = "settings" })
             "settings" -> SettingsScreen(onBack = { act.screen = "home" }, onChangeProfile = { act.screen = "profile" }, onSetup = { act.screen = "setup" })
             "history" -> HistoryScreen(onBack = { act.screen = "home" })
@@ -225,7 +225,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         onDismiss = { askPin = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> { askPin = false; if (recording) act.stopRecording(); null }
+                pin == settings.stopPin -> { askPin = false; RecorderState.hidden.value = emptySet(); if (recording) act.stopRecording(); null }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
                     askPin = false; if (showRecording) { RecorderState.beginDecoy(); act.showFilming(false) }; null

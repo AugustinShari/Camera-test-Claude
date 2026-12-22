@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -43,9 +44,14 @@ fun HistoryScreen(onBack: () -> Unit) {
     LaunchedEffect(refresh, uploaded, decoy) {
         while (true) {
             items = withContext(Dispatchers.IO) {
-                SessionSummary.all(root, dests.keys.toList(), RecorderState.busy, if (s.pcAssembles) setOf("pc") else emptySet())
-                    // Faux arrêt (code de contrainte) : la prise en cours n'apparaît pas.
-                    .filter { !RecorderState.decoy.value || it.name != RecorderState.currentSession.value }
+                val ids = dests.keys.toList(); val asm = if (s.pcAssembles) setOf("pc") else emptySet()
+                val all = SessionSummary.all(root, ids, RecorderState.busy, asm); val fakes = RecorderState.fakes.value; val hidden = RecorderState.hidden.value
+                all.flatMap { i ->
+                    // Faux arrêt (code de contrainte) : la prise en cours apparaît comme une prise terminée.
+                    if (fakes.isNotEmpty() && i.name == RecorderState.currentSession.value)
+                        SessionSummary.disguised(root, i, fakes, ids, asm, all.firstOrNull { it.finished }?.timestamped == true, RecorderState.startedAt.value.takeIf { !RecorderState.decoy.value }, RecorderState.counted)
+                    else listOf(if (i.name in hidden) i.asRemoved() else i)
+                }
             }
             delay(5_000) // l'état d'envoi évolue pendant que l'écran est ouvert
         }
@@ -61,7 +67,7 @@ fun HistoryScreen(onBack: () -> Unit) {
         if (dests.isEmpty()) Text("Aucune destination configurée : les vidéos ne sont que sur ce téléphone.", color = Warn, fontSize = 14.sp)
         if (items.isEmpty()) Text("Aucune prise pour l'instant.", color = Mute, modifier = Modifier.padding(top = 24.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-            items(items, key = { it.name }) { item -> SessionCard(item, dests, onDelete = { toDelete = item }) }
+            items(items, key = { "${it.name} ${it.startedAt?.time}" }) { item -> SessionCard(item, dests, onDelete = { toDelete = item }) }
         }
     }
 }
@@ -69,6 +75,7 @@ fun HistoryScreen(onBack: () -> Unit) {
 @Composable
 private fun SessionCard(item: SessionSummary, dests: Map<String, String>, onDelete: () -> Unit) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val date = item.startedAt?.let { SimpleDateFormat("EEEE d MMMM yyyy 'à' HH:mm", Locale.FRANCE).format(it) } ?: item.name
     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -76,28 +83,30 @@ private fun SessionCard(item: SessionSummary, dests: Map<String, String>, onDele
             val dur = item.durationMs / 1000
             val tags = listOfNotNull(
                 if (dur > 0) "%d min %02d s".format(dur / 60, dur % 60) else null,
-                "${item.segments} morceaux",
+                if (item.empty) null else "${item.segments} morceaux",
                 if (item.dual) "2 caméras" else null,
                 if (item.encrypted) "chiffrée" else null,
                 if (item.timestamped) "horodatée" else null,
             )
             Text(tags.joinToString(" · "), color = Mute, fontSize = 13.sp)
             if (!item.finished) Text("● Enregistrement en cours", color = Rec, fontSize = 14.sp)
-            item.pending.forEach { (id, n) ->
+            if (item.empty) Text("Rien n'a été enregistré : la caméra n'a pas démarré.", color = Warn, fontSize = 14.sp)
+            else item.pending.forEach { (id, n) ->
                 val label = dests[id] ?: id
                 val lost = item.lost[id] ?: 0
                 if (lost > 0) Text("– $label : incomplet, $lost morceau${if (lost > 1) "x" else ""} en pleine qualité retiré${if (lost > 1) "s" else ""} du téléphone avant l'envoi", color = Warn, fontSize = 14.sp)
                 else if (n == 0) Text("✔ $label : à l'abri", color = Ok, fontSize = 14.sp)
                 else Text("… $label : $n fichier(s) en attente", color = Warn, fontSize = 14.sp)
             }
-            Text(if (item.localBytes > 0) "Sur ce téléphone : %.1f Mo".format(item.localBytes / 1_048_576.0) else "Vidéos retirées de ce téléphone",
+            if (!item.empty) Text(if (item.localBytes > 0) "Sur ce téléphone : %.1f Mo".format(item.localBytes / 1_048_576.0) else "Vidéos retirées de ce téléphone",
                 color = Mute, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item.playable?.let { f ->
-                    OutlinedButton(onClick = {
+                item.playable?.let {
+                    OutlinedButton(onClick = { scope.launch {
+                        val f = withContext(Dispatchers.IO) { runCatching { SessionSummary.videoToPlay(item, ctx.cacheDir) }.getOrNull() } ?: return@launch
                         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fichiers", f)
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                    }) { Text("Lire") }
+                    } }) { Text("Lire") }
                 }
                 if (item.encrypted && item.playable == null && item.localBytes > 0)
                     Text("Chiffrée : lisible avec votre clé sur l'ordinateur (logiciel Témoin).", color = Mute, fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterVertically))
@@ -124,8 +133,16 @@ private fun DeleteDialog(item: SessionSummary, s: Settings, onDismiss: () -> Uni
             }
         },
         confirmButton = { TextButton(onClick = {
-            if (s.stopPin.isNotEmpty() && pin != s.stopPin) { err = "Code incorrect"; return@TextButton }
-            SessionSummary.deleteLocalVideos(item); onDeleted()
+            val forced = s.duressPin.isNotEmpty() && pin == s.duressPin
+            if (s.stopPin.isNotEmpty() && pin != s.stopPin && !forced) { err = "Code incorrect"; return@TextButton }
+            when {
+                // La prise en cours n'est jamais effacée, quel que soit le code : on fait seulement semblant.
+                item.fake != null -> RecorderState.fakes.value = RecorderState.fakes.value.map { if (it == item.fake) it.copy(removed = true) else it }
+                item.name == RecorderState.currentSession.value -> {}
+                forced -> RecorderState.hidden.value += item.name // code de contrainte : tout se passe pareil à l'écran, mais rien n'est effacé
+                else -> SessionSummary.deleteLocalVideos(item)
+            }
+            onDeleted()
         }) { Text("Retirer du téléphone") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } })
 }

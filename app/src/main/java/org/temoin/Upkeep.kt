@@ -40,31 +40,44 @@ object Upkeep {
     }
 
     private fun closeInterrupted(s: File, durationMs: (File) -> Long) {
-        val light = File(s, RecorderService.LIGHT_DIR)
-        ProofChain.closeInterrupted(s, "manifest.json", s.name, "full", File(s, RecorderService.SEG_DIR), durationMs)
-        ProofChain.closeInterrupted(s, "manifest-avant.json", s.name, "avant", File(s, RecorderService.SEG_FRONT_DIR), durationMs)
-        ProofChain.closeInterrupted(light, "manifest.json", s.name, "light", light, durationMs)
+        val light = File(s, RecorderService.LIGHT_DIR); val main = File(s, "manifest.json")
+        // Le fichier complet n'est inscrit qu'une fois la prise arrêtée normalement (la version 0.8.0 ne notait rien d'autre).
+        val ended = main.exists() && runCatching { org.json.JSONObject(main.readText()).has("complete") }.getOrDefault(false)
+        ProofChain.closeInterrupted(s, "manifest.json", s.name, "full", File(s, RecorderService.SEG_DIR), ended, durationMs)
+        ProofChain.closeInterrupted(s, "manifest-avant.json", s.name, "avant", File(s, RecorderService.SEG_FRONT_DIR), ended, durationMs)
+        ProofChain.closeInterrupted(light, "manifest.json", s.name, "light", light, ended, durationMs)
     }
 
-    /** Chiffrement activé : chaque vidéo encore attendue quelque part est chiffrée avant de partir, y compris celles filmées avant. */
+    /**
+     * Chiffrement activé : plus aucune vidéo Témoin ne reste lisible sur le téléphone, y compris celles filmées avant. D'abord celles qui
+     * attendent d'être envoyées, puis les autres. Les fichiers complets (parfois plusieurs Go) attendent la fin de la prise en cours, et la
+     * place nécessaire : le téléphone ne doit jamais se remplir pendant qu'il filme.
+     */
     private fun sealLeftovers(root: File, keys: List<ByteArray>, dests: List<Destination>): String? {
         val waiting = dests.flatMap { UploadPlan.pending(root, it.id, metered = false, fullOnMobile = true, encrypt = false, assembling = it.assembles) }
-            .filter { it.name.endsWith(".mp4") }.distinct()
+        val others = sessions(root).flatMap { s -> s.walkTopDown().filter { it.isFile && !it.name.startsWith(".") } }
         var error: String? = null
-        for (f in waiting) {
+        for (f in (waiting + others).filter { it.name.endsWith(".mp4") }.distinct()) {
             val session = generateSequence(f) { it.parentFile }.first { it.parentFile == root }
-            if (session.name in RecorderState.busy) continue
+            if (session.name in RecorderState.busy || !f.exists() || f.parentFile == session && RecorderState.currentSession.value != null) continue
+            if (root.usableSpace < f.length() + 700L * 1024 * 1024) { error = "Une vidéo n'a pas pu être chiffrée (téléphone presque plein) : elle reste lisible sur ce téléphone et n'est pas envoyée. Libérez de la place."; continue }
             runCatching { seal(f, keys) }.onFailure { error = "Une vidéo n'a pas pu être chiffrée (${it.message}) : elle reste sur ce téléphone et n'est pas envoyée." }
         }
         return error
     }
 
+    private fun unstamped(sessions: List<File>) = sessions.asSequence().flatMap { s -> listOf(File(s, "manifest.json"), File(s, "manifest-avant.json"), File(s, "${RecorderService.LIGHT_DIR}/manifest.json")) }
+        .filter { m -> m.exists() && !File(m.parentFile, m.nameWithoutExtension + ".tsr").exists() && "\"finishedAtMs\"" in m.readText() }
+
+    /** Un horodatage manque encore à une prise récente : le redemander en arrière-plan, sans attendre que l'app soit rouverte. */
+    fun stampsWanted(root: File, tsaUrl: String): Boolean =
+        tsaUrl.startsWith("http") && unstamped(sessions(root).filter { System.currentTimeMillis() - it.lastModified() < 7 * 86_400_000L }).any()
+
     /** Demande l'horodatage certifié des prises qui n'ont pas pu l'obtenir (pas de réseau, app coupée). Renvoie le nombre obtenu. */
     @Synchronized
     fun stampMissing(root: File, tsaUrl: String): Int {
         var n = 0
-        for (s in sessions(root)) for (m in listOf(File(s, "manifest.json"), File(s, "manifest-avant.json"), File(s, "${RecorderService.LIGHT_DIR}/manifest.json"))) {
-            if (!m.exists() || File(m.parentFile, m.nameWithoutExtension + ".tsr").exists() || "\"finishedAtMs\"" !in m.readText()) continue
+        for (m in unstamped(sessions(root))) {
             if (n >= 20 || runCatching { TimeStamp.stampFile(tsaUrl, m) }.isFailure) return n // autorité injoignable : au prochain passage
             n++
         }

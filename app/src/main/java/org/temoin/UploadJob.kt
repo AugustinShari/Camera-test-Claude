@@ -33,16 +33,18 @@ class UploadJob : JobService() {
                 Upkeep.stampMissing(root, settings.tsaUrl)
                 val up = Uploader(this@UploadJob, root, settings, work); up.start()
                 val cm = getSystemService(ConnectivityManager::class.java)
-                var best = Int.MAX_VALUE; var progressAt = System.nanoTime()
+                var best = Int.MAX_VALUE; var moved = 0L; var progressAt = System.nanoTime()
                 while (RecorderService.instance == null) {
                     val left = up.left(cm.isActiveNetworkMetered)
-                    if (left < best) { best = left; progressAt = System.nanoTime() }
+                    // Un seul gros fichier peut prendre plusieurs minutes : il avance, il ne faut pas l'abandonner (il repartirait de zéro).
+                    val m = FileBody.moved.get()
+                    if (left < best || m - moved > 500_000) { best = minOf(best, left); moved = m; progressAt = System.nanoTime() }
                     // Plus rien à envoyer sur ce réseau, ou destination éteinte : ne pas vider la batterie, on réessaiera au prochain passage.
                     if (left == 0 || System.nanoTime() - progressAt > 90_000_000_000L) break
                     delay(2_000)
                 }
                 up.stop()
-                empty = up.left() == 0
+                empty = up.left() == 0 && !Upkeep.stampsWanted(root, settings.tsaUrl)
             } finally {
                 work.cancel()
                 jobFinished(params, false)

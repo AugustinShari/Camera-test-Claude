@@ -27,11 +27,53 @@ data class SessionSummary(
     val localBytes: Long,
     /** Vidéo complète lisible sur le téléphone (non chiffrée), s'il y en a une. */
     val playable: File?,
+    /** Faux arrêt : ce que cette ligne fait passer pour une prise terminée, et ses morceaux. */
+    val fake: RecorderState.Fake? = null, val playPieces: List<File> = emptyList(),
 ) {
     val name: String get() = dir.name
-    val safeEverywhere get() = pending.isNotEmpty() && pending.values.all { it == 0 } && lost.values.all { it == 0 }
+    /** Prise vide : la caméra n'a jamais démarré. Rien à mettre à l'abri, et surtout rien qui le soit. */
+    val empty get() = finished && segments == 0 && durationMs == 0L && localBytes == 0L
+    val safeEverywhere get() = !empty && pending.isNotEmpty() && pending.values.all { it == 0 } && lost.values.all { it == 0 }
+
+    /** Comme si ses vidéos venaient d'être retirées du téléphone (écran seulement : rien n'est effacé). */
+    fun asRemoved() = copy(localBytes = 0, playable = null, lost = pending, pending = pending.mapValues { 0 })
 
     companion object {
+        /** Copies de lecture (dossier temporaire de l'app). */
+        const val PLAY_DIR = "lecture"
+        private val NUMBER = Regex("^seg_(\\d{6})\\.mp4(\\.age)?$")
+        private fun number(f: File) = NUMBER.find(f.name)?.groupValues?.get(1)?.toInt() ?: 0
+        private fun pieces(dir: File, from: Int, to: Int) = File(dir, RecorderService.SEG_DIR).listFiles().orEmpty().filter { number(it) in from + 1..to }.sortedBy { it.name }
+
+        /**
+         * La prise en cours, telle que l'historique doit la montrer après un faux arrêt : terminée à l'heure du code de contrainte, puis se vidant vers
+         * les destinations comme les autres. Si « Filmer » a été touché depuis ([liveSince]), la suite apparaît comme une nouvelle prise en cours.
+         */
+        fun disguised(root: File, real: SessionSummary, fakes: List<RecorderState.Fake>, destinations: List<String>, assembling: Set<String>, timestamped: Boolean, liveSince: Long?, counted: Int): List<SessionSummary> {
+            val waiting = plans(root, destinations, assembling)
+            fun part(from: Int, to: Int, start: Long, ms: Long, live: Boolean): SessionSummary {
+                val hd = pieces(real.dir, from, to); val light = File(real.dir, RecorderService.LIGHT_DIR).listFiles().orEmpty().filter { number(it) in from + 1..to }
+                val clear = hd.isNotEmpty() && (hd + light).all { it.name.endsWith(".mp4") }
+                return real.copy(startedAt = Date(start), durationMs = ms, segments = if (live) hd.size else to - from, finished = !live, timestamped = timestamped && !live,
+                    encrypted = hd.any { it.name.endsWith(".age") } || !clear && real.encrypted,
+                    pending = waiting.mapValues { (_, l) -> l.count { it.startsWith(real.dir) && number(it) in from + 1..to } }, lost = destinations.associateWith { 0 },
+                    // Après un vrai arrêt, le fichier complet s'ajoute aux morceaux.
+                    localBytes = hd.sumOf { it.length() } * (if (live) 1 else 2) + light.sumOf { it.length() },
+                    playable = if (!live && clear && hd.size == to - from) File(real.dir, real.name + ".mp4") else null, playPieces = hd)
+            }
+            val done = fakes.map { f -> part(f.from, f.to, f.startedAt, f.endedAt - f.startedAt, live = false).let { if (f.removed) it.asRemoved() else it }.copy(fake = f) }.reversed()
+            return if (liveSince == null) done else listOf(part(counted, Int.MAX_VALUE, liveSince, System.currentTimeMillis() - liveSince, live = true)) + done
+        }
+
+        /** Vidéo à lire : le fichier complet, ou, pour une prise encore en cours sous un faux arrêt, ses morceaux recollés dans le dossier temporaire. */
+        fun videoToPlay(s: SessionSummary, cache: File): File? {
+            if (s.fake == null) return s.playable
+            val out = File(File(cache, PLAY_DIR).apply { mkdirs() }, "${NAME_FORMAT.format(s.startedAt!!)}.mp4")
+            if (out.isFile) return out
+            if (cache.usableSpace < s.localBytes + 700L * 1024 * 1024) return null
+            return Mp4Join.join(s.playPieces.map { Mp4Join.Piece(it) }, out).firstOrNull()?.file
+        }
+
         private val NAME_FORMAT = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)
         private fun isMedia(f: File) = f.isFile && (f.name.endsWith(".mp4") || f.name.endsWith(".mp4.age"))
 
@@ -69,7 +111,8 @@ data class SessionSummary(
                 durationMs = if (completeMs > 0) completeMs else segMs,
                 segments = segs?.length() ?: 0,
                 dual = File(dir, "manifest-avant.json").exists(),
-                encrypted = all.any { it.name.endsWith(".age") } || (json?.optString("encrypted")?.startsWith("age") == true),
+                // Une seule vidéo encore en clair suffit : ne pas prétendre que la prise est illisible pour un voleur.
+                encrypted = all.none { it.name.endsWith(".mp4") } && (all.any { it.name.endsWith(".age") } || json?.optString("encrypted")?.startsWith("age") == true),
                 timestamped = File(dir, "manifest.tsr").exists(),
                 finished = dir.name !in busy && !finalizing,
                 pending = pending,

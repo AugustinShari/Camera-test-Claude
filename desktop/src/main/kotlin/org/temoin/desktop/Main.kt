@@ -130,7 +130,7 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
             Text(if (app.receiver.running) "Chaque enregistrement du téléphone devient ici une seule vidéo, automatiquement." else "La réception est arrêtée (onglet « Relier un téléphone »).", Modifier.weight(1f))
             OutlinedButton(onClick = { app.assembler.videosDir.let { it.mkdirs(); open(it) } }) { Text("Ouvrir le dossier des vidéos") }
         }
-        val locked = recordings.count { it.state == Assembler.State.LOCKED }
+        val locked = recordings.count { it.needsKey }
         if (locked > 0 || keyForReport) Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (locked == 0) "Cet enregistrement est chiffré : entrez votre clé de secours, puis refaites le rapport" else if (locked == 1) "Un enregistrement chiffré attend votre clé de secours" else "$locked enregistrements chiffrés attendent votre clé de secours", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

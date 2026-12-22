@@ -24,21 +24,22 @@ class UploadLoopTest {
     private fun recording(vararg files: String) = files.forEach { File(root, "$S/$it").apply { parentFile!!.mkdirs(); writeText(it) } }
 
     /** Fait tourner la vraie boucle d'envoi vers une destination simulée, jusqu'à ce que [until] soit vrai. */
-    private fun run(put: (String) -> Unit, until: () -> Boolean) = runBlocking(Dispatchers.IO) {
+    private fun env(d: () -> Destination, live: () -> String?) = object : UploadLoop.Env {
+        override fun destination(id: String) = d()
+        override fun metered() = false
+        override val fullOnMobile = true
+        override val encrypt = false
+        override fun live(): String? = live()
+        override fun sent(f: File, d: Destination) {}
+        override fun message(d: Destination, text: String?) { messages += text }
+    }
+    private fun run(put: (String) -> Unit, live: () -> String? = { null }, until: () -> Boolean) = runBlocking(Dispatchers.IO) {
         val d = object : Destination {
             override val id = "pc"; override val label = "Ordinateur"
             override fun put(remotePath: String, file: File) { put(remotePath.removePrefix("Temoin/$S/")); sent += remotePath.removePrefix("Temoin/$S/") }
             override fun test() = ""
         }
-        val job = launch { UploadLoop(root, object : UploadLoop.Env {
-            override fun destination(id: String) = d
-            override fun metered() = false
-            override val fullOnMobile = true
-            override val encrypt = false
-            override fun live(): String? = null
-            override fun sent(f: File, d: Destination) {}
-            override fun message(d: Destination, text: String?) { messages += text }
-        }).run("pc", Channel(Channel.CONFLATED)) }
+        val job = launch { UploadLoop(root, env({ d }, live)).run("pc", Channel(Channel.CONFLATED)) }
         try { withTimeout(20_000) { while (!until()) delay(20) } } finally { job.cancel() }
     }
 
@@ -99,5 +100,52 @@ class UploadLoopTest {
         run({ if (System.nanoTime() < back) throw IOException("coupé") }) { sent.size == 3 && messages.last() == null }
         assertTrue(messages.any { it != null && "ne répond pas" in it && "Rien n'est perdu" in it })
         assertEquals(0, UploadPlan.pending(root, "pc", metered = false, fullOnMobile = true).size)
+    }
+
+    /** Le manifeste est réécrit pendant la prise : ce qui part est une version entière, jamais la taille de l'une et le contenu de l'autre. */
+    @Test fun aManifestRewrittenWhileSendingStaysWhole() {
+        val m = File(root, "manifest.json").apply { writeText("""{"segments":[1]}""") }; val body = FileBody(m, "application/json") { false }
+        File(root, "n").apply { writeText("""{"segments":[1,2,3,4,5]}""") }.renameTo(m)
+        val out = okio.Buffer(); body.writeTo(out); assertEquals(body.contentLength(), out.size); assertEquals("""{"segments":[1]}""", out.readUtf8())
+    }
+
+    /** Un manifeste que le serveur refuse (erreur 500), ou trop gros pour un réseau très lent, ne retient pas la version légère derrière lui. */
+    @Test fun aFailingManifestDoesNotHoldBackTheLightVersion() {
+        recording(*(1..12).map { "version-legere/seg_%06d.mp4".format(it) }.toTypedArray(), "manifest.json")
+        run({ if ("manifest" in it) throw HttpException(500, "erreur") }, live = { S }) { sent.size == 12 }
+        assertEquals(12, sent.toSet().size)
+    }
+
+    /** Réseau à peine plus rapide que la vidéo : les gros morceaux d'hier ne passent pas devant ceux de la prise en cours. */
+    @Test fun oldLargePiecesWaitWhenTheNetworkIsSlow() {
+        val old = File(root, "2026-12-20_09-00-00/morceaux").apply { mkdirs() }; for (i in 1..3) File(old, "seg_00000$i.mp4").writeBytes(ByteArray(400_000))
+        recording("morceaux/seg_000001.mp4"); File(root, "$S/morceaux/seg_000001.mp4").writeBytes(ByteArray(50_000)) // 50 Ko en 0,5 s : 100 Ko/s
+        val live = java.util.concurrent.atomic.AtomicReference<String?>(S); var t = 0L
+        run({ if (it.startsWith("morceaux")) Thread.sleep(500) }, live = { live.get() }) {
+            if (sent.size == 1 && t == 0L) t = System.nanoTime()
+            if (t != 0L && System.nanoTime() - t > 1_500_000_000L && live.get() != null) { assertEquals(listOf("morceaux/seg_000001.mp4"), sent.toList()); live.set(null) }
+            sent.size == 4
+        }
+    }
+
+    /** File arrêtée puis relancée : l'envoi en route est abandonné, pour ne pas partir deux fois. */
+    @Test fun aStoppedQueueAbandonsItsTransfer() {
+        recording("morceaux/seg_000001.mp4"); val asked = CountDownLatch(1); val answer = java.util.concurrent.atomic.AtomicBoolean()
+        val d = object : Destination { override val id = "pc"; override val label = "Ordinateur"; override fun test() = ""; override fun put(remotePath: String, file: File) = error("sans arrêt possible")
+            override fun put(remotePath: String, file: File, stop: () -> Boolean) { asked.countDown(); val end = System.nanoTime() + 5_000_000_000L; while (System.nanoTime() < end) { if (stop()) { answer.set(true); throw Yielded() }; Thread.sleep(10) } } }
+        runBlocking(Dispatchers.IO) { val job = launch { UploadLoop(root, env({ d }) { null }).run("pc", Channel(Channel.CONFLATED)) }; asked.await(5, TimeUnit.SECONDS); job.cancel(); job.join() }
+        assertTrue(answer.get())
+    }
+
+    @Test fun pieceNamesNeverUseLocalDigits() {
+        val before = java.util.Locale.getDefault()
+        try { for (l in listOf("ar-EG", "fa-IR", "ne-NP", "fr-FR")) { java.util.Locale.setDefault(java.util.Locale.forLanguageTag(l)); assertEquals("seg_000003.mp4", SegmentMuxer.pieceName(3)) } } finally { java.util.Locale.setDefault(before) }
+    }
+
+    /** Des dizaines d'heures en attente : la liste s'arrête dès qu'il y a de quoi envoyer, la prise en cours d'abord. */
+    @Test fun aHugeBacklogIsNotReadEntirely() {
+        for (d in 10..19) for (i in 1..30) File(root, "2026-12-${d}_09-00-00/morceaux/seg_%06d.mp4".format(i)).apply { parentFile!!.mkdirs(); writeText("x") }
+        recording("morceaux/seg_000001.mp4"); val l = UploadPlan.pending(root, "pc", false, true, live = S, big = true, enough = 50)
+        assertEquals(61, l.size); assertTrue(S in l[0].path); assertEquals(301, UploadPlan.pending(root, "pc", false, true, live = S).size)
     }
 }

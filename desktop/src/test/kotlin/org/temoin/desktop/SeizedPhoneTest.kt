@@ -8,6 +8,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -150,7 +151,7 @@ class SeizedPhoneTest {
     @Test fun unreadablePieceDoesNotLockTheRecording() {
         send("vrai", 1..5); put(manifest(hd(1..5)))
         assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000099.mp4.age", "x".toByteArray())); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000098.mp4.age", enc(seg("faux", 1), Age.generate())))
-        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertEquals(genuine(1..5), from(x.videos.single())); assertTrue(x.detail, "autre clé" in x.detail)
+        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertEquals(genuine(1..5), from(x.videos.single())); assertTrue(x.detail, "2 morceau(x) chiffré(s)" in x.detail)
     }
 
     @Test fun encryptedRecordingIsNeitherLockedByAnotherKeyNorReplacedByPlainPieces() {
@@ -253,5 +254,47 @@ class SeizedPhoneTest {
         val id = Age.generate(); for (i in 1..3) call("PUT", "/Temoin/$s/morceaux/${name(i)}.age", enc(seg("vrai", i), id)); put(manifest(hd(1..3), end = true))
         assertTrue(Verifier(listOf(Age.generate(), id)).verify(dir).ok)
         val other = Verifier(Age.generate()).verify(dir); assertFalse(other.ok); assertTrue(other.lines.none { it.ok == false }); assertTrue("contrôle incomplet" in Verifier.html(other))
+    }
+
+    /** Clé de secours entrée après une première vidéo incomplète : la vidéo est refaite toute seule, et l'écran demandait bien la clé. */
+    @Test fun aKeyEnteredLaterCompletesTheVideo() {
+        val id = Age.generate()
+        val files = (1..3).map { "morceaux/${name(it)}" to seg("vrai", it) } + (4..6).map { "morceaux/${name(it)}.age" to enc(seg("vrai", it), id) }
+        files.forEach { (n, b) -> assertEquals(201, call("PUT", "/Temoin/$s/$n", b)) }; assertEquals(201, put(manifest(files, end = true)))
+        val a = look(); assertTrue(a.detail, a.needsKey && "entrez votre clé de secours" in a.detail); assertEquals(genuine(1..3), from(a.videos.single()))
+        asm.identities = listOf(Age.generate()); assertTrue(look().needsKey)
+        asm.identities += id; val b = look(); assertFalse(b.detail, b.needsKey); assertEquals(genuine(1..6), from(b.videos.single()))
+    }
+
+    /** Fichier complet copié à la main depuis le NAS à côté d'une réception partielle : utilisé si son empreinte est la bonne ; envoyé par le réseau, jamais. */
+    @Test fun aWholeFileCopiedByTheOwnerIsUsed() {
+        val whole = File(cfg, "entier.mp4"); val list = File(cfg, "liste").apply { writeText((1..6).joinToString("\n") { "file '${File(media, "vrai/${name(it)}").path}'" }) }
+        sh("ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list.path, "-c", "copy", whole.path)
+        send("vrai", 1..2); assertEquals(201, put(manifest(hd(1..6), end = true).put("complete", org.json.JSONArray().put(JSONObject().put("file", "$s.mp4").put("sha256", hex(sha(whole.readBytes()))).put("bytes", whole.length()).put("durationMs", 6000)))))
+        assertEquals(genuine(1..2), from(look().videos.single()))
+        whole.copyTo(File(dir, "$s.mp4")); assertEquals(genuine(1..6), from(look().videos.single()))
+    }
+
+    /** Manifeste coupé en route : refusé, l'ancien reste, et le bon est accepté ensuite. */
+    @Test fun aTruncatedManifestIsRefused() {
+        send("vrai", 1..2); val m = manifest(hd(1..2)).toString().toByteArray(); assertEquals(201, call("PUT", "/Temoin/$s/manifest.json", m))
+        assertEquals(400, call("PUT", "/Temoin/$s/manifest.json", manifest(hd(1..3)).toString().toByteArray().let { it.copyOf(it.size - 40) }))
+        assertArrayEquals(m, File(dir, "manifest.json").readBytes()); send("vrai", 3..3); assertEquals(204, put(manifest(hd(1..3), end = true)))
+        assertFalse(File(dir, "journal-reception.txt").readText().contains("différent"))
+    }
+
+    /** Fichier du certificat bloqué un instant (antivirus) : l'identité de l'ordinateur ne change jamais, sinon tous les téléphones le refuseraient. */
+    @Test fun aBlockedCertificateFileKeepsTheIdentity() {
+        val f = File(cfg, "reglages/recepteur.p12"); val fp = r.fingerprint(); val aside = File(cfg, "reglages/ailleurs")
+        assertTrue(f.renameTo(aside)); f.mkdirs() // illisible, comme un fichier verrouillé
+        assertEquals(fp, r.fingerprint())
+        Thread { Thread.sleep(900); f.delete(); aside.renameTo(f) }.start()
+        assertEquals(fp, Receiver(File(cfg, "reglages")) {}.fingerprint()); assertFalse(File(cfg, "reglages/recepteur-illisible.p12").exists())
+    }
+
+    @Test fun theJournalNeverUsesLocalDigits() {
+        val before = java.util.Locale.getDefault(); val b = seg("vrai", 1)
+        try { java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab")); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000001.mp4", b)) } finally { java.util.Locale.setDefault(before) }
+        assertTrue(File(dir, "journal-reception.txt").readText().contains("\t${b.size} octets\t"))
     }
 }

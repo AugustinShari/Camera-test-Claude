@@ -124,7 +124,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         }.let { code ->
             // Un serveur WebDAV répond 201 ou 204. Autre chose peut venir d'une page web (portail, maintenance) qui n'a rien gardé : vérifier.
             if (code != 201 && code != 204 && onBase { base -> http.newCall(req(base, remotePath).head().build()).execute() }.use { !it.isSuccessful || it.header("Content-Length")?.toLongOrNull() != file.length() })
-                throw IOException("PUT ${file.name} : HTTP $code, mais le fichier n'y est pas")
+                throw NotKeptException("PUT ${file.name} : HTTP $code, mais le fichier n'y est pas")
         }
         try { send() } catch (e: HttpException) {
             // Le dossier n'existe plus là-bas (dossier de réception changé ou vidé) : le recréer, sinon toute la suite serait refusée.

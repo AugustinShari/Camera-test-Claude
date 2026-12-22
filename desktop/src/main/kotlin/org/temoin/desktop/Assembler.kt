@@ -51,6 +51,8 @@ class Assembler(
     data class Recording(
         val name: String, val dir: File, val state: State, val videos: List<File> = emptyList(), val detail: String = "",
         val durationMs: Long = 0, val pieces: Int = 0, val lastMs: Long = 0, val progress: Float? = null,
+        /** Des morceaux chiffrés n'ont pas pu être ouverts : une clé de secours compléterait la vidéo. */
+        val needsKey: Boolean = false,
     )
 
     val videosDir: File get() = File(reception(), VIDEOS)
@@ -61,6 +63,8 @@ class Assembler(
     @Volatile var identities: List<Age.Identity> = emptyList()
         set(v) { field = v; known.keys.forEach { touch(it) } }
 
+    /** Clés déjà essayées sur une prise dont des morceaux restent fermés : une clé nouvelle la fait refaire. */
+    private val tried = ConcurrentHashMap<String, List<Age.Identity>>()
     private val known = ConcurrentHashMap<String, Recording>()
     val recordings: List<Recording> get() = known.values.sortedByDescending { it.name }
 
@@ -187,10 +191,11 @@ class Assembler(
         val last = files.maxOf { it.lastModified() }
         val received = maxOf(hd.pieces.lastOrNull()?.end ?: 0, light.pieces.lastOrNull()?.end ?: 0) / 1000
         fun rec(state: State, detail: String, videos: List<File> = emptyList(), durationMs: Long = received) =
-            Recording(name, dir, state, videos, detail, durationMs, hd.pieces.size, last).also { known[name] = it }
+            Recording(name, dir, state, videos, detail, durationMs, hd.pieces.size, last, needsKey = state == State.LOCKED || (Saved.read(File(stateDir, "$name.json"))?.sealed ?: 0) > 0).also { known[name] = it }
 
         // Le fichier complet du téléphone sert pour un dossier copié d'un NAS. Reçu ici, seulement si aucun morceau n'est là : un faux pourrait remplacer ce qui est déjà arrivé.
-        fun whole(t: Track) = t.whole?.takeIf { !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() }) }
+        // Absent du journal alors que des morceaux y sont : copié à la main sur cet ordinateur par son propriétaire, le téléphone n'y peut rien.
+        fun whole(t: Track) = t.whole?.takeIf { w -> !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() } || w.all { it.sha.length == 64 && journal.sha(it.file.name) == null }) }
         val hdReady = (hd.complete || whole(hd) != null) && (front.expected == 0 && front.pieces.isEmpty() || front.complete || whole(front) != null)
         val lightReady = light.complete && (hd.finished || hd.expected == 0)
         val wait = maxOf(idleMs, (slowdown[name] ?: 0) * 10)
@@ -198,7 +203,8 @@ class Assembler(
 
         val saved = Saved.read(File(stateDir, "$name.json"))
         val signature = signature(files, hd, light, front)
-        if (saved != null && saved.signature == signature && !force) {
+        val newKey = saved != null && saved.sealed > 0 && identities.any { it !in tried[name].orEmpty() }
+        if (saved != null && saved.signature == signature && !force && !newKey) {
             val outs = saved.outputs.map { File(videosDir, it.name) }
             if (outs.all { it.isFile }) return rec(saved.state, saved.detail, outs, saved.durationMs)
             return rec(State.REMOVED, "Vidéo déplacée ou supprimée du dossier Videos (les morceaux d'origine sont toujours là).", outs.filter { it.isFile }, saved.durationMs)
@@ -245,7 +251,7 @@ class Assembler(
 
     private fun assemble(name: String, plan: Plan, saved: Saved?, ready: Saved?, signature: String, rec: (State, String, List<File>, Long) -> Recording): Recording {
         val hd = plan.hd; val light = plan.light; val front = plan.front
-        val t0 = System.nanoTime()
+        val t0 = System.nanoTime(); tried[name] = identities
         val out = videosDir.apply { mkdirs() }
         val work = File(out, WORK + name).apply { deleteRecursively(); mkdirs() }
         try {
@@ -390,7 +396,7 @@ class Assembler(
         val holes = outs.filter { it.gaps > 0 && n.late.none { l -> it.file.name == l } }
         if (holes.isNotEmpty()) append(" La vidéo saute ${holes.sumOf { it.gaps }} passage(s), ${span(holes.sumOf { it.gapMs })} en tout : ${if (state == State.COMPLETE) "le téléphone n'a rien filmé à ces moments-là." else "non filmé(s), ou pas arrivé(s)."}")
         if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s) ou modifié(s), écarté(s).")
-        if (n.sealed > 0) append(" ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
+        if (n.sealed > 0) append(if (identities.isEmpty()) " ${n.sealed} morceau(x) chiffré(s) : entrez votre clé de secours pour les ajouter." else " ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
         if (n.disputed > 0) append(" Attention : ${n.disputed} morceau(x) contredit(s) par un manifeste arrivé après eux ; gardé(s), car inchangé(s) depuis leur arrivée ici.")
         if (n.unsigned > 0) append(" ${n.unsigned} morceau(x) sans empreinte de contrôle (" + (if (hd.finished) "absent(s) du manifeste final)." else "manifeste pas encore arrivé)."))
         if (n.late.isNotEmpty()) append(" Attention : des morceaux inconnus sont arrivés après la fin de la prise ; ils sont à part, dans « ${n.late.joinToString(" » et « ")} ».")
@@ -431,7 +437,7 @@ class Assembler(
 
     /** Mémoire d'un assemblage : ce qui a été utilisé et produit. */
     private class Saved(val signature: String, val state: State, val detail: String, val durationMs: Long, val outputs: List<Out>, /** Morceaux présents alors : HD, légers, caméra avant. */ val counts: List<Int>, val late: Int,
-                        /** Fichiers en cours de mise en place dans le dossier Videos. */ val pending: List<Out> = emptyList()) {
+                        /** Fichiers en cours de mise en place dans le dossier Videos. */ val pending: List<Out> = emptyList(), /** Morceaux restés fermés, faute de la bonne clé. */ val sealed: Int = 0) {
         class Out(val name: String, val size: Long)
         fun write(f: File, n: Notes) {
             val j = JSONObject().put("signature", signature).put("etat", state.name).put("detail", detail).put("dureeMs", durationMs)
@@ -448,7 +454,7 @@ class Assembler(
                 val j = JSONObject(f.readText())
                 Saved(j.getString("signature"), State.valueOf(j.getString("etat")), j.getString("detail"), j.getLong("dureeMs"),
                     list(j.getJSONArray("videos")), j.optJSONArray("morceaux")?.let { c -> (0 until c.length()).map { c.getInt(it) } }.orEmpty(), j.optInt("suite"),
-                    j.optJSONArray("enCours")?.let { list(it) }.orEmpty())
+                    j.optJSONArray("enCours")?.let { list(it) }.orEmpty(), j.optInt("morceauxAutreCle"))
             }.getOrNull()
         }
     }

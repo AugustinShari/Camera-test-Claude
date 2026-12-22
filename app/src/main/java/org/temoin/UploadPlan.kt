@@ -65,7 +65,7 @@ object UploadPlan {
      * quand il grossit (2 Ko/s en moyenne) : sinon une prise de 3 h coûterait autant de données en manifestes qu'en vidéo légère.
      */
     private fun manifestDirty(m: File, id: String, throttle: Boolean = false): Boolean {
-        val ok = mark(m, id); val text = unsaved[ok.path] ?: (if (ok.exists()) ok.readText() else return true)
+        val ok = mark(m, id); val text = unsaved[ok.path] ?: runCatching { ok.readText() }.getOrNull() ?: return true // absent, ou effacé à l'instant (ordinateur remplacé)
         return text != stamp(m) && (!throttle || System.currentTimeMillis() - ok.lastModified() > maxOf(30_000L, m.length() / 2))
     }
     private fun media(dir: File, encrypt: Boolean) = dir.listFiles().orEmpty().filter { isMedia(it, encrypt) }.sortedBy { it.name }
@@ -108,10 +108,16 @@ object UploadPlan {
         return if (System.currentTimeMillis() - newest < 3_000) 0 else h
     }
 
-    fun pending(root: File, id: String, metered: Boolean, fullOnMobile: Boolean, encrypt: Boolean = false, live: String? = null, assembling: Boolean = false): List<File> {
+    /**
+     * Fichiers à envoyer à [id], dans l'ordre. [enough] : s'arrêter dès qu'il y en a assez pour une voie d'envoi ([big] : les gros fichiers),
+     * sans relire toutes les anciennes prises : avec 45 h en attente, un cœur du téléphone y passait pendant qu'il filmait.
+     */
+    fun pending(root: File, id: String, metered: Boolean, fullOnMobile: Boolean, encrypt: Boolean = false, live: String? = null, assembling: Boolean = false,
+                big: Boolean = false, enough: Int = Int.MAX_VALUE): List<File> {
         val sessions = root.listFiles { f -> f.isDirectory }.orEmpty().sortedWith(compareByDescending<File> { it.name == live }.thenByDescending { it.name })
         val small = ArrayList<File>(); val full = ArrayList<File>(); val whole = ArrayList<File>()
         for (s in sessions) {
+            if ((if (big) full.size else small.size) >= enough) break
             val key = "${s.path}|$id|$encrypt|$assembling"; val state = if (s.name == live) 0L else state(s)
             if (state != 0L && settled[key] == state) continue
             val before = small.size + full.size + whole.size

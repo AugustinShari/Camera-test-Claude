@@ -429,7 +429,7 @@ internal fun CodesSection(s: Settings) {
         if (stop.isNotEmpty() && !options) TextButton(onClick = { gate.run("Options du code d'arrêt") { options = true } }) { Text("Options du code") }
         if (stop.isNotEmpty() && options) {
             Text("Code de contrainte (facultatif) : " + if (duress.isEmpty()) "aucun" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Si on vous force à arrêter, saisissez ce code : l'écran se comporte comme après un arrêt, mais l'enregistrement et l'envoi continuent. Pour arrêter vraiment : appui long sur le bouton rouge, puis votre code d'arrêt.", color = Mute, fontSize = 13.sp)
+            Text("Si on vous force à arrêter, saisissez ce code : l'écran se comporte comme après un arrêt, mais l'enregistrement et l'envoi continuent. Pour arrêter vraiment : appui long sur le bouton rouge, puis votre code d'arrêt. Dans l'historique, ce code fait aussi semblant de retirer une vidéo du téléphone, sans rien effacer.", color = Mute, fontSize = 13.sp)
             Text("Limite à connaître : Android affiche toujours un point vert en haut de l'écran quand la caméra ou le micro servent. Aucune app ne peut le cacher.", color = Warn, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { editing = "duress" }) { Text(if (duress.isEmpty()) "Créer" else "Changer") }

@@ -57,7 +57,12 @@ class LockedPhoneTest : HandsOnTest() {
         unlock(); open(); find(filmButton); shot("faux-arret-ouvert")
         assertFalse(sees(By.textContains("Enregistrement 0"), 500)); assertFalse(sees(By.textContains("morceaux"), 500))
         tap("Historique"); Thread.sleep(1500); shot("faux-arret-historique")
-        assertFalse("la prise cachée n'est pas dans l'historique", sees(By.textContains("en cours d'enregistrement"), 1000)); d.pressBack()
+        // La prise y est, comme après un vrai arrêt : terminée. L'effacer avec le code de contrainte semble marcher, sans rien effacer.
+        assertFalse("rien ne se dit en cours", sees(By.textContains("Enregistrement en cours"), 1000))
+        val pieces = java.io.File(RecorderService.sessionsRoot(ctx), "$name/morceaux"); val kept = pieces.list().orEmpty().size; assertTrue(kept > 0)
+        d.findObjects(By.text("Retirer du téléphone")).first().click(); find(By.text("Retirer cette prise du téléphone ?")); find(field).text = "9137"
+        d.findObjects(By.text("Retirer du téléphone")).last().click(); find(By.text("Vidéos retirées de ce téléphone")); shot("faux-effacement")
+        assertTrue("rien n'est effacé", pieces.list().orEmpty().size >= kept); say("OK le code de contrainte fait semblant d'effacer la prise, elle continue"); d.pressBack()
         find(filmButton).longClick(); find(By.text("Vérifier votre code d'arrêt"))
         code("1111", "Valider"); assertTrue(sees(By.text("Code incorrect"))); assertTrue(RecorderState.recording.value)
         code("9137", "Valider"); Thread.sleep(1000); assertTrue("la contrainte n'arrête toujours pas", RecorderState.recording.value && RecorderState.decoy.value)

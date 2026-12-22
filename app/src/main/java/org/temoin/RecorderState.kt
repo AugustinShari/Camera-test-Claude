@@ -30,7 +30,24 @@ object RecorderState {
     /** Ce que l'écran montre pendant le faux arrêt : des compteurs qui ne font que se vider, comme après un vrai arrêt. */
     data class Shown(val pending: Int, val uploaded: Int, val error: String?)
     private var frozen = Shown(0, 0, null)
-    fun beginDecoy() { frozen = Shown(pending.value, uploaded.value, error.value); decoy.value = true }
+    fun beginDecoy() {
+        frozen = Shown(pending.value, uploaded.value, error.value)
+        fakes.value += Fake(startedAt.value, System.currentTimeMillis(), counted, counted + segments.value)
+        decoy.value = true
+    }
+
+    /**
+     * Prise que l'historique montre comme terminée alors qu'elle continue : morceaux de [from] exclu à [to] inclus. Absente, elle trahirait le
+     * faux arrêt, puisqu'une vraie prise arrêtée est toujours en tête de liste. [removed] : « retirée du téléphone », pour l'écran seulement.
+     */
+    data class Fake(val startedAt: Long, val endedAt: Long, val from: Int, val to: Int, val removed: Boolean = false)
+    val fakes = MutableStateFlow<List<Fake>>(emptyList())
+    /** Autres prises qu'on a fait semblant de retirer du téléphone avec le code de contrainte. Oublié au vrai code d'arrêt, ou à la fermeture de l'app. */
+    val hidden = MutableStateFlow<Set<String>>(emptySet())
+    /** Morceaux filmés avant le départ affiché (« Filmer » touché pendant un faux arrêt). */
+    var counted = 0; private set
+    /** Vrai départ, ou vrai arrêt : plus rien à cacher. */
+    fun reset() { fakes.value = emptyList(); counted = 0 }
 
     /**
      * Compteurs à afficher. Les vrais remonteraient à chaque nouveau morceau et trahiraient la prise. Il reste toujours « 1 en attente » :
@@ -43,5 +60,5 @@ object RecorderState {
     }
 
     /** « Filmer » touché pendant le faux arrêt : simuler un nouveau départ (chrono à zéro), l'enregistrement n'a jamais cessé. */
-    fun resumeFromDecoy() { startedAt.value = System.currentTimeMillis(); segments.value = 0; decoy.value = false }
+    fun resumeFromDecoy() { startedAt.value = System.currentTimeMillis(); counted += segments.value; segments.value = 0; decoy.value = false }
 }

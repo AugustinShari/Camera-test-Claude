@@ -68,12 +68,18 @@ class RecorderService : Service() {
         scope.launch { RecorderState.decoy.collect { d -> if (recorder != null) getSystemService(NotificationManager::class.java).notify(NOTIF_ID, if (d) notification(SENDING, false) else notification(RECORDING, true)) } }
     }
 
-    private fun maintain() = upkeep.execute {
-        runCatching {
-            Upkeep.run(sessionsRoot(this), settings, uploader.destinations())?.let { RecorderState.error.value = it }
-            uploader.poke()
-            if (Upkeep.stampMissing(sessionsRoot(this), settings.tsaUrl) > 0) uploader.poke()
-        }.onFailure { android.util.Log.w("Temoin", "entretien", it) }
+    /** Entretiens demandés et pas encore finis : le service attend, sinon l'horodatage arriverait après son départ et ne serait jamais envoyé. */
+    private val upkeepCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private fun maintain() {
+        upkeepCount.incrementAndGet()
+        upkeep.execute {
+            runCatching {
+                Upkeep.run(sessionsRoot(this), settings, uploader.destinations())?.let { RecorderState.error.value = it }
+                uploader.poke()
+                if (Upkeep.stampMissing(sessionsRoot(this), settings.tsaUrl) > 0) uploader.poke()
+            }.onFailure { android.util.Log.w("Temoin", "entretien", it) }
+            if (upkeepCount.decrementAndGet() == 0) mainExecutor.execute { if (recorder == null && instance === this && idle?.isActive != true) startUploadOnly() }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -110,7 +116,7 @@ class RecorderService : Service() {
             if (free < 1024) "Téléphone presque plein ($free Mo libres) : ce qui est envoyé laissera la place à la suite, mais libérez de l'espace dès que possible." else null)
             .joinToString("\n").ifEmpty { null }
         RecorderState.error.value = standing
-        RecorderState.segments.value = 0
+        RecorderState.segments.value = 0; RecorderState.reset()
         RecorderState.encrypted.value = enc && Upkeep.recipients(settings).isNotEmpty()
 
         fun process(seg: File, startUs: Long, durUs: Long, pc: ProofChain, countIt: Boolean) = exec.execute {
@@ -137,6 +143,10 @@ class RecorderService : Service() {
                 frontTarget = front, wantDual = settings.dualCamera)
         }.onFailure {
             RecorderState.error.value = "Démarrage impossible : ${it.message}"
+            // Téléphone verrouillé, l'app vient de quitter l'écran : sans cette alerte, on croirait filmer.
+            runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_FAILED, NotificationCompat.Builder(this, TemoinApp.CHANNEL).setSmallIcon(R.drawable.ic_rec).setContentTitle("Témoin ne filme PAS")
+                .setContentText("L'enregistrement n'a pas pu démarrer : ${it.message}").setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build()) }
             RecorderState.failedStarts.value++
             stopRecording() // libère micro, encodeurs et caméras déjà ouverts (rec.stop() est sans effet s'il a déjà tout libéré)
             return
@@ -148,6 +158,7 @@ class RecorderService : Service() {
         RecorderState.codec.value = rec.codecName + if (rec.isDual) " · 2 caméras" else ""
         RecorderState.startedAt.value = System.currentTimeMillis()
         RecorderState.recording.value = true
+        getSystemService(NotificationManager::class.java).cancel(NOTIF_FAILED)
         uploader.start()
     }
 
@@ -158,7 +169,7 @@ class RecorderService : Service() {
         finalizingCount.incrementAndGet()
         sess?.let { s -> RecorderState.finalizing.update { it + s.name } }
         RecorderState.recording.value = false
-        RecorderState.decoy.value = false
+        RecorderState.decoy.value = false; RecorderState.reset(); runCatching { File(cacheDir, SessionSummary.PLAY_DIR).deleteRecursively() }
         RecorderState.currentSession.value = null // après « en finalisation » : la prise n'est à aucun moment laissée sans protection
         session = null
         RecorderState.dual.value = false
@@ -173,6 +184,8 @@ class RecorderService : Service() {
                 sess.frontChain?.let { publishComplete(sess.dir, sess.name + "-avant", frontParts.sortedBy { partIndex(it) }, it) }
                 // Marquer la fin AVANT l'horodatage, qui couvre ainsi le manifeste définitif.
                 runCatching { sess.chain.finish(); sess.frontChain?.finish(); sess.lightChain?.finish() }
+                // Rien n'a été filmé (caméra refusée au départ) : ne pas laisser dans l'historique une prise vide, qui passerait pour une vraie.
+                if (sess.dir.walkTopDown().none { it.isFile && ".mp4" in it.name }) sess.dir.deleteRecursively()
                 sess.awake.cancel() // processeur éveillé jusqu'à la fin du hachage et du chiffrement
                 RecorderState.finalizing.update { it - sess.name }
             }
@@ -269,8 +282,10 @@ class RecorderService : Service() {
 
     /** Plus rien à envoyer : s'arrêter, sauf si une prise vient d'être demandée (décidé sur le fil principal, comme les démarrages). */
     private fun leave() {
-        if (recorder != null || finalizing || instance !== this) return
-        if (stopSelfResult(lastStart)) UploadJob.cancel(this)
+        if (recorder != null || finalizing || upkeepCount.get() > 0 || instance !== this) return
+        // Autorité d'horodatage injoignable en fin de prise : la tâche de fond reste programmée et la redemandera.
+        val wanted = runCatching { Upkeep.stampsWanted(sessionsRoot(this), settings.tsaUrl) }.getOrDefault(false)
+        if (stopSelfResult(lastStart) && !wanted) UploadJob.cancel(this)
     }
 
     // Android 15+ : l'envoi seul (dataSync) est limité à 6 h par 24 h ; on s'arrête proprement et UploadJob prend le relais.
@@ -313,6 +328,7 @@ class RecorderService : Service() {
         const val ACTION_RECORD = "org.temoin.service.RECORD"
         const val ACTION_STOP = "org.temoin.service.STOP"
         private const val NOTIF_ID = 1
+        private const val NOTIF_FAILED = 2
         const val SEG_DIR = "morceaux"
         const val LIGHT_DIR = "version-legere"
         const val WHOLE_PART = ".video-complete.part"

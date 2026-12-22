@@ -77,7 +77,7 @@ class Uploader(private val context: Context, private val root: File, private val
             val ch = Channel<Unit>(Channel.CONFLATED).also { wakes[d.id] = it }
             jobs[d.id] = scope.launch(Dispatchers.IO) { loop.run(d.id, ch) }
         }
-        if (counter?.isActive != true) counter = scope.launch(Dispatchers.IO) { for (u in countsWanted) { updateCounts(); delay(1_000) } }
+        if (counter?.isActive != true) counter = scope.launch(Dispatchers.IO) { for (u in countsWanted) { val t = System.nanoTime(); updateCounts(); delay(pause(t, 1_000)) } }
         countsWanted.trySend(Unit)
         if (!settings.storageConfigured) RecorderState.uploadError.value = NO_STORAGE
     }
@@ -128,5 +128,8 @@ class Uploader(private val context: Context, private val root: File, private val
     fun left(metered: Boolean? = null) = left(root, settings, destinations(), metered)
 
     /** Attend que tout soit envoyé : le service reste là et envoie dès le retour du Wi-Fi. */
-    suspend fun drain() { while (left() > 0) delay(3_000) }
+    suspend fun drain() { while (true) { val t = System.nanoTime(); if (left() == 0) return; delay(pause(t, 3_000)) } }
+
+    /** Avec des dizaines d'heures en attente, compter prend du temps : jamais plus d'un vingtième du temps à compter. */
+    private fun pause(since: Long, least: Long) = maxOf(least, (System.nanoTime() - since) / 50_000)
 }

@@ -27,7 +27,13 @@ abstract class HandsOnTest {
 
     protected fun say(m: String) { Log.i("TemoinEssai", m) }
     protected fun shot(name: String) { d.takeScreenshot(File(ctx.getExternalFilesDir(null), "${javaClass.simpleName.take(4)}-${++shots}-$name.png")) }
-    protected fun open() = ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    protected fun open() {
+        // Android ignore parfois un lancement demandé juste après un retour à l'accueil : recommencer jusqu'à voir l'app.
+        for (i in 1..4) {
+            ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            if (d.wait(androidx.test.uiautomator.Until.hasObject(By.pkg(ctx.packageName).depth(0)), 5_000) == true) return
+        }
+    }
     protected fun sees(what: BySelector, ms: Long = 2500) = d.wait(Until.hasObject(what), ms) == true
 
     /** Cherche un élément, en faisant défiler la page comme le ferait une personne. */

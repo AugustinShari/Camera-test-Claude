@@ -97,7 +97,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit, onSetup: () 
         val light = remember(version) { s.lightFirst }; val mobile = remember(version) { s.fullOnMobile }; val del = remember(version) { s.deleteAfterUpload }
         // Empreinte seulement pour ce qui affaiblirait la mise à l'abri : quelqu'un qui tient le téléphone ouvert ne doit pas pouvoir la saboter.
         Toggle("Envoyer d'abord une version légère (plus rapide en 4G)", light) { on -> gate.runIf(s.sensitive && !on, "Ne plus envoyer la version légère") { s.lightFirst = on; changed() } }
-        Toggle("Envoyer aussi la pleine qualité en données mobiles", mobile) { on -> gate.runIf(s.sensitive && on, "Pleine qualité en données mobiles") { s.fullOnMobile = on; changed() } }
+        Toggle("Envoyer aussi la pleine qualité en données mobiles", mobile) { on -> gate.runIf(s.sensitive, if (on) "Pleine qualité en données mobiles" else "Ne plus envoyer la pleine qualité en 4G") { s.fullOnMobile = on; changed() } }
         Toggle("Retirer les vidéos Témoin du téléphone une fois reçues partout", del) { on -> gate.runIf(s.sensitive, if (on) "Retirer les vidéos du téléphone" else "Garder les vidéos sur le téléphone") { s.deleteAfterUpload = on; changed() } }
         Hint("Seules les vidéos filmées par Témoin sont concernées, jamais vos photos ni vos autres apps.")
 
@@ -160,9 +160,15 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
         val newHost = Tls.hostOf(u) != Tls.hostOf(s.webdavUrl) || !s.webdavConfigured
         if (newHost && pass.isEmpty()) { result = "Nouvelle adresse : saisissez le mot de passe de ce serveur."; return }
         gate.runIf(s.sensitive, "Modifier l'adresse du NAS") {
-            if (newHost) s.webdavPin = "" // autre serveur : l'ancienne confiance ne vaut plus
-            s.webdavUrl = u; s.webdavUser = user; if (pass.isNotEmpty()) s.webdavPassword = pass
-            pass = ""; onChanged(); then()
+            result = "Vérification du serveur…"
+            scope.launch {
+                // Même certificat à la nouvelle adresse : c'est le même NAS (autre adresse de la box, ou Tailscale). Il garde la confiance donnée, et
+                // l'app se souvient de ce qu'il a déjà reçu. Sinon, autre serveur : l'ancienne confiance ne vaut plus.
+                val known = s.webdavPin
+                if (newHost && known.isNotEmpty() && withContext(Dispatchers.IO) { Tls.probe(u) }?.first?.equals(known, true) != true) s.webdavPin = ""
+                s.webdavUrl = u; s.webdavUser = user; if (pass.isNotEmpty()) s.webdavPassword = pass
+                pass = ""; onChanged(); then()
+            }
         }
     }
     fun testWebdav() {

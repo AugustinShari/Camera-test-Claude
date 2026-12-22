@@ -58,9 +58,9 @@ class ReceiverTest {
             assertEquals("video", File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").readText())
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("seg_000001.mp4.autre-version-") })
             // Manifeste réécrit : l'original reste, le nouveau est gardé à part.
-            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v1"))
-            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", "v2"))
-            assertEquals("v1", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", """{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"""))
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", """{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}"""))
+            assertEquals("""{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("manifest.json.autre-version-") })
             assertEquals(405, call("DELETE", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4"))
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").exists())

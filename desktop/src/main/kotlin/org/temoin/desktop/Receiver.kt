@@ -86,12 +86,19 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     }
 
     /** Certificat (créé une fois, gardé ensuite pour que l'empreinte approuvée sur le téléphone reste valable). */
+    @Synchronized
     private fun keyStore(): Pair<KeyStore, CharArray> {
+        opened?.let { return it }
         val f = File(configDir, "recepteur.p12")
         val pass = (props.getProperty("kspass") ?: Base64.getEncoder().encodeToString(ByteArray(18).also { SecureRandom().nextBytes(it) })
             .also { props["kspass"] = it; save() }).toCharArray()
         val ks = KeyStore.getInstance("PKCS12")
-        if (f.exists()) try { f.inputStream().use { ks.load(it, pass) }; return ks to pass } catch (e: IOException) {
+        if (f.exists()) {
+            // Bloqué un instant (antivirus, sauvegarde) n'est pas abîmé : le remplacer ferait refuser cet ordinateur par tous les téléphones déjà reliés.
+            var bytes: ByteArray? = null; var last: IOException? = null
+            for (i in 1..10) { try { bytes = f.readBytes(); break } catch (e: IOException) { last = e; Thread.sleep(300) } }
+            if (bytes == null) throw IOException("le certificat de réception est bloqué par un autre logiciel (${last?.message})", last)
+            try { ks.load(bytes.inputStream(), pass); return (ks to pass).also { opened = it } } catch (e: IOException) { /* contenu vraiment abîmé */ }
             f.renameTo(File(configDir, "recepteur-illisible.p12"))
             log("Certificat de réception illisible : un nouveau a été créé. Scannez à nouveau le QR code sur vos téléphones.")
         }
@@ -104,8 +111,10 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         ks.load(null, null)
         ks.setKeyEntry("temoin", kp.private, pass, arrayOf(cert))
         replace(f) { ks.store(it, pass) }
-        return ks to pass
+        return (ks to pass).also { opened = it }
     }
+    /** Certificat déjà lu : le même jusqu'à la fermeture du logiciel. */
+    private var opened: Pair<KeyStore, CharArray>? = null
 
     /** Empreinte SHA-256, au même format que celle affichée par le téléphone. */
     fun fingerprint(): String {
@@ -406,7 +415,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
-            if (n != length) return 400
+            // Manifeste coupé en route ou mal formé : inutilisable, et le garder ferait croire à une falsification. Le téléphone le renverra.
+            if (n != length || shape != null && Manifests.read(tmp) == null) return 400
             return synchronized(publishLock) { publish(f, tmp, md.digest(), n, from(ex)) }
         } finally { tmp.delete() }
     }
@@ -440,7 +450,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier.
         if (!test) runCatching {
             val session = generateSequence(f.parentFile) { it.parentFile }.first { it.parentFile?.name == ROOT }
-            File(session, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(
+            File(session, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(java.util.Locale.ROOT,
                 java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), dst.relativeTo(session).invariantSeparatorsPath, bytes,
                 sha.joinToString("") { "%02x".format(it) }, from, note))
         }

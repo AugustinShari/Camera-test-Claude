@@ -16,14 +16,26 @@ class HttpException(val code: Int, message: String) : IOException(message) {
 /** Envoi laissé de côté : une prise commence, elle passe devant. */
 class Yielded : IOException("une prise est en cours")
 
-/** Fichier envoyé en flux (jamais en entier en mémoire), abandonné dès que [stop] devient vrai. */
+/** Le serveur a répondu, mais rien ne prouve qu'il a gardé le fichier. */
+class NotKeptException(message: String) : IOException(message)
+
+/**
+ * Fichier envoyé en flux (jamais en entier en mémoire), abandonné dès que [stop] devient vrai.
+ *
+ * Les manifestes, eux, sont lus d'un coup à la création : l'app les réécrit pendant la prise. Sur un réseau lent, la taille annoncée était
+ * celle d'avant et le contenu celui d'après : l'ordinateur recevait un manifeste tronqué, et la suite de la connexion devenait illisible.
+ */
 class FileBody(private val file: File, private val type: String, private val stop: () -> Boolean) : RequestBody() {
+    private val bytes = if (file.name.endsWith(".json") || file.name.endsWith(".tsr")) file.readBytes() else null
+    private val length = bytes?.size?.toLong() ?: file.length()
+    val sha256: String get() = java.security.MessageDigest.getInstance("SHA-256").let { bytes?.let(it::digest) ?: ProofChain.sha256(file) }.joinToString("") { "%02x".format(it) }
     override fun contentType() = type.toMediaType()
-    override fun contentLength() = file.length()
-    override fun writeTo(sink: BufferedSink) = file.source().use { s ->
+    override fun contentLength() = length
+    override fun writeTo(sink: BufferedSink) = (if (bytes != null) Buffer().write(bytes) else file.source()).use { s ->
         val b = Buffer()
-        while (true) { if (stop()) throw Yielded(); val n = s.read(b, 65_536); if (n < 0) break; sink.write(b, n) }
+        while (true) { if (stop()) throw Yielded(); val n = s.read(b, 65_536); if (n < 0) break; sink.write(b, n); moved.addAndGet(n) }
     }
+    companion object { /** Octets partis depuis le lancement de l'app : dit si un envoi avance, même quand un seul gros fichier prend plusieurs minutes. */ val moved = java.util.concurrent.atomic.AtomicLong() }
 }
 
 /** Une destination d'envoi. L'app n'a besoin que d'écrire : jamais de suppression côté serveur (Q10C). */
