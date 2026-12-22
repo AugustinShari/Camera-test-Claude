@@ -67,10 +67,67 @@ class ReceiverTest {
             // Chemins malveillants bruts (le client HTTP du test les normaliserait) : jamais hors du dossier.
             for (bad in listOf("/Temoin/../../evasion.txt", "/Temoin/%2e%2e/%2e%2e/evasion.txt", "/..%2f..%2fevasion.txt", "/%2e%2e%5c%2e%2e%5cevasion.txt"))
                 assertTrue(bad, r.resolve(bad).let { it == null || it.canonicalPath.startsWith(r.folder.canonicalPath) })
-            assertEquals(409, call("PUT", "/absent/fichier.mp4", "x"))
+            assertEquals(409, call("PUT", "/Temoin/absente/seg_000001.mp4", "x"))
+            // Un téléphone volé ne peut déposer que des vidéos et leurs manifestes, dans « Temoin » seulement.
+            val s = "/Temoin/2026-12-21_10-00-00"
+            for (bad in listOf("/absent/seg_000001.mp4", "/Vid%C3%A9os/faux.mp4", "/intrus.mp4", "$s/programme.exe", "$s/page.html", "$s/.cache.mp4", "$s/raccourci.lnk",
+                "$s/journal-reception.txt", "$s/a%5Cb.mp4", "$s/CON.mp4", "$s/x:y.mp4", "$s/morceaux/a/b.mp4", "/Temoin/seg_000001.mp4"))
+                assertEquals(bad, 403, call("PUT", bad, "x"))
+            assertEquals(403, call("MKCOL", "/Vid%C3%A9os/")); assertEquals(403, call("MKCOL", "$s/.cache/"))
+            // … et n'apprend rien de ce qui est déjà ici : ni lecture, ni liste.
+            assertEquals(405, call("GET", "$s/seg_000001.mp4")); assertEquals(403, call("PROPFIND", "$s/", "<x/>", depth = "1"))
+            val list = http.newCall(Request.Builder().url("$base/Temoin/").header("Authorization", auth).header("Depth", "1").method("PROPFIND", null).build()).execute().use { it.header("X-Temoin-Assemble") to it.body!!.string() }
+            assertEquals("1", list.first); assertFalse(list.second.contains("2026-12-21"))
+            // Journal de l'ordinateur : une ligne par fichier, avec l'heure d'arrivée et l'empreinte.
+            val journal = File(r.folder, "Temoin/2026-12-21_10-00-00/journal-reception.txt").readLines()
+            assertTrue(journal.joinToString("\n"), journal.size == 4 && journal[0].contains("sha256=" + MessageDigest.getInstance("SHA-256").digest("video".toByteArray()).joinToString("") { "%02x".format(it) }))
             val wrong = client("00:11")
             assertTrue(runCatching { wrong.newCall(Request.Builder().url("$base/").head().build()).execute().close() }.isFailure)
         } finally { r.stop() }
+    }
+
+    /** Manifeste qui s'allonge pendant la prise : pas de copies inutiles ; manifeste falsifié : l'ancien est gardé. */
+    @Test fun growingManifestIsReplacedButRewrittenOneIsKept() {
+        val cfg = createTempDirectory().toFile(); val got = java.util.Collections.synchronizedList(ArrayList<String>())
+        val r = Receiver(cfg, { got += it.name }) {}
+        r.folder = File(cfg, "reception"); r.port = 19000 + (System.nanoTime() % 1000).toInt(); r.start()
+        try {
+            val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_11-00-00"
+            fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
+                .method(m, body?.toRequestBody("application/json".toMediaType())).build()).execute().use { it.code }
+            fun manifest(vararg sha: String) = JSONObject().put("session", "a").put("variant", "full").put("segments", JSONArray(sha.map { JSONObject().put("file", it).put("sha256", it).put("chain", "c$it") })).toString()
+            call("MKCOL", "/Temoin/"); call("MKCOL", "$s/")
+            assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(204, call("PUT", "$s/manifest.json", manifest("1", "2")))
+            fun kept() = File(r.folder, s).list()!!.count { it.startsWith(".versions-") }
+            assertEquals(0, kept())
+            assertEquals(204, call("PUT", "$s/manifest.json", manifest("9"))); assertEquals(1, kept())
+            assertEquals(listOf("manifest.json", "manifest.json", "manifest.json"), got)
+        } finally { r.stop() }
+    }
+
+    /** Téléphone qui perd le réseau en plein envoi, 30 fois de suite : le récepteur reste disponible et ne garde aucun fichier incomplet. */
+    @Test fun abandonedUploadsDoNotBlockTheReceiver() {
+        val cfg = createTempDirectory().toFile(); val r = Receiver(cfg) {}
+        r.folder = File(cfg, "reception"); r.port = 17000 + (System.nanoTime() % 900).toInt(); r.start()
+        val open = ArrayList<java.net.Socket>()
+        try {
+            val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_12-00-00"
+            fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
+                .method(m, body?.toRequestBody("video/mp4".toMediaType())).build()).execute().use { it.code }
+            call("MKCOL", "/Temoin/"); call("MKCOL", "$s/")
+            val f = http.sslSocketFactory
+            repeat(15) { i -> open += f.createSocket("127.0.0.1", r.port).apply { getOutputStream().write(("PUT $s/seg_%06d.mp4 HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: 100000\r\n\r\n".format(i + 1) + "z".repeat(40000)).toByteArray()); getOutputStream().flush() } }
+            repeat(15) { open += java.net.Socket("127.0.0.1", r.port).apply { getOutputStream().write(byteArrayOf(0x16, 0x03, 0x01)); getOutputStream().flush() } } // coupé pendant la connexion sécurisée
+            Thread.sleep(300)
+            val t = System.nanoTime(); assertEquals(201, call("PUT", "$s/seg_000001.mp4", "video entière")); assertTrue((System.nanoTime() - t) / 1e9 < 2)
+            assertEquals("video entière", File(r.folder, "$s/seg_000001.mp4").readText()); assertFalse(File(r.folder, "$s/seg_000002.mp4").exists())
+        } finally { open.forEach { runCatching { it.close() } }; r.stop() }
+    }
+
+    @Test fun tailscaleStatusIsUnderstood() {
+        val on = Tailscale.parse("""{"BackendState":"Running","Self":{"DNSName":"mon-pc.tail1.ts.net."},"Peer":{"a":{"OS":"android","DNSName":"pixel.tail1.ts.net.","Online":true},"b":{"OS":"linux","DNSName":"nas.tail1.ts.net."}}}""")!!
+        assertEquals(Tailscale.State.CONNECTED, on.state); assertEquals("mon-pc.tail1.ts.net", on.name); assertEquals(listOf(Tailscale.Phone("pixel", true)), on.phones)
+        assertEquals(Tailscale.State.DISCONNECTED, Tailscale.parse("""{"BackendState":"NeedsLogin"}""")!!.state)
     }
 
     @Test fun qrCodeContentIsAcceptedByThePhone() {

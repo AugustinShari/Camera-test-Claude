@@ -33,12 +33,12 @@ data class SessionSummary(
         private val NAME_FORMAT = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)
         private fun isMedia(f: File) = f.isFile && (f.name.endsWith(".mp4") || f.name.endsWith(".mp4.age"))
 
-        fun of(root: File, dir: File, destinations: List<String>, encrypt: Boolean, recordingNow: String?): SessionSummary =
-            of(dir, plans(root, destinations, encrypt), recordingNow)
+        fun of(root: File, dir: File, destinations: List<String>, encrypt: Boolean, recordingNow: String?, assembling: Set<String> = emptySet()): SessionSummary =
+            of(dir, plans(root, destinations, encrypt, assembling), recordingNow)
 
         /** Plan d'envoi calculé UNE fois par destination, pour toutes les prises. */
-        private fun plans(root: File, destinations: List<String>, encrypt: Boolean) = destinations.associateWith { id ->
-            UploadPlan.pending(root, id, metered = false, fullOnMobile = true, encrypt = encrypt)
+        private fun plans(root: File, destinations: List<String>, encrypt: Boolean, assembling: Set<String>) = destinations.associateWith { id ->
+            UploadPlan.pending(root, id, metered = false, fullOnMobile = true, encrypt = encrypt, assembling = id in assembling)
                 .filter { !it.name.endsWith(".json") && !it.name.endsWith(".tsr") }
         }
 
@@ -68,8 +68,8 @@ data class SessionSummary(
             )
         }
 
-        fun all(root: File, destinations: List<String>, encrypt: Boolean, recordingNow: String?): List<SessionSummary> {
-            val plans = plans(root, destinations, encrypt)
+        fun all(root: File, destinations: List<String>, encrypt: Boolean, recordingNow: String?, assembling: Set<String> = emptySet()): List<SessionSummary> {
+            val plans = plans(root, destinations, encrypt, assembling)
             return root.listFiles { f -> f.isDirectory }.orEmpty().sortedByDescending { it.name }.map { of(it, plans, recordingNow) }
         }
 

@@ -44,7 +44,7 @@ class RecorderService : Service() {
     private val finalizingCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val finalizing get() = finalizingCount.get() > 0
     /** Tout ce qui appartient à UNE prise : une nouvelle prise lancée pendant la finalisation de la précédente ne le partage pas. */
-    private class Session(val dir: File, val name: String, val chain: ProofChain, val frontChain: ProofChain?,
+    private class Session(val dir: File, val name: String, val chain: ProofChain, val frontChain: ProofChain?, var lightChain: ProofChain?,
                           val exec: java.util.concurrent.ExecutorService, val wakeLock: PowerManager.WakeLock)
     private var session: Session? = null
     /** Empreinte + chiffrement de chaque segment, hors des fils vidéo (qui ne doivent jamais attendre). */
@@ -89,15 +89,15 @@ class RecorderService : Service() {
         val exec = Executors.newSingleThreadExecutor()
         val wl = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "temoin:rec").apply { acquire(6 * 60 * 60 * 1000L) }
-        session = Session(dir, name, chain, frontChain, exec, wl)
+        session = Session(dir, name, chain, frontChain, null, exec, wl)
         RecorderState.currentSession.value = name
         RecorderState.error.value = if (!hasMic) "Micro non autorisé : vidéo sans son (Réglages Android › Applications › Témoin › Autorisations)" else null
         RecorderState.segments.value = 0
         RecorderState.encrypted.value = enc && recipients.isNotEmpty()
 
-        fun process(seg: File, durUs: Long, pc: ProofChain, countIt: Boolean) = exec.execute {
+        fun process(seg: File, startUs: Long, durUs: Long, pc: ProofChain, countIt: Boolean) = exec.execute {
             runCatching {
-                pc.add(seg, durUs) // empreinte de la vidéo en clair, avant chiffrement
+                pc.add(seg, startUs, durUs) // empreinte de la vidéo en clair, avant chiffrement
                 if (recipients.isNotEmpty()) sealFile(seg, recipients)
                 if (countIt) RecorderState.segments.value += 1
                 uploader.poke()
@@ -105,13 +105,13 @@ class RecorderService : Service() {
         }
         val rec = CameraRecorder(this, settings.segmentSeconds, onError = { RecorderState.error.value = it })
         recorder = rec
-        val main = CameraRecorder.Target(segDir, File(dir, WHOLE_PART)) { seg, d -> process(seg, d, chain, true) }
+        val main = CameraRecorder.Target(segDir, File(dir, WHOLE_PART)) { seg, at, d -> process(seg, at, d, chain, true) }
         val light = if (settings.lightFirst) {
-            lightDir.mkdirs(); val lp = ProofChain(lightDir, name, enc, "light").also { lightProof = it }
-            CameraRecorder.Target(lightDir, null) { seg, d -> process(seg, d, lp, false) }
+            lightDir.mkdirs(); val lp = ProofChain(lightDir, name, enc, "light").also { lightProof = it; session?.lightChain = it }
+            CameraRecorder.Target(lightDir, null) { seg, at, d -> process(seg, at, d, lp, false) }
         } else null
         val front = frontChain?.let { fc ->
-            CameraRecorder.Target(File(dir, SEG_FRONT_DIR).apply { mkdirs() }, File(dir, WHOLE_FRONT_PART)) { seg, d -> process(seg, d, fc, false) }
+            CameraRecorder.Target(File(dir, SEG_FRONT_DIR).apply { mkdirs() }, File(dir, WHOLE_FRONT_PART)) { seg, at, d -> process(seg, at, d, fc, false) }
         }
         runCatching {
             rec.start(withAudio = hasMic, front = settings.useFrontCamera, main = main, light = light,
@@ -153,6 +153,8 @@ class RecorderService : Service() {
                 publishComplete(sess.dir, sess.name, mainParts.sortedBy { partIndex(it) }, sess.chain)
                 sess.frontChain?.let { publishComplete(sess.dir, sess.name + "-avant", frontParts.sortedBy { partIndex(it) }, it) }
             }
+            // Marquer la fin AVANT l'horodatage, qui couvre ainsi le manifeste définitif.
+            runCatching { sess?.chain?.finish(); sess?.frontChain?.finish(); sess?.lightChain?.finish() }
             // Horodatage certifié du manifeste final (Q24). Sans réseau : la vidéo reste valable, sans ce sceau.
             for (m in manifests.filter { it.exists() }) {
                 runCatching { TimeStamp.stampFile(settings.tsaUrl, m) }
@@ -280,6 +282,7 @@ class RecorderService : Service() {
 
     override fun onDestroy() {
         recorder?.stop(); recorder = null
+        uploader.stop()
         RecorderState.recording.value = false
         scope.cancel()
         if (instance === this) instance = null

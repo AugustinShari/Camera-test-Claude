@@ -1,0 +1,183 @@
+package org.temoin.desktop
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Test
+import org.temoin.Age
+import org.temoin.Mp4Join
+import java.io.File
+import java.security.MessageDigest
+import kotlin.io.path.createTempDirectory
+
+/** Assemblage automatique sur l'ordinateur, avec de vraies vidéos (ffmpeg) rangées comme le fait le téléphone. */
+class AssemblerTest {
+    companion object {
+        private const val N = 6; private const val SEG_FRAMES = 30 // 6 morceaux d'une seconde
+        private lateinit var media: File
+        private var ready = false
+        private fun sh(vararg c: String): String { val p = ProcessBuilder(*c).redirectErrorStream(true).start(); val o = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { o }; return o }
+
+        @BeforeClass @JvmStatic fun prepare() {
+            ready = runCatching { sh("ffmpeg", "-version") }.isSuccess
+            if (!ready) return
+            media = createTempDirectory("assembleur").toFile()
+            for ((name, size) in listOf("hd" to "320x180", "leger" to "160x90")) {
+                File(media, name).mkdirs()
+                sh("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=$size:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "$N",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-f", "segment", "-segment_time", "1", "-segment_time_delta", "0.02", "-reset_timestamps", "1", "-segment_start_number", "1", File(media, "$name/seg_%06d.mp4").path)
+            }
+        }
+        private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
+        private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        private fun images(f: File) = sh("ffmpeg", "-loglevel", "error", "-i", f.path, "-map", "0:v:0", "-f", "framemd5", "-").lines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.substringAfterLast(',').trim() }
+    }
+
+    private lateinit var box: File
+    private var now = System.currentTimeMillis()
+    private val logs = ArrayList<String>()
+    private lateinit var asm: Assembler
+    private val s = "2026-12-21_10-00-00"
+    private val dir get() = File(box, "Temoin/$s")
+    private val videos get() = File(box, "Videos").listFiles { f -> f.name.endsWith(".mp4") }.orEmpty().map { it.name }.sorted()
+
+    @Before fun setUp() { assumeTrue(ready); box = createTempDirectory("reception").toFile(); asm = Assembler({ box }, { logs += it }, clock = { now }) }
+    @After fun tearDown() { if (::box.isInitialized) box.deleteRecursively() }
+
+    /** Dépose des morceaux et leur manifeste, comme le téléphone. [listed] : morceaux inscrits au manifeste. */
+    private fun put(kind: String, sent: Iterable<Int>, listed: Int = N, finished: Boolean = true, id: Age.Identity? = null, sub: String = if (kind == "hd") "morceaux" else "version-legere",
+                    manifest: String = if (kind == "hd") "manifest.json" else "version-legere/manifest.json", startUs: Boolean = true) {
+        val d = File(dir, sub).apply { mkdirs() }
+        for (i in sent) {
+            val src = File(media, "$kind/seg_%06d.mp4".format(i))
+            if (id == null) src.copyTo(File(d, src.name), overwrite = true) else Age.encryptFile(src, File(d, src.name + ".age"), listOf(id.publicKey))
+        }
+        val segs = JSONArray(); var chain = ByteArray(32)
+        for (i in 1..listed) {
+            val f = File(media, "$kind/seg_%06d.mp4".format(i)); val h = sha(f.readBytes()); chain = sha(chain + h)
+            segs.put(JSONObject().put("file", (if (kind == "hd") "$sub/" else "") + f.name).put("durationMs", 967).put("sha256", hex(h)).put("chain", hex(chain)).also { if (startUs) it.put("startUs", (i - 1) * 1_000_000L) })
+        }
+        if (listed > 0) File(dir, manifest).writeText(JSONObject().put("session", s).put("variant", kind).put("segments", segs).also { if (finished) it.put("finishedAtMs", now) }.toString())
+        dir.walk().filter { it.isFile }.forEach { it.setLastModified(now - 1000) }
+    }
+    private fun run(force: Boolean = false) = asm.process(s, force)!!
+    private fun later(min: Long) { now += min * 60_000 }
+    private fun original(kind: String) = (1..N).flatMap { images(File(media, "$kind/seg_%06d.mp4".format(it))) }
+
+    @Test fun finishedRecordingBecomesOneIdenticalVideo() {
+        put("hd", 1..N)
+        val r = run()
+        assertEquals(Assembler.State.COMPLETE, r.state)
+        assertEquals(listOf("$s.mp4"), videos)
+        assertEquals(original("hd"), images(r.videos[0]))
+        assertEquals(N * 1000.0, r.durationMs.toDouble(), 60.0)
+        val stamp = r.videos[0].lastModified()
+        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(stamp, r.videos[0].lastModified()) // rien de neuf : pas de nouveau travail
+        assertTrue(File(box, "Videos").list()!!.none { it.startsWith(".en-cours") })
+    }
+
+    @Test fun nothingIsAssembledTooEarlyThenInterruptedRecordingIsSaved() {
+        put("hd", 1..3, listed = 2, finished = false) // téléphone détruit : le 3e morceau est arrivé, pas le manifeste qui l'annonce
+        assertEquals(Assembler.State.RECEIVING, run().state); assertEquals(emptyList<String>(), videos)
+        later(3)
+        val r = run()
+        assertEquals(Assembler.State.PARTIAL, r.state); assertEquals(listOf("$s.mp4"), videos)
+        assertEquals(3 * SEG_FRAMES, images(r.videos[0]).size)
+        assertTrue(r.detail, r.detail.contains("1 morceau(x) sans empreinte"))
+        // Le téléphone avait seulement perdu le réseau : la suite arrive, la vidéo est refaite en entier.
+        put("hd", 1..N)
+        val full = run()
+        assertEquals(Assembler.State.COMPLETE, full.state); assertEquals(listOf("$s.mp4"), videos); assertEquals(N * SEG_FRAMES, images(full.videos[0]).size)
+    }
+
+    @Test fun lightVersionIsReadyFirstThenReplacedByFullQuality() {
+        put("leger", 1..N); put("hd", 1..2) // en 4G : la HD attend le Wi-Fi
+        val r = run()
+        assertEquals(Assembler.State.LIGHT, r.state); assertEquals(160, Mp4Join.probe(r.videos[0]).width); assertEquals(N * SEG_FRAMES, images(r.videos[0]).size)
+        put("hd", 1..4)
+        val stamp = r.videos[0].lastModified(); assertEquals(Assembler.State.LIGHT, run().state); assertEquals(stamp, r.videos[0].lastModified())
+        put("hd", 1..N)
+        val full = run()
+        assertEquals(Assembler.State.COMPLETE, full.state); assertEquals(listOf("$s.mp4"), videos); assertEquals(320, Mp4Join.probe(full.videos[0]).width)
+    }
+
+    @Test fun lightVersionFillsWhatIsMissingWhenPhoneIsDestroyed() {
+        put("hd", 1..3, listed = 3, finished = false); put("leger", 1..5, listed = 5, finished = false)
+        later(3)
+        val r = run()
+        assertEquals(Assembler.State.PARTIAL, r.state)
+        assertEquals(listOf("$s - partie 2.mp4", "$s.mp4"), videos)
+        assertEquals(3 * SEG_FRAMES, images(File(box, "Videos/$s.mp4")).size); assertEquals(2 * SEG_FRAMES, images(File(box, "Videos/$s - partie 2.mp4")).size)
+        // Tout finit par arriver : une seule vidéo, la partie 2 disparaît.
+        put("leger", 1..N); put("hd", 1..N)
+        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
+    }
+
+    @Test fun damagedOrForgedPieceIsLeftOutAndReported() {
+        put("hd", 1..N)
+        File(media, "hd/seg_000005.mp4").copyTo(File(dir, "morceaux/seg_000002.mp4"), overwrite = true)       // remplacé par un autre passage
+        File(dir, "morceaux/seg_000004.mp4").let { f -> val b = f.readBytes(); f.writeBytes(b.copyOf(b.size / 2)) } // abîmé
+        val r = run()
+        assertEquals(Assembler.State.PARTIAL, r.state); assertTrue(r.detail, r.detail.contains("2 morceau(x) abîmé(s)"))
+        assertEquals(4 * SEG_FRAMES, images(r.videos[0]).size)
+    }
+
+    @Test fun encryptedRecordingWaitsForTheKey() {
+        val id = Age.generate()
+        put("hd", 1..N, id = id)
+        assertEquals(Assembler.State.LOCKED, run().state); assertEquals(emptyList<String>(), videos)
+        asm.identities = listOf(Age.generate())
+        assertEquals(Assembler.State.LOCKED, run().state); assertEquals(emptyList<String>(), videos)
+        asm.identities = listOf(Age.generate(), id)
+        val r = run()
+        assertEquals(Assembler.State.COMPLETE, r.state); assertEquals(original("hd"), images(r.videos[0]))
+        assertTrue(File(box, "Videos").list()!!.none { it.startsWith(".en-cours") }) // aucune copie en clair oubliée
+    }
+
+    @Test fun userFilesAreNeverOverwrittenAndDeletedVideoStaysDeleted() {
+        File(box, "Videos").mkdirs(); val mine = File(box, "Videos/$s.mp4").apply { writeText("ma propre vidéo") }
+        put("hd", 1..N)
+        val r = run()
+        assertEquals("ma propre vidéo", mine.readText()); assertEquals("$s (2).mp4", r.videos[0].name)
+        r.videos[0].delete()
+        assertEquals(Assembler.State.REMOVED, run().state); assertFalse(File(box, "Videos/$s (2).mp4").exists())
+        assertEquals(Assembler.State.COMPLETE, run(force = true).state); assertEquals("ma propre vidéo", mine.readText()) // recréée sur demande
+    }
+
+    @Test fun dualCameraGivesOneVideoPerCamera() {
+        put("hd", 1..N); put("hd", 1..N, sub = "morceaux-avant", manifest = "manifest-avant.json")
+        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s - camera avant.mp4", "$s.mp4"), videos)
+    }
+
+    @Test fun completeFileFromOlderAppIsUsed() {
+        put("hd", 1..2, finished = false)
+        val whole = File(dir, "$s.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "hd/seg_%06d.mp4".format(it))) }, whole)
+        val m = File(dir, "manifest.json"); val j = JSONObject(m.readText())
+        j.put("complete", JSONArray().put(JSONObject().put("file", whole.name).put("sha256", hex(sha(whole.readBytes()))).put("durationMs", 6000))); m.writeText(j.toString())
+        val r = run()
+        assertEquals(Assembler.State.COMPLETE, r.state); assertEquals(N * SEG_FRAMES, images(r.videos[0]).size)
+    }
+
+    @Test fun piecesWithoutPositionFromOlderAppAreJoinedInOrder() {
+        put("hd", 1..N, startUs = false)
+        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(original("hd"), images(File(box, "Videos/$s.mp4")))
+    }
+
+    /** Chaîne complète : le récepteur prévient l'assembleur, qui travaille tout seul en arrière-plan. */
+    @Test fun worksByItselfInTheBackground() {
+        put("hd", 1..N); val a = Assembler({ box }, { logs += it }); a.start()
+        try {
+            val end = System.currentTimeMillis() + 15_000
+            while (a.recordings.firstOrNull()?.state != Assembler.State.COMPLETE && System.currentTimeMillis() < end) Thread.sleep(100)
+            assertEquals(logs.joinToString("\n"), Assembler.State.COMPLETE, a.recordings.firstOrNull()?.state); assertNotNull(File(box, "Videos/$s.mp4").takeIf { it.isFile })
+        } finally { a.stop() }
+    }
+}

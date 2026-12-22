@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -44,6 +45,8 @@ fun QrScanner(modifier: Modifier, onCode: (String) -> Unit) {
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    // Prise en cours (faux arrêt) : ouvrir la caméra ici couperait l'enregistrement. Message neutre, comme si une autre app l'utilisait.
+    if (RecorderState.recording.value) { Text("La caméra est occupée par une autre application. Utilisez « Coller le code », ou réessayez plus tard.", modifier = modifier, color = Color.White); return }
     if (!granted) { Button(onClick = { ask.launch(Manifest.permission.CAMERA) }, modifier = modifier) { Text("Autoriser la caméra pour scanner") }; return }
 
     val executor = remember { Executors.newSingleThreadExecutor() }

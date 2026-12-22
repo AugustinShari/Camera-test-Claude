@@ -44,7 +44,7 @@ fun HistoryScreen(onBack: () -> Unit) {
         while (true) {
             items = withContext(Dispatchers.IO) {
                 val busy = RecorderState.currentSession.value ?: RecorderState.finalizingSession.value
-                SessionSummary.all(root, dests.keys.toList(), s.encrypt, busy)
+                SessionSummary.all(root, dests.keys.toList(), s.encrypt, busy, if (s.pcAssembles) setOf("pc") else emptySet())
                     // Faux arrêt (code de contrainte) : la prise en cours n'apparaît pas.
                     .filter { !RecorderState.decoy.value || it.name != RecorderState.currentSession.value }
             }

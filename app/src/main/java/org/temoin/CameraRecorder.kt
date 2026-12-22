@@ -45,7 +45,7 @@ class CameraRecorder(
     private val onError: (String) -> Unit,
 ) {
     /** Description d'une sortie demandée par le service. */
-    class Target(val dir: File, val whole: File?, val onSegment: (File, Long) -> Unit)
+    class Target(val dir: File, val whole: File?, val onSegment: (File, Long, Long) -> Unit)
 
     private val cm = context.getSystemService(CameraManager::class.java)
     private val camThread = HandlerThread("camera").apply { start() }

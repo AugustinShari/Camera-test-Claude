@@ -1,0 +1,60 @@
+package org.temoin.desktop
+
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * État de Tailscale sur cet ordinateur. Tailscale relie le téléphone et l'ordinateur même s'ils sont sur des réseaux
+ * différents (4G et box), sans ouvrir de port sur la box ; tout est chiffré d'un appareil à l'autre (WireGuard).
+ */
+object Tailscale {
+    enum class State { ABSENT, DISCONNECTED, CONNECTED }
+    data class Phone(val name: String, val online: Boolean)
+    data class Status(val state: State, val name: String? = null, val phones: List<Phone> = emptyList())
+
+    private val windows = System.getProperty("os.name").startsWith("Windows")
+    private val mac = System.getProperty("os.name").startsWith("Mac")
+    private const val WIN_DIR = "C:\\Program Files\\Tailscale"
+    private const val MAC_EXE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+    /** Programme de commande de Tailscale : celui du système, ou celui indiqué par TEMOIN_TAILSCALE (installation particulière). */
+    private fun commands(): List<List<String>> = System.getenv("TEMOIN_TAILSCALE")?.takeIf { it.isNotBlank() }?.let { listOf(it.split(' ')) }
+        ?: listOf(listOf("tailscale"), listOf("$WIN_DIR\\tailscale.exe"), listOf(MAC_EXE))
+
+    fun status(): Status {
+        var installed = false
+        for (cmd in commands()) {
+            val out = runCatching {
+                val p = ProcessBuilder(cmd + listOf("status", "--json")).redirectErrorStream(false).start()
+                installed = true
+                val reader = java.util.concurrent.CompletableFuture.supplyAsync { p.inputStream.bufferedReader().readText() }
+                if (!p.waitFor(4, TimeUnit.SECONDS)) { p.destroyForcibly(); return@runCatching null }
+                reader.get(1, TimeUnit.SECONDS)
+            }.getOrNull() ?: continue
+            return parse(out) ?: continue
+        }
+        return Status(if (installed) State.DISCONNECTED else State.ABSENT)
+    }
+
+    internal fun parse(json: String): Status? = runCatching {
+        val j = JSONObject(json)
+        val name = j.optJSONObject("Self")?.optString("DNSName")?.trimEnd('.')?.takeIf { it.isNotBlank() }
+        val peers = j.optJSONObject("Peer")
+        val phones = peers?.keySet().orEmpty().map { peers!!.getJSONObject(it) }.filter { it.optString("OS").lowercase() in setOf("android", "ios") }
+            .map { Phone(it.optString("DNSName").substringBefore('.').ifBlank { it.optString("HostName") }, it.optBoolean("Online")) }.sortedBy { it.name }
+        Status(if (j.optString("BackendState") == "Running") State.CONNECTED else State.DISCONNECTED, name, phones)
+    }.getOrNull()
+
+    /** Ouvre l'application Tailscale installée ; faux si ce n'est pas possible depuis ce programme (Linux : ligne de commande). */
+    fun open(): Boolean = runCatching {
+        when {
+            windows -> { ProcessBuilder(File(WIN_DIR, "tailscale-ipn.exe").path).start(); true }
+            mac -> { ProcessBuilder("open", "-a", "Tailscale").start(); true }
+            else -> false
+        }
+    }.getOrDefault(false)
+
+    const val DOWNLOAD = "https://tailscale.com/download"
+    const val LINUX_COMMAND = "sudo tailscale up"
+}

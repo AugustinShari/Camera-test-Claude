@@ -10,7 +10,6 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import android.provider.Settings as AndroidSettings
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -36,7 +35,8 @@ import javax.crypto.SecretKey
  * téléphone, cette clé est détruite par Android et l'app redemande d'abord le code d'arrêt actuel.
  */
 object BioGate {
-    enum class State { READY, NOT_ENROLLED, NO_SENSOR, NO_LOCK }
+    /** [UNAVAILABLE] : capteur présent mais bloqué ou défaillant (trop d'essais, mise à jour…) : on attend, jamais de repli. */
+    enum class State { READY, NOT_ENROLLED, NO_SENSOR, UNAVAILABLE, NO_LOCK }
 
     private const val ALIAS = "temoin_empreinte"
 
@@ -45,35 +45,57 @@ object BioGate {
         return when (bm.canAuthenticate(BIOMETRIC_STRONG)) {
             BiometricManager.BIOMETRIC_SUCCESS -> State.READY
             BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> State.NOT_ENROLLED
-            else -> if (bm.canAuthenticate(DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS) State.NO_SENSOR else State.NO_LOCK
+            // Repli sur le code du téléphone UNIQUEMENT si aucun capteur n'existe (jamais quand il est bloqué par des essais ratés).
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
+                if (bm.canAuthenticate(DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS) State.NO_SENSOR else State.NO_LOCK
+            else -> State.UNAVAILABLE
         }
     }
 
     fun enrollIntent(): Intent = Intent(AndroidSettings.ACTION_BIOMETRIC_ENROLL)
         .putExtra(AndroidSettings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, BIOMETRIC_STRONG)
 
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setUserAuthenticationRequired(true)
-                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                .setInvalidatedByBiometricEnrollment(true)
-                .build())
-        }.generateKey()
+    private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private fun existingKey(): SecretKey? = (keyStore().getEntry(ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
+
+    private fun createKey(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setUserAuthenticationRequired(true)
+            .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            .setInvalidatedByBiometricEnrollment(true)
+            .build())
+    }.generateKey()
+
+    private fun cipher(key: SecretKey): Cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key) }
+
+    /** Nouvelle référence des empreintes du téléphone, après vérification du code d'arrêt actuel. */
+    fun renewKey() { runCatching { keyStore().deleteEntry(ALIAS) }; createKey() }
+
+    /**
+     * Vrai s'il faut d'abord le code d'arrêt actuel : une empreinte a été ajoutée ou retirée (la clé liée aux empreintes
+     * a été détruite par Android), l'état des empreintes est inconnu, ou le téléphone n'a pas de capteur (son code
+     * de verrouillage peut être connu d'un proche, le code d'arrêt sert alors de seconde preuve).
+     */
+    fun needsOldCode(c: Context): Boolean {
+        val s = Settings(c)
+        if (s.stopPin.isEmpty()) return false
+        return when (state(c)) {
+            // Clé absente (jamais créée, ou effacée parce que le verrouillage du téléphone a été retiré) ou invalidée : empreintes
+            // non reconnues, donc le code d'arrêt actuel d'abord. Dans le doute, toujours le demander.
+            State.READY -> runCatching { existingKey()?.let { cipher(it) } != null }.getOrDefault(false).not()
+            State.NO_SENSOR -> true
+            else -> false
+        }
     }
 
-    private fun cipher(): Cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-
-    fun resetKey() = runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(ALIAS) }
-
-    /** Vrai si une empreinte a été ajoutée ou retirée sur le téléphone depuis la dernière validation. */
-    fun enrollmentChanged(c: Context): Boolean {
-        if (state(c) != State.READY) return false
-        return try { cipher(); false } catch (e: KeyPermanentlyInvalidatedException) { true } catch (e: Exception) { resetKey(); false }
+    /** Clé utilisable, créée à la première utilisation (aucun code d'arrêt encore) ou renouvelée si elle est invalide. */
+    private fun readyCipher(c: Context): Cipher {
+        val s = Settings(c)
+        existingKey()?.let { k -> try { return cipher(k) } catch (e: Exception) { if (s.stopPin.isNotEmpty()) throw IllegalStateException("vérifiez d'abord votre code d'arrêt") } }
+        renewKey()
+        return cipher(existingKey()!!)
     }
 
     fun authenticate(a: Activity, title: String, subtitle: String, onOk: () -> Unit, onFail: (String) -> Unit) {
@@ -95,10 +117,11 @@ object BioGate {
             when (st) {
                 State.READY -> b.setAllowedAuthenticators(BIOMETRIC_STRONG)
                     .setNegativeButton("Annuler", a.mainExecutor) { _, _ -> cancel.cancel() }
-                    .build().authenticate(BiometricPrompt.CryptoObject(cipher()), cancel, a.mainExecutor, cb)
+                    .build().authenticate(BiometricPrompt.CryptoObject(readyCipher(a)), cancel, a.mainExecutor, cb)
                 // Téléphone sans capteur d'empreinte : le code de verrouillage du téléphone, lui aussi vérifié par le système.
                 State.NO_SENSOR -> b.setAllowedAuthenticators(DEVICE_CREDENTIAL).build().authenticate(cancel, a.mainExecutor, cb)
                 State.NOT_ENROLLED -> onFail("Ajoutez d'abord une empreinte dans les réglages du téléphone")
+                State.UNAVAILABLE -> onFail("Lecteur d'empreinte momentanément bloqué (trop d'essais ?). Réessayez dans quelques minutes.")
                 State.NO_LOCK -> onFail("Activez d'abord un verrouillage d'écran dans les réglages du téléphone")
             }
         }.onFailure { onFail("Empreinte indisponible : ${it.message}") }
@@ -108,6 +131,9 @@ object BioGate {
 /** Verrou prêt à l'emploi dans un écran Compose : gate.run("Modifier le code d'arrêt") { … }. */
 class Gate internal constructor(private val start: (String, () -> Unit) -> Unit) {
     fun run(action: String, onOk: () -> Unit) = start(action, onOk)
+
+    /** Empreinte seulement si [locked] (app déjà configurée) : le tout premier réglage reste direct. */
+    fun runIf(locked: Boolean, action: String, onOk: () -> Unit) = if (locked) start(action, onOk) else onOk()
 }
 
 @Composable
@@ -130,12 +156,17 @@ fun rememberGate(onMessage: (String) -> Unit): Gate {
 
     askOld?.let { (action, onOk) ->
         PinDialog(
-            title = "Nouvelle empreinte détectée",
-            message = "Une empreinte a été ajoutée ou retirée sur ce téléphone. Par sécurité, saisissez d'abord votre code d'arrêt actuel.",
+            title = "Votre code d'arrêt d'abord",
+            message = if (act != null && BioGate.state(act) == BioGate.State.NO_SENSOR) "Ce téléphone n'a pas de lecteur d'empreinte : votre code d'arrêt est demandé en plus du code du téléphone."
+                else "Les empreintes enregistrées dans ce téléphone ont changé depuis la dernière fois. Par sécurité, saisissez votre code d'arrêt actuel.",
             confirm = "Continuer",
             onDismiss = { askOld = null },
             onPin = { pin ->
-                if (act != null && pin == Settings(act).stopPin) { askOld = null; BioGate.resetKey(); prompt(action, onOk); null }
+                if (act != null && pin == Settings(act).stopPin) {
+                    askOld = null
+                    if (BioGate.state(act) == BioGate.State.READY) runCatching { BioGate.renewKey() }
+                    prompt(action, onOk); null
+                }
                 else "Code incorrect"
             })
     }
@@ -145,7 +176,7 @@ fun rememberGate(onMessage: (String) -> Unit): Gate {
             val a = act ?: return@Gate
             when {
                 BioGate.state(a) == BioGate.State.NOT_ENROLLED -> enroll = true
-                BioGate.enrollmentChanged(a) -> if (Settings(a).stopPin.isNotEmpty()) askOld = action to onOk else { BioGate.resetKey(); prompt(action, onOk) }
+                BioGate.needsOldCode(a) -> askOld = action to onOk
                 else -> prompt(action, onOk)
             }
         }

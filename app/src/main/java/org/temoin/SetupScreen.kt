@@ -109,9 +109,7 @@ private fun PcStep(onBack: () -> Unit) {
     var pasted by remember { mutableStateOf("") }
     var paste by remember { mutableStateOf(false) }
 
-    fun pair(text: String) {
-        val code = try { PairingCode.parse(text) } catch (e: IllegalArgumentException) { status = e.message; ok = false; return }
-        if (code == null) { status = "Ce QR code ne vient pas du logiciel Témoin pour ordinateur."; ok = false; return }
+    fun save(code: PairingCode) {
         s.pcUser = code.user; s.pcPassword = code.password; s.pcPin = code.fingerprint
         s.pcUrl = code.urls.first(); s.pcAltUrls = code.urls.drop(1)
         RecorderService.instance?.settingsChanged()
@@ -129,6 +127,13 @@ private fun PcStep(onBack: () -> Unit) {
         }
     }
 
+    val gate = rememberGate { status = it; ok = false }
+    fun pair(text: String) {
+        val code = try { PairingCode.parse(text) } catch (e: IllegalArgumentException) { status = e.message; ok = false; return }
+        if (code == null) { status = "Ce QR code ne vient pas du logiciel Témoin pour ordinateur."; ok = false; return }
+        // Relier un appareil, c'est décider où partent les vidéos : empreinte demandée dès que l'app est configurée.
+        gate.runIf(s.sensitive, "Relier un ordinateur") { save(code) }
+    }
     if (scanning) {
         BackHandler { scanning = false }
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -200,6 +205,7 @@ private fun NasStep(onBack: () -> Unit, onAdvanced: () -> Unit) {
         }
     }
     LaunchedEffect(Unit) { scan() }
+    val gate = rememberGate { status = it; ok = false }
 
     confirm?.let { f ->
         var details by remember { mutableStateOf(false) }
@@ -278,11 +284,11 @@ private fun NasStep(onBack: () -> Unit, onAdvanced: () -> Unit) {
                         val url = f.url + "/" + java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
                         scope.launch {
                             val msg = withContext(Dispatchers.IO) { WebDavClient(url, user, pass, f.fingerprint).test() }
-                            busy = false; ok = !msg.startsWith("Échec")
-                            if (ok) {
+                            busy = false
+                            if (!msg.startsWith("Échec")) gate.runIf(s.sensitive, "Relier un NAS") {
                                 s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = f.fingerprint
                                 RecorderService.instance?.settingsChanged()
-                                status = "NAS relié : les vidéos iront dans « $name/Temoin ». Le NAS n'est joignable que sur ce Wi-Fi ; dehors, les vidéos attendent votre retour (ou partent vers votre ordinateur s'il est relié avec Tailscale)."
+                                ok = true; status = "NAS relié : les vidéos iront dans « $name/Temoin ». Le NAS n'est joignable que sur ce Wi-Fi ; dehors, les vidéos attendent votre retour (ou partent vers votre ordinateur s'il est relié avec Tailscale)."
                             } else status = msg
                         }
                     }) { Text(name) }
@@ -423,11 +429,13 @@ internal fun EncryptionSection(s: Settings) {
         s.ageRecipients = (s.ageRecipients + id.recipient).distinct(); newKey = null; version++; RecorderService.instance?.settingsChanged()
     }) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Chiffrement de bout en bout : " + if (recipients.isEmpty()) "désactivé" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text("Chiffrement de bout en bout : " + if (recipients.isEmpty()) "désactivé" else "actif ✓ (${recipients.size} clé${if (recipients.size > 1) "s" else ""})", color = Color.White, fontWeight = FontWeight.SemiBold)
+        // Chaque clé est montrée : une clé ajoutée par quelqu'un d'autre se voit tout de suite.
+        recipients.forEach { Text("• clé " + it.take(12) + "…" + it.takeLast(6), color = Mute, fontSize = 13.sp, fontFamily = FontFamily.Monospace) }
         Text(if (recipients.isEmpty()) "Vos vidéos deviennent illisibles pour tout le monde, sauf avec votre clé de secours : ni le NAS, ni un voleur de téléphone ne peuvent les voir."
             else "Seule votre clé de secours permet de relire les vidéos (dans le logiciel Témoin sur ordinateur).", color = Mute, fontSize = 14.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { newKey = Age.generate() }) { Text(if (recipients.isEmpty()) "Créer ma clé et activer" else "Ajouter une clé") }
+            Button(onClick = { gate.runIf(s.sensitive, "Activer le chiffrement avec une nouvelle clé") { newKey = Age.generate() } }) { Text(if (recipients.isEmpty()) "Créer ma clé et activer" else "Ajouter une clé") }
             if (recipients.isNotEmpty()) OutlinedButton(onClick = { gate.run("Désactiver le chiffrement") { s.ageRecipients = emptyList(); version++; RecorderService.instance?.settingsChanged() } }) { Text("Désactiver") }
         }
         msg?.let { Text(it, color = Warn, fontSize = 14.sp) }
@@ -441,6 +449,8 @@ internal fun AlertSection(s: Settings) {
     var version by remember { mutableIntStateOf(0) }
     val numbers = remember(version) { s.alertNumbers.split(',').map { it.trim() }.filter { it.isNotEmpty() } }
     val names = remember(version) { s.alertNames }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val gate = rememberGate { msg = it }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val uri: Uri = r.data?.data ?: return@rememberLauncherForActivityResult
         if (r.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
@@ -448,7 +458,8 @@ internal fun AlertSection(s: Settings) {
             ctx.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { c ->
                 if (c.moveToFirst()) {
                     val name = c.getString(0) ?: "Contact"; val num = c.getString(1).orEmpty().replace(Regex("[^+0-9]"), "")
-                    if (num.isNotEmpty() && num !in numbers) { s.alertNumbers = (numbers + num).joinToString(","); s.alertNames = names + name; version++ }
+                    // Ces personnes reçoivent votre position : modification protégée elle aussi.
+                    if (num.isNotEmpty() && num !in numbers) gate.runIf(s.sensitive, "Alerter aussi $name") { s.alertNumbers = (numbers + num).joinToString(","); s.alertNames = names + name; version++ }
                 }
             }
         }
@@ -459,9 +470,12 @@ internal fun AlertSection(s: Settings) {
         numbers.forEachIndexed { i, n ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(names.getOrNull(i)?.let { "$it ($n)" } ?: n, color = Color.White, modifier = Modifier.weight(1f))
-                TextButton(onClick = { s.alertNumbers = numbers.filterIndexed { k, _ -> k != i }.joinToString(","); s.alertNames = names.filterIndexed { k, _ -> k != i }; version++ }) { Text("Retirer") }
+                TextButton(onClick = { gate.runIf(s.sensitive, "Ne plus alerter ${names.getOrNull(i) ?: n}") {
+                    s.alertNumbers = numbers.filterIndexed { k, _ -> k != i }.joinToString(","); s.alertNames = names.filterIndexed { k, _ -> k != i }; version++
+                } }) { Text("Retirer") }
             }
         }
         OutlinedButton(onClick = { runCatching { pick.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) } }) { Text("Choisir un proche") }
+        msg?.let { Text(it, color = Warn, fontSize = 14.sp) }
     }
 }

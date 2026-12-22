@@ -1,0 +1,443 @@
+package org.temoin
+
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import kotlin.math.abs
+
+/**
+ * Assemble les morceaux MP4 d'une prise en UN SEUL fichier MP4, sans réencoder : les images et le son sont
+ * recopiés tels quels (aucune perte de qualité, très rapide), seules les tables d'index sont reconstruites.
+ *
+ * Pourquoi un assembleur dédié : les morceaux viennent tous du même encodeur, et leur position exacte dans la
+ * prise est connue (manifeste). On peut donc recoller son et image au plus juste, sans décalage qui s'accumule,
+ * et sans limite de taille (adresses sur 64 bits, contrairement au fichier complet écrit par Android, limité à 4 Go).
+ *
+ * Un changement de caméra en cours de prise peut changer la rotation de l'image : un MP4 ne permettant qu'une rotation
+ * par piste, un nouveau fichier commence alors (rare ; l'app fait tout pour l'éviter).
+ */
+object Mp4Join {
+    /** Un morceau ; [startUs] = position dans la prise (manifeste), null = juste après le précédent. */
+    class Piece(val file: File, val startUs: Long? = null)
+
+    /** Fichier produit. [gaps] : passages manquants (morceaux jamais reçus), sautés dans la vidéo. */
+    class Output(val file: File, val durationMs: Long, val pieces: Int, val gaps: Int, val width: Int, val height: Int)
+
+    /** Caractéristiques d'un fichier MP4. */
+    class Info(val durationMs: Long, val width: Int, val height: Int, val videoSamples: Int, val audioSamples: Int)
+
+    fun probe(f: File): Info = Source.read(f).let { s ->
+        val v = s.tracks.firstOrNull { it.type == "vide" }; val a = s.tracks.firstOrNull { it.type == "soun" }
+        Info(s.endUs() / 1000, (v?.width ?: 0) ushr 16, (v?.height ?: 0) ushr 16, v?.sizes?.size ?: 0, a?.sizes?.size ?: 0)
+    }
+
+    /**
+     * Assemble [pieces] (dans l'ordre) vers [target]. Renvoie un seul fichier, sauf changement de rotation :
+     * les suivants s'appellent alors « nom - partie 2.mp4 ». L'écriture est atomique (.part puis renommage).
+     */
+    fun join(pieces: List<Piece>, target: File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Output> {
+        require(pieces.isNotEmpty()) { "aucun morceau à assembler" }
+        val sources = pieces.map { Source.read(it.file) to it.startUs }
+        // Groupes de même format et même rotation.
+        val groups = ArrayList<MutableList<Pair<Source, Long?>>>()
+        for (s in sources) {
+            val g = groups.lastOrNull()
+            if (g == null || !g.first().first.sameFormat(s.first)) groups.add(mutableListOf(s)) else g.add(s)
+        }
+        target.parentFile?.mkdirs()
+        val outs = ArrayList<Output>()
+        groups.forEachIndexed { i, g ->
+            val dst = if (i == 0) target else File(target.parentFile, target.name.removeSuffix(".mp4") + " - partie ${i + 1}.mp4")
+            outs += Writer(g, dst, onProgress).write()
+        }
+        return outs
+    }
+
+    // ------------------------------------------------------------------ lecture
+
+    private class Box(val type: String, val start: Int, val body: Int, val end: Int)
+
+    private fun boxes(b: ByteBuffer, from: Int, to: Int): List<Box> {
+        val r = ArrayList<Box>()
+        var p = from
+        while (p + 8 <= to) {
+            var size = b.getInt(p).toLong() and 0xFFFFFFFFL
+            val type = String(byteArrayOf(b.get(p + 4), b.get(p + 5), b.get(p + 6), b.get(p + 7)), Charsets.ISO_8859_1)
+            var body = p + 8
+            if (size == 1L) { size = b.getLong(p + 8); body = p + 16 } else if (size == 0L) size = (to - p).toLong()
+            if (size < body - p || p + size > to) throw IOException("structure MP4 invalide ($type)")
+            r += Box(type, p, body, (p + size).toInt())
+            p = (p + size).toInt()
+        }
+        return r
+    }
+
+    private class Track(
+        val type: String, val timescale: Long, val matrix: ByteArray, val width: Int, val height: Int, val language: Int,
+        val hdlr: ByteArray, val mediaHeader: ByteArray, val dinf: ByteArray,
+        /** Descriptions de codec (stsd), leur clé de comparaison, et celle utilisée par chaque image/son. */
+        val entries: List<ByteArray>, val keys: List<String>, val desc: IntArray,
+        val sizes: IntArray, val offsets: LongArray, val dts: LongArray, val durations: IntArray,
+        val cts: IntArray?, val ctsSigned: Boolean, val sync: BooleanArray?,
+        /** Décalage de cette piste dans le film (liste d'édition), en microsecondes. */
+        val shiftUs: Long,
+    ) {
+        /** Première et fin d'affichage (avec images B, l'ordre d'affichage diffère de l'ordre de décodage). */
+        val shownFrom = dts.indices.minOf { dts[it] + (cts?.get(it) ?: 0) }
+        val shownTo = dts.indices.maxOf { dts[it] + (cts?.get(it) ?: 0) + durations[it] }
+        val codec get() = String(entries[0], 4, 4, Charsets.ISO_8859_1)
+    }
+
+    /** Configuration utile du codec, sans les informations annexes qui changent d'un morceau à l'autre (débit moyen…). */
+    private fun codecKey(entry: ByteArray): String {
+        val b = ByteBuffer.wrap(entry); val type = String(entry, 4, 4, Charsets.ISO_8859_1)
+        val video = type in setOf("avc1", "avc3", "hvc1", "hev1", "av01")
+        val children = runCatching { boxes(b, if (video) 86 else 36, entry.size) }.getOrDefault(emptyList())
+        val config = children.firstOrNull { it.type in setOf("avcC", "hvcC", "av1C") }?.let { entry.copyOfRange(it.start, it.end) }
+            ?: children.firstOrNull { it.type == "esds" }?.let { decoderInfo(entry.copyOfRange(it.body + 4, it.end)) } ?: entry
+        val head = if (video) entry.copyOfRange(32, 36) else entry.copyOfRange(24, 36) // taille, ou canaux et fréquence
+        return type + java.util.Base64.getEncoder().encodeToString(head + config)
+    }
+
+    /** Réglages du décodeur AAC (balise 5 du descripteur esds). */
+    private fun decoderInfo(d: ByteArray): ByteArray {
+        var i = 0
+        while (i + 2 < d.size) {
+            val tag = d[i].toInt() and 0xFF; i++
+            var len = 0; var c: Int
+            do { c = d[i].toInt() and 0xFF; i++; len = (len shl 7) or (c and 0x7F) } while (c and 0x80 != 0 && i < d.size)
+            when (tag) { 0x03 -> i += 3; 0x04 -> i += 13; 0x05 -> return d.copyOfRange(i, minOf(d.size, i + len)); else -> i += len }
+        }
+        return d
+    }
+
+    private class Source(val file: File, val tracks: List<Track>) {
+        fun endUs() = tracks.maxOfOrNull { it.shiftUs + it.shownTo * 1_000_000 / it.timescale } ?: 0L
+
+        fun sameFormat(o: Source): Boolean {
+            val a = tracks.firstOrNull { it.type == "vide" }; val b = o.tracks.firstOrNull { it.type == "vide" }
+            if ((a == null) != (b == null)) return false
+            // Une piste MP4 n'a qu'une rotation et qu'une taille. Le reste (débit annoncé, réglages du codec, micro absent) peut varier.
+            return a == null || b == null || (a.matrix.contentEquals(b.matrix) && a.width == b.width && a.height == b.height && a.codec == b.codec)
+        }
+
+        companion object {
+            fun read(f: File): Source = RandomAccessFile(f, "r").use { raf ->
+                val len = raf.length()
+                var pos = 0L; var moov: ByteArray? = null
+                while (pos + 8 <= len) {
+                    raf.seek(pos)
+                    var size = raf.readInt().toLong() and 0xFFFFFFFFL
+                    val t = ByteArray(4).also { raf.readFully(it) }.toString(Charsets.ISO_8859_1)
+                    var head = 8
+                    if (size == 1L) { size = raf.readLong(); head = 16 } else if (size == 0L) size = len - pos
+                    if (size < head || pos + size > len) throw IOException("${f.name} : fichier tronqué ($t)")
+                    when (t) {
+                        "moov" -> { if (size > 512L * 1024 * 1024) throw IOException("${f.name} : index trop grand"); raf.seek(pos + head); moov = ByteArray((size - head).toInt()).also { raf.readFully(it) } }
+                        "moof" -> throw IOException("${f.name} : MP4 fragmenté non pris en charge")
+                    }
+                    pos += size
+                }
+                val m = moov ?: throw IOException("${f.name} : pas d'index vidéo (fichier incomplet)")
+                val b = ByteBuffer.wrap(m)
+                val top = boxes(b, 0, m.size)
+                val mvhd = top.first { it.type == "mvhd" }
+                val movieTs = if (b.get(mvhd.body).toInt() == 1) b.getInt(mvhd.body + 20).toLong() and 0xFFFFFFFFL else b.getInt(mvhd.body + 12).toLong() and 0xFFFFFFFFL
+                val tracks = top.filter { it.type == "trak" }.mapNotNull { track(b, it, movieTs, f, len) }
+                if (tracks.none { it.type == "vide" }) throw IOException("${f.name} : aucune piste vidéo")
+                Source(f, tracks)
+            }
+
+            private fun track(b: ByteBuffer, trak: Box, movieTs: Long, f: File, fileLen: Long): Track? {
+                val t = boxes(b, trak.body, trak.end)
+                val tkhd = t.first { it.type == "tkhd" }
+                val v1 = b.get(tkhd.body).toInt() == 1
+                val mx = tkhd.body + (if (v1) 52 else 40)
+                val matrix = ByteArray(36) { b.get(mx + it) }
+                val w = b.getInt(mx + 36); val h = b.getInt(mx + 40)
+                val mdia = t.first { it.type == "mdia" }.let { boxes(b, it.body, it.end) }
+                val mdhd = mdia.first { it.type == "mdhd" }
+                val mv1 = b.get(mdhd.body).toInt() == 1
+                val ts = b.getInt(mdhd.body + if (mv1) 20 else 12).toLong() and 0xFFFFFFFFL
+                val lang = b.getShort(mdhd.body + if (mv1) 32 else 20).toInt() and 0xFFFF
+                val hdlr = mdia.first { it.type == "hdlr" }
+                val type = String(ByteArray(4) { b.get(hdlr.body + 8 + it) }, Charsets.ISO_8859_1)
+                if (type != "vide" && type != "soun") return null
+                val minf = mdia.first { it.type == "minf" }.let { boxes(b, it.body, it.end) }
+                val stbl = minf.first { it.type == "stbl" }.let { boxes(b, it.body, it.end) }
+                fun raw(x: Box) = ByteArray(x.end - x.start) { b.get(x.start + it) }
+
+                // Tailles
+                val stsz = stbl.first { it.type == "stsz" }
+                val uniform = b.getInt(stsz.body + 4); val n = b.getInt(stsz.body + 8)
+                if (n == 0) return null // piste vide (micro coupé tout de suite)
+                val sizes = if (uniform != 0) IntArray(n) { uniform } else IntArray(n) { b.getInt(stsz.body + 12 + 4 * it) }
+                // Positions (stsc + stco/co64)
+                val stsc = stbl.first { it.type == "stsc" }
+                val sc = b.getInt(stsc.body + 4)
+                val co = stbl.firstOrNull { it.type == "stco" }; val co64 = stbl.firstOrNull { it.type == "co64" }
+                val chunks = b.getInt((co ?: co64!!).body + 4)
+                val offsets = LongArray(n); val desc = IntArray(n)
+                var s = 0; var e = 0
+                for (c in 0 until chunks) {
+                    while (e + 1 < sc && b.getInt(stsc.body + 8 + 12 * (e + 1)) - 1 <= c) e++
+                    val per = b.getInt(stsc.body + 8 + 12 * e + 4); val di = b.getInt(stsc.body + 8 + 12 * e + 8) - 1
+                    var o = if (co != null) b.getInt(co.body + 8 + 4 * c).toLong() and 0xFFFFFFFFL else b.getLong(co64!!.body + 8 + 8 * c)
+                    for (k in 0 until per) { if (s >= n) break; offsets[s] = o; desc[s] = di; o += sizes[s]; s++ }
+                }
+                if (s != n) throw IOException("${f.name} : index incohérent")
+                for (i in 0 until n) if (offsets[i] + sizes[i] > fileLen) throw IOException("${f.name} : données tronquées")
+                // Durées
+                val stts = stbl.first { it.type == "stts" }
+                val dts = LongArray(n); val dur = IntArray(n)
+                var i = 0; var t0 = 0L
+                for (k in 0 until b.getInt(stts.body + 4)) {
+                    val cnt = b.getInt(stts.body + 8 + 8 * k); val d = b.getInt(stts.body + 12 + 8 * k)
+                    repeat(cnt) { if (i < n) { dts[i] = t0; dur[i] = d; t0 += d.toLong() and 0xFFFFFFFFL; i++ } }
+                }
+                while (i < n) { dts[i] = t0; dur[i] = 0; i++ }
+                if (n > 1 && dur[n - 1] == 0) dur[n - 1] = dur[n - 2] // certains téléphones laissent une durée nulle à la dernière image
+                // Décalages d'affichage (images B)
+                var signed = false
+                val cts = stbl.firstOrNull { it.type == "ctts" }?.let { x ->
+                    signed = b.get(x.body).toInt() == 1
+                    val out = IntArray(n); var j = 0
+                    for (k in 0 until b.getInt(x.body + 4)) {
+                        val cnt = b.getInt(x.body + 8 + 8 * k); val v = b.getInt(x.body + 12 + 8 * k)
+                        repeat(cnt) { if (j < n) out[j++] = v }
+                    }
+                    out
+                }
+                val sync = stbl.firstOrNull { it.type == "stss" }?.let { x ->
+                    BooleanArray(n).also { arr -> for (k in 0 until b.getInt(x.body + 4)) { val idx = b.getInt(x.body + 8 + 4 * k) - 1; if (idx in 0 until n) arr[idx] = true } }
+                }
+                // Liste d'édition : décalage de la piste dans le film
+                var shift = 0L
+                t.firstOrNull { it.type == "edts" }?.let { ed -> boxes(b, ed.body, ed.end).firstOrNull { it.type == "elst" } }?.let { x ->
+                    val ev1 = b.get(x.body).toInt() == 1
+                    var p = x.body + 8; var empty = 0L
+                    for (k in 0 until b.getInt(x.body + 4)) {
+                        val d = if (ev1) b.getLong(p) else b.getInt(p).toLong() and 0xFFFFFFFFL
+                        val mt = if (ev1) b.getLong(p + 8) else b.getInt(p + 4).toLong()
+                        p += if (ev1) 20 else 12
+                        if (mt == -1L) empty += d else { shift = empty * 1_000_000 / movieTs - mt * 1_000_000 / ts; break }
+                    }
+                }
+                val stsd = stbl.first { it.type == "stsd" }
+                val entries = boxes(b, stsd.body + 8, stsd.end).map { raw(it) }
+                if (entries.isEmpty() || desc.any { it !in entries.indices }) throw IOException("${f.name} : description du codec illisible")
+                return Track(type, ts, matrix, w, h, lang, raw(hdlr), raw(minf.first { it.type == "vmhd" || it.type == "smhd" }), raw(minf.first { it.type == "dinf" }),
+                    entries, entries.map { codecKey(it) }, desc, sizes, offsets, dts, dur, cts, signed, sync, shift)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ écriture
+
+    private const val MOVIE_TS = 90_000L
+
+    private class OutTrack(val model: Track, val id: Int) {
+        val sizes = IntList(); val cts = IntList(); val sync = ArrayList<Boolean>()
+        val dts = LongList()
+        var lastDuration = 0
+        /** Position de chaque bloc continu (relative au début des données) et nombre d'images/sons par bloc. */
+        val chunkOffsets = LongList(); val chunkCounts = IntList(); val chunkDesc = IntList()
+        var hasCts = false; var allSync = true
+        /** Descriptions de codec réellement utilisées, sans doublon. */
+        val entries = ArrayList<ByteArray>(); private val keys = ArrayList<String>()
+        fun entry(t: Track, i: Int): Int = keys.indexOf(t.keys[i]).takeIf { it >= 0 } ?: run { keys += t.keys[i]; entries += t.entries[i]; keys.size - 1 }
+        /** Fin de la piste (ordre de décodage), en unités de sa base de temps. */
+        val end get() = if (dts.size == 0) Long.MIN_VALUE else dts[dts.size - 1] + lastDuration
+        fun shownFrom(): Long { var m = Long.MAX_VALUE; for (i in 0 until dts.size) m = minOf(m, dts[i] + cts[i]); return m }
+        fun shownTo(): Long { var m = Long.MIN_VALUE; for (i in 0 until dts.size) m = maxOf(m, dts[i] + cts[i] + if (i + 1 < dts.size) dts[i + 1] - dts[i] else lastDuration.toLong()); return m }
+    }
+
+    private class Writer(val group: List<Pair<Source, Long?>>, val target: File, val onProgress: (Int, Int) -> Unit) {
+        fun write(): Output {
+            val first = group.first().first
+            val outs = listOfNotNull(first.tracks.firstOrNull { it.type == "vide" }, group.firstNotNullOfOrNull { g -> g.first.tracks.firstOrNull { it.type == "soun" } })
+                .mapIndexed { i, t -> OutTrack(t, i + 1) }
+            // 1. Plan de copie et tables, morceau par morceau.
+            val copies = ArrayList<LongArray>() // [source, position, longueur]
+            var rel = 0L; var gaps = 0
+            var cursorUs = 0L           // fin de l'IMAGE déjà placée (c'est elle qui commence et finit chaque morceau)
+            var originUs: Long? = null  // position (manifeste) du premier morceau
+            var shiftUs = 0L            // passages manquants supprimés
+            group.forEachIndexed { gi, (src, start) ->
+                val video = src.tracks.first { it.type == "vide" }
+                val at = if (start == null) cursorUs else {
+                    if (originUs == null) originUs = start
+                    var t = start - originUs!! - shiftUs
+                    if (t - cursorUs > GAP_US) { shiftUs += t - cursorUs; gaps++; t = cursorUs } // morceaux manquants : on enchaîne
+                    maxOf(t, cursorUs - OVERLAP_US)
+                }
+                // Début du film de ce morceau, tel que sa première image AFFICHÉE tombe à « at ».
+                val base = at - video.shiftUs - video.shownFrom * 1_000_000 / video.timescale
+                val samples = ArrayList<IntArray>() // [piste de sortie, index]
+                outs.forEachIndexed { oi, o -> src.tracks.firstOrNull { it.type == o.model.type }?.let { t -> addTimes(o, t, base); for (k in t.sizes.indices) samples += intArrayOf(oi, k) } }
+                val offs = outs.map { o -> src.tracks.firstOrNull { it.type == o.model.type }?.offsets }
+                samples.sortWith(compareBy { offs[it[0]]!![it[1]] })
+                var run: LongArray? = null
+                var lastTrack = -1; var lastDesc = -1; var expected = -1L
+                val tracks = outs.map { o -> src.tracks.firstOrNull { it.type == o.model.type } }
+                for (smp in samples) {
+                    val oi = smp[0]; val k = smp[1]
+                    val o = outs[oi]; val t = tracks[oi]!!
+                    val size = t.sizes[k]; val off = t.offsets[k]; val de = o.entry(t, t.desc[k])
+                    if (oi == lastTrack && de == lastDesc && rel == expected) o.chunkCounts.inc() else { o.chunkOffsets.add(rel); o.chunkCounts.add(1); o.chunkDesc.add(de) }
+                    lastTrack = oi; lastDesc = de; expected = rel + size
+                    if (run != null && run[1] + run[2] == off) run[2] += size.toLong() else { run = longArrayOf(gi.toLong(), off, size.toLong()); copies += run }
+                    rel += size
+                }
+                cursorUs = maxOf(cursorUs, at + (video.shownTo - video.shownFrom) * 1_000_000 / video.timescale)
+            }
+            // 2. Index (moov) placé en tête : lecture immédiate, même à travers le réseau.
+            val ftyp = box("ftyp") { ascii("isom"); u32(0x200); ascii("isom"); ascii("iso2"); ascii("mp42") }
+            val size0 = moov(outs, 0).size
+            val dataStart = ftyp.size.toLong() + size0 + 16
+            val moov = moov(outs, dataStart)
+            check(moov.size == size0)
+            val part = File(target.path + ".part")
+            FileOutputStream(part).use { fos ->
+                val out = BufferedOutputStream(fos, 1 shl 20)
+                out.write(ftyp); out.write(moov)
+                DataOutputStream(out).apply { writeInt(1); writeBytes("mdat"); writeLong(16 + rel) }
+                val buf = ByteArray(1 shl 20)
+                var opened = -1; var raf: RandomAccessFile? = null
+                try {
+                    for ((s, pos, len) in copies.map { Triple(it[0].toInt(), it[1], it[2]) }) {
+                        if (s != opened) { raf?.close(); raf = RandomAccessFile(group[s].first.file, "r"); opened = s; onProgress(s + 1, group.size) }
+                        raf!!.seek(pos); var left = len
+                        while (left > 0) { val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n < 0) throw IOException("morceau raccourci pendant l'assemblage"); out.write(buf, 0, n); left -= n }
+                    }
+                } finally { raf?.close() }
+                out.flush(); fos.fd.sync()
+            }
+            // 3. Relecture de contrôle : le fichier produit doit être lisible et complet avant d'être publié.
+            val check = Source.read(part)
+            for (o in outs) {
+                val t = check.tracks.first { it.type == o.model.type }
+                if (t.sizes.size != o.sizes.size || t.dts.size != o.dts.size) { part.delete(); throw IOException("assemblage incohérent") }
+            }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) throw IOException("impossible d'écrire ${target.path}")
+            val v = first.tracks.first { it.type == "vide" }
+            return Output(target, check.endUs() / 1000, group.size, gaps, v.width ushr 16, v.height ushr 16)
+        }
+
+        /** Place les images/sons d'un morceau à leur position dans la prise. */
+        private fun addTimes(o: OutTrack, t: Track, baseUs: Long) {
+            val ts = o.model.timescale
+            fun conv(v: Long) = if (t.timescale == ts) v else v * ts / t.timescale
+            var start = Math.floorDiv((baseUs + t.shiftUs) * ts + 500_000, 1_000_000L)
+            if (o.dts.size > 0) {
+                val expected = o.end
+                // Le son sort en continu du même encodeur : un écart de quelques ms ne vient que des arrondis, on le gomme.
+                // L'écart est mesuré par rapport à la position absolue, il ne peut donc pas s'accumuler au fil des morceaux.
+                if (t.type == "soun" && abs(start - expected) <= ts * SNAP_MS / 1000) start = expected
+                if (start < o.dts[o.dts.size - 1] + 1) start = expected
+            }
+            if (t.cts != null) o.hasCts = true
+            if (t.sync != null) o.allSync = false
+            for (k in t.sizes.indices) {
+                o.sizes.add(t.sizes[k]); o.cts.add(conv((t.cts?.get(k) ?: 0).toLong()).toInt()); o.sync.add(t.sync?.get(k) ?: true)
+                o.dts.add(start + conv(t.dts[k]))
+            }
+            o.lastDuration = conv(t.durations.last().toLong()).toInt().coerceAtLeast(1)
+        }
+
+        private fun moov(outs: List<OutTrack>, dataStart: Long): ByteArray {
+            // Origine du film : la piste qui commence en premier.
+            val zeroUs = outs.filter { it.dts.size > 0 }.minOf { it.shownFrom() * 1_000_000 / it.model.timescale }
+            val lens = outs.map { o -> movieTicks(o, zeroUs) }
+            return box("moov") {
+                raw(box("mvhd") { full(1, 0); u64(0); u64(0); u32(MOVIE_TS); u64(lens.maxOf { it.first + it.second }); u32(0x00010000); u16(0x0100); u16(0); u64(0)
+                    intArrayOf(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000).forEach { u32(it.toLong() and 0xFFFFFFFFL) }; repeat(6) { u32(0) }; u32(outs.size + 1L) })
+                outs.forEachIndexed { i, o -> raw(trak(o, lens[i].first, lens[i].second, dataStart)) }
+            }
+        }
+
+        /** Retard de départ et durée d'une piste, en unités du film. */
+        private fun movieTicks(o: OutTrack, zeroUs: Long): Pair<Long, Long> {
+            val from = o.shownFrom()
+            return (from * 1_000_000 / o.model.timescale - zeroUs) * MOVIE_TS / 1_000_000 to (o.shownTo() - from) * MOVIE_TS / o.model.timescale
+        }
+
+        private fun trak(o: OutTrack, delay: Long, length: Long, dataStart: Long): ByteArray {
+            val t = o.model; val n = o.sizes.size; val base = o.dts[0]
+            return box("trak") {
+                raw(box("tkhd") { full(1, 7); u64(0); u64(0); u32(o.id.toLong()); u32(0); u64(delay + length); u64(0); u16(0); u16(if (t.type == "soun") 1 else 0)
+                    u16(if (t.type == "soun") 0x0100 else 0); u16(0); bytes(t.matrix); u32(t.width.toLong() and 0xFFFFFFFFL); u32(t.height.toLong() and 0xFFFFFFFFL) })
+                raw(box("edts") { raw(box("elst") {
+                    full(1, 0); u32(if (delay > 0) 2 else 1)
+                    if (delay > 0) { u64(delay); u64(-1); u16(1); u16(0) }
+                    u64(length); u64(o.shownFrom() - base); u16(1); u16(0)
+                }) })
+                raw(box("mdia") {
+                    raw(box("mdhd") { full(1, 0); u64(0); u64(0); u32(t.timescale); u64(o.end - base); u16(t.language); u16(0) })
+                    raw(t.hdlr)
+                    raw(box("minf") {
+                        raw(t.mediaHeader); raw(t.dinf)
+                        raw(box("stbl") {
+                            raw(box("stsd") { full(0, 0); u32(o.entries.size.toLong()); o.entries.forEach { raw(it) } })
+                            raw(box("stts") { full(0, 0)
+                                runs(n) { i -> if (i + 1 < n) o.dts[i + 1] - o.dts[i] else o.lastDuration.toLong() } })
+                            if (o.hasCts) raw(box("ctts") { full(if (t.ctsSigned) 1 else 0, 0); runs(n) { i -> o.cts[i].toLong() and 0xFFFFFFFFL } })
+                            if (!o.allSync) raw(box("stss") { full(0, 0); val s = o.sync.indices.filter { o.sync[it] }; u32(s.size.toLong()); s.forEach { u32(it + 1L) } })
+                            raw(box("stsc") { full(0, 0)
+                                val r = ArrayList<IntArray>()
+                                for (c in 0 until o.chunkCounts.size) if (r.isEmpty() || r.last()[1] != o.chunkCounts[c] || r.last()[2] != o.chunkDesc[c]) r += intArrayOf(c + 1, o.chunkCounts[c], o.chunkDesc[c])
+                                u32(r.size.toLong()); r.forEach { u32(it[0].toLong()); u32(it[1].toLong()); u32(it[2] + 1L) } })
+                            raw(box("stsz") { full(0, 0); u32(0); u32(n.toLong()); for (i in 0 until n) u32(o.sizes[i].toLong()) })
+                            raw(box("co64") { full(0, 0); u32(o.chunkOffsets.size.toLong()); for (i in 0 until o.chunkOffsets.size) u64(dataStart + o.chunkOffsets[i]) })
+                        })
+                    })
+                })
+            }
+        }
+    }
+
+    /** Un écart de plus d'une seconde entre deux morceaux = morceaux manquants. */
+    private const val GAP_US = 1_000_000L
+    private const val OVERLAP_US = 100_000L
+    private const val SNAP_MS = 60L
+
+    // ------------------------------------------------------------------ petits outils
+
+    private class Out(private val o: DataOutputStream) {
+        fun u16(v: Int) = o.writeShort(v)
+        fun u32(v: Long) = o.writeInt(v.toInt())
+        fun u64(v: Long) = o.writeLong(v)
+        fun ascii(s: String) = o.writeBytes(s)
+        fun bytes(b: ByteArray) = o.write(b)
+        fun raw(b: ByteArray) = o.write(b)
+        fun full(version: Int, flags: Int) = o.writeInt((version shl 24) or flags)
+        /** Table compressée (nombre, valeur) comme stts et ctts. */
+        fun runs(n: Int, value: (Int) -> Long) {
+            val r = ArrayList<LongArray>()
+            for (i in 0 until n) { val v = value(i); if (r.isNotEmpty() && r.last()[1] == v) r.last()[0]++ else r += longArrayOf(1, v) }
+            u32(r.size.toLong()); r.forEach { u32(it[0]); u32(it[1]) }
+        }
+    }
+
+    private fun box(type: String, content: Out.() -> Unit): ByteArray {
+        val body = ByteArrayOutputStream()
+        Out(DataOutputStream(body)).content()
+        val r = ByteArrayOutputStream(body.size() + 8)
+        DataOutputStream(r).apply { writeInt(body.size() + 8); writeBytes(type); write(body.toByteArray()) }
+        return r.toByteArray()
+    }
+
+    private class IntList { var size = 0; private var a = IntArray(1024)
+        fun add(v: Int) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v }
+        operator fun get(i: Int) = a[i]
+        fun inc() { a[size - 1]++ } }
+    private class LongList { var size = 0; private var a = LongArray(1024)
+        fun add(v: Long) { if (size == a.size) a = a.copyOf(size * 2); a[size++] = v }
+        operator fun get(i: Int) = a[i] }
+}

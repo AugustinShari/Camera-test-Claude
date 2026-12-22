@@ -51,6 +51,8 @@ internal val Mute = Color(0xFFAAB1BC)
 
 class MainActivity : ComponentActivity() {
     private var recordWhenReady = false
+    /** Écran affiché ; tenu par l'activité pour qu'un déclencheur ramène TOUJOURS à l'écran d'enregistrement. */
+    internal var screen by mutableStateOf("home")
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res[Manifest.permission.CAMERA] == true && recordWhenReady) startRecording()
@@ -63,6 +65,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         // Des vidéos d'une session précédente restent à envoyer ? On reprend l'envoi.
         if (!RecorderState.recording.value && RecorderService.instance == null) RecorderService.send(this, null)
+        // Premier lancement : choix du profil (sauf si un raccourci a déjà lancé un enregistrement).
+        if (savedInstanceState == null && Settings(this).profile.isEmpty() && intent?.action != ACTION_RECORD && !RecorderState.recording.value) screen = "profile"
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White, background = Bg, surface = Panel)) { App() } }
     }
 
@@ -71,6 +75,7 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         if (i?.action == ACTION_RECORD) {
             setIntent(Intent(this, MainActivity::class.java))
+            screen = "home" // jamais l'assistant ni les réglages par-dessus l'écran verrouillé
             // Seul un déclenchement d'enregistrement peut s'afficher par-dessus l'écran verrouillé (jamais les réglages ni l'historique).
             setShowWhenLocked(true); setTurnScreenOn(true)
             requestRecord()
@@ -131,16 +136,18 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun App() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    // Premier lancement : choix du profil (sauf si un raccourci a déjà lancé un enregistrement).
-    var screen by remember { mutableStateOf(if (Settings(ctx).profile.isEmpty() && !RecorderState.recording.value) "profile" else "home") }
+    val act = androidx.activity.compose.LocalActivity.current as MainActivity
+    val recording by RecorderState.recording.collectAsState()
+    val decoy by RecorderState.decoy.collectAsState()
+    // Une prise vient de démarrer (bouton d'accueil, tuile, raccourci) : montrer le bouton rouge et l'état, quel que soit l'écran ouvert.
+    LaunchedEffect(recording) { if (recording && !decoy) act.screen = "home" }
     Surface(Modifier.fillMaxSize(), color = Bg) {
-        when (screen) {
-            "profile" -> ProfileScreen { p -> screen = if (p.missing(Settings(ctx)).isNotEmpty()) "setup" else "home" }
-            "setup" -> SetupScreen(onDone = { screen = "home" }, onAdvanced = { screen = "settings" })
-            "settings" -> SettingsScreen(onBack = { screen = "home" }, onChangeProfile = { screen = "profile" }, onSetup = { screen = "setup" })
-            "history" -> HistoryScreen(onBack = { screen = "home" })
-            else -> HomeScreen(onSettings = { screen = "settings" }, onHistory = { screen = "history" }, onSetup = { screen = "setup" })
+        when (act.screen) {
+            "profile" -> ProfileScreen { p -> act.screen = if (p.missing(Settings(act)).isNotEmpty()) "setup" else "home" }
+            "setup" -> SetupScreen(onDone = { act.screen = "home" }, onAdvanced = { act.screen = "settings" })
+            "settings" -> SettingsScreen(onBack = { act.screen = "home" }, onChangeProfile = { act.screen = "profile" }, onSetup = { act.screen = "setup" })
+            "history" -> HistoryScreen(onBack = { act.screen = "home" })
+            else -> HomeScreen(onSettings = { act.screen = "settings" }, onHistory = { act.screen = "history" }, onSetup = { act.screen = "setup" })
         }
     }
 }
@@ -163,7 +170,6 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
     val waitingWifi by RecorderState.waitingWifi.collectAsState()
     val settings = remember { Settings(act) }
     var askPin by remember { mutableStateOf(false) }
-    var pinForSettings by remember { mutableStateOf(false) }
     var wasRecording by remember { mutableStateOf(recording) }
     LaunchedEffect(recording) {
         if (wasRecording && !recording) act.releaseLockScreen() // prise terminée (même arrêtée par le service)
@@ -191,15 +197,11 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
     }
 
     if (askPin) PinDialog(
-        dismiss = if (pinForSettings) "Annuler" else "Continuer à filmer",
-        onDismiss = { askPin = false; pinForSettings = false },
+        dismiss = "Continuer à filmer",
+        onDismiss = { askPin = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> {
-                    askPin = false; act.stopRecording()
-                    if (pinForSettings) { pinForSettings = false; act.unlockThen(onSettings) }
-                    null
-                }
+                pin == settings.stopPin -> { askPin = false; act.stopRecording(); null }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
                     askPin = false; RecorderState.decoy.value = true; null
@@ -217,9 +219,9 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
                 Profile.of(settings.profile)?.let { Text("Profil ${it.title}", color = Mute, fontSize = 13.sp) }
             }
             if (!showRecording) TextButton(onClick = { act.unlockThen(onHistory) }) { Text("Historique") }
-            // Pendant le faux arrêt, le bouton reste actif (sinon il trahirait l'enregistrement) mais exige le vrai code d'arrêt.
-            TextButton(onClick = { if (decoy) { pinForSettings = true; askPin = true } else act.unlockThen(onSettings) },
-                enabled = !recording || decoy) { Text("Réglages") }
+            // Pendant le faux arrêt, tout se comporte exactement comme après un vrai arrêt (une demande de code trahirait la prise) ;
+            // les réglages sensibles y restent de toute façon protégés par l'empreinte.
+            TextButton(onClick = { act.unlockThen(onSettings) }, enabled = !showRecording) { Text("Réglages") }
         }
         val status = when {
             showRecording -> "● Enregistrement ${fmt((now - startedAt) / 1000)} · $segments morceaux · $codec"
@@ -248,8 +250,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
                 if (missing.isNotEmpty()) {
                     Text("Encore ${if (missing.size == 1) "une étape" else "${missing.size} étapes"} pour être protégé :", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(missing.first().replaceFirstChar { it.uppercase() }, color = Mute, fontSize = 14.sp)
-                    // Pendant le faux arrêt : même écran que d'habitude, mais le vrai code est exigé avant d'ouvrir quoi que ce soit.
-                    Button(onClick = { if (decoy) { pinForSettings = true; askPin = true } else act.unlockThen(onSetup) }) { Text("Continuer avec l'assistant") }
+                    Button(onClick = { act.unlockThen(onSetup) }) { Text("Continuer avec l'assistant") }
                 } else Text("Touchez le bouton rouge pour filmer.\nMaintenez-le pour arrêter.", color = Mute, fontSize = 15.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 val dualOk = remember { CameraRecorder.dualSupported(act) }

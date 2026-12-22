@@ -24,8 +24,13 @@ class SegmentMuxer(
     private var expectAudio: Boolean,
     /** Si non nul : la prise ENTIÈRE est aussi écrite dans ce fichier unique (finalisé à l'arrêt). */
     private val wholeFile: File? = null,
-    private val onClosed: (File, Long) -> Unit,
+    /** Morceau terminé : fichier, position dans la prise (µs depuis la première image), durée (µs). */
+    private val onClosed: (File, Long, Long) -> Unit,
 ) {
+    /** Heure de la première image de la prise : origine des positions, pour recoller les morceaux au plus juste. */
+    private var originUs = -1L
+    /** Prochaine coupe : multiples fixes de la durée choisie, pour que la HD et la version légère se coupent aux mêmes instants, sans dérive. */
+    private var nextCutUs = 0L
     private class Seg(val muxer: MediaMuxer, val part: File, val startUs: Long, val v: Int, val a: Int) {
         var samples = 0
         var lastUs = startUs
@@ -73,7 +78,7 @@ class SegmentMuxer(
             }
             pendingOrientation?.let { orientation = it; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE }
             current = open(pts)
-        } else if (switching || (key && pts - cur.startUs >= segmentUs * 95 / 100)) {
+        } else if (switching || (key && pts >= nextCutUs)) {
             closeSeg(previous)
             previous = cur
             if (switching) {
@@ -152,6 +157,8 @@ class SegmentMuxer(
     }
 
     private fun open(startUs: Long): Seg {
+        if (originUs < 0) originUs = startUs
+        nextCutUs = originUs + cutAfter(startUs - originUs, segmentUs)
         if (index == 0) openWhole(startUs)
         // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
         if (whole != null && dir.usableSpace < 600L * 1024 * 1024) abandonWhole()
@@ -168,13 +175,18 @@ class SegmentMuxer(
         return Seg(m, part, startUs, v, a)
     }
 
+    companion object {
+        /** Instant de coupe suivant pour un morceau commençant à [at] (5 % de tolérance : une image clé un peu en avance suffit). */
+        internal fun cutAfter(at: Long, segmentUs: Long): Long { val tol = segmentUs / 20; return ((at + tol) / segmentUs + 1) * segmentUs - tol }
+    }
+
     private fun closeSeg(s: Seg?) {
         s ?: return
         val ok = runCatching { if (s.samples > 0) s.muxer.stop() }.isSuccess && s.samples > 0
         runCatching { s.muxer.release() }
         if (ok) {
             val done = File(s.part.path.removeSuffix(".part"))
-            if (s.part.renameTo(done)) onClosed(done, s.lastUs - s.startUs)
+            if (s.part.renameTo(done)) onClosed(done, s.startUs - originUs, s.lastUs - s.startUs)
         } else s.part.delete()
     }
 }

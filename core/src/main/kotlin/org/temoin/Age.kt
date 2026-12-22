@@ -27,6 +27,9 @@ object Age {
     private const val CHUNK = 64 * 1024
     private const val TAG = 16
 
+    /** Le fichier est chiffré pour une autre clé. */
+    class WrongKeyException : IllegalStateException("Aucune clé ne correspond à ce fichier")
+
     class Identity(val secret: ByteArray) {
         val publicKey: ByteArray = ByteArray(32).also { X25519.generatePublicKey(secret, 0, it, 0) }
         val recipient get() = Bech32.encode("age", publicKey)
@@ -109,7 +112,7 @@ object Age {
                 }
             }
         }
-        val fk = fileKey ?: error("Aucune clé ne correspond à ce fichier")
+        val fk = fileKey ?: throw WrongKeyException()
         val macLine = lines.last()
         val headerBytes = (lines.dropLast(1).joinToString("\n") + "\n---").toByteArray()
         require(hmac(hkdf(fk, ByteArray(0), "header", 32), headerBytes).contentEquals(b64d.decode(macLine.removePrefix("--- ")))) { "En-tête altéré" }

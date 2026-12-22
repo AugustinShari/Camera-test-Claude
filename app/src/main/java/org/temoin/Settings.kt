@@ -117,7 +117,22 @@ class Settings(context: Context) {
     var pcPin: String
         get() = p.getString("pc_pin", "") ?: ""
         set(v) = p.edit().putString("pc_pin", v.trim()).apply()
+    /** L'ordinateur relié assemble lui-même les morceaux (annoncé par le logiciel à partir de la version 1.3). */
+    var pcAssembles: Boolean
+        get() = p.getBoolean("pc_assembles", false)
+        set(v) = p.edit().putBoolean("pc_assembles", v).apply()
+
+    /** Change dès qu'une destination est modifiée, sans rien déchiffrer : permet de garder les connexions ouvertes. */
+    fun destinationSignature(): String = listOf("webdav_url", "webdav_user", "webdav_pass", "webdav_pin", "s3_endpoint", "s3_region", "s3_bucket",
+        "s3_access", "s3_secret", "pc_url", "pc_alt", "pc_user", "pc_pass", "pc_pin").joinToString("|") { p.getString(it, "") ?: "" }
+
     val pcConfigured get() = pcUrl.startsWith("https://")
+
+    /**
+     * Vrai dès que l'app est configurée (destination, code ou clé) : tout réglage sensible (destinations, clés de
+     * chiffrement, codes, proches à alerter) demande alors l'empreinte. Au tout premier réglage, rien à protéger encore.
+     */
+    val sensitive get() = storageConfigured || encrypt || stopPin.isNotEmpty()
 
     /** Destination retirée : ses identifiants et sa confiance (certificat) sont effacés du téléphone. */
     fun removeDestination(id: String) {

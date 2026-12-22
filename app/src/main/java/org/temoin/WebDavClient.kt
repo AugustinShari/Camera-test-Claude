@@ -16,7 +16,9 @@ import java.util.concurrent.TimeUnit
  * Droit d'écriture seul suffisant : l'app ne supprime jamais rien côté serveur (Q10C).
  */
 class WebDavClient(private val bases: List<String>, user: String, pass: String, pin: String = "",
-                   override val id: String = "webdav", override val label: String = "NAS / WebDAV") : Destination {
+                   override val id: String = "webdav", override val label: String = "NAS / WebDAV", assembles: Boolean = false) : Destination {
+    /** Le logiciel d'ordinateur annonce qu'il assemble lui-même les morceaux : inutile de lui envoyer aussi le fichier complet. */
+    @Volatile override var assembles: Boolean = assembles; private set
     constructor(baseUrl: String, user: String, pass: String, pin: String = "") : this(listOf(baseUrl), user, pass, pin)
 
     /** Adresse qui a répondu en dernier ; en cas de panne réseau, on essaie les autres (Wi-Fi local ↔ Tailscale). */
@@ -29,7 +31,11 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         var last: IOException? = null
         for (i in bases.indices) {
             val idx = (current + i) % bases.size
-            try { val r = block(bases[idx]); current = idx; return r }
+            try {
+                val r = block(bases[idx]); current = idx
+                (r as? okhttp3.Response)?.header("X-Temoin-Assemble")?.let { assembles = it == "1" }
+                return r
+            }
             catch (e: HttpException) { current = idx; throw e } // le serveur a répondu : inutile d'essayer ailleurs
             catch (e: IOException) { last = e }
         }
@@ -37,7 +43,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     }
 
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
-    private val http = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 15)
+    private val http = Tls.client(pin, timeoutS = 30, connectTimeoutS = if (bases.size > 1) 4 else 15)
+    override fun networkChanged() { http.connectionPool.evictAll() } // connexions liées à l'ancien réseau
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made = HashSet<String>()
 

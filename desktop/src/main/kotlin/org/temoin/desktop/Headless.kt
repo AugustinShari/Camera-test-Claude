@@ -1,0 +1,29 @@
+package org.temoin.desktop
+
+import org.temoin.Age
+import java.io.File
+
+/**
+ * Récepteur sans fenêtre, pour un ordinateur sans écran (mini-serveur, vieux PC, Raspberry Pi) :
+ *   Temoin --sans-fenetre [--reglages DOSSIER] [--dossier DOSSIER] [--port N] [--code] [--cle-fichier FICHIER]
+ * --code affiche le code d'appairage à coller dans l'app (il contient le mot de passe de réception).
+ */
+object Headless {
+    fun run(args: List<String>) {
+        fun opt(n: String) = args.indexOf(n).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        fun say(m: String) = println("${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m")
+        lateinit var assembler: Assembler
+        val receiver = Receiver(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), { assembler.onReceived(it) }, ::say)
+        opt("--dossier")?.let { receiver.folder = File(it).absoluteFile }
+        opt("--port")?.toIntOrNull()?.let { receiver.port = it }
+        assembler = Assembler({ receiver.folder }, ::say)
+        opt("--cle-fichier")?.let { f -> assembler.identities = File(f).readLines().filter { it.trim().uppercase().startsWith("AGE-SECRET-KEY-") }.map { Age.parseIdentity(it) } }
+        try { receiver.start() } catch (e: java.net.BindException) { say("Le port ${receiver.port} est déjà utilisé : Témoin est sans doute déjà ouvert."); kotlin.system.exitProcess(2) }
+        assembler.start()
+        val a = receiver.addresses()
+        say(if (a.isEmpty()) "Aucun réseau trouvé." else "Adresses : " + a.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" })
+        if ("--code" in args) println(receiver.pairingCode(a)) else say("Ajoutez --code pour afficher le code d'appairage à coller dans l'app.")
+        Runtime.getRuntime().addShutdownHook(Thread { receiver.stop(); assembler.stop() })
+        Thread.currentThread().join()
+    }
+}

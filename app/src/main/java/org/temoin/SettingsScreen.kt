@@ -136,24 +136,31 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var url by remember { mutableStateOf(s.webdavUrl) }
     var user by remember { mutableStateOf(s.webdavUser) }
-    var pass by remember { mutableStateOf(s.webdavPassword) }
+    var pass by remember { mutableStateOf("") } // jamais prérempli : le mot de passe enregistré ne doit pas partir vers une autre adresse
     var result by remember { mutableStateOf("") }
+    val gate = rememberGate { result = it }
     var certOffer by remember { mutableStateOf<Pair<String, String>?>(null) }
     var s3e by remember { mutableStateOf(s.s3Endpoint) }
     var s3r by remember { mutableStateOf(s.s3Region) }
     var s3b by remember { mutableStateOf(s.s3Bucket) }
     var s3a by remember { mutableStateOf(s.s3AccessKey) }
-    var s3s by remember { mutableStateOf(s.s3SecretKey) }
+    var s3s by remember { mutableStateOf("") }
     var s3result by remember { mutableStateOf("") }
     var recipient by remember { mutableStateOf("") }
     var keyMsg by remember { mutableStateOf("") }
     var seg by remember { mutableFloatStateOf(s.segmentSeconds.toFloat()) }
     var tsa by remember { mutableStateOf(s.tsaUrl) }
 
-    fun saveWebdav() {
+    /** Adresse changée → mot de passe à ressaisir. Toute modification demande l'empreinte une fois l'app configurée. */
+    fun saveWebdav(then: () -> Unit) {
         val u = url.trim()
-        if (Tls.hostOf(u) != Tls.hostOf(s.webdavUrl)) s.webdavPin = "" // autre serveur : l'ancienne confiance ne vaut plus
-        s.webdavUrl = u; s.webdavUser = user; s.webdavPassword = pass; onChanged()
+        val newHost = Tls.hostOf(u) != Tls.hostOf(s.webdavUrl) || !s.webdavConfigured
+        if (newHost && pass.isEmpty()) { result = "Nouvelle adresse : saisissez le mot de passe de ce serveur."; return }
+        gate.runIf(s.sensitive, "Modifier l'adresse du NAS") {
+            if (newHost) s.webdavPin = "" // autre serveur : l'ancienne confiance ne vaut plus
+            s.webdavUrl = u; s.webdavUser = user; if (pass.isNotEmpty()) s.webdavPassword = pass
+            pass = ""; onChanged(); then()
+        }
     }
     fun testWebdav() {
         result = "Test en cours…"
@@ -174,7 +181,7 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
                     Text("Si l'empreinte change un jour, l'app refusera la connexion et vous préviendra.", color = Mute, fontSize = 13.sp)
                 }
             },
-            confirmButton = { TextButton(onClick = { s.webdavPin = fp; certOffer = null; onChanged(); testWebdav() }) { Text("Faire confiance et réessayer") } },
+            confirmButton = { TextButton(onClick = { certOffer = null; gate.runIf(s.sensitive, "Faire confiance à ce serveur") { s.webdavPin = fp; onChanged(); testWebdav() } }) { Text("Faire confiance et réessayer") } },
             dismissButton = { TextButton(onClick = { certOffer = null }) { Text("Annuler") } })
     }
 
@@ -182,8 +189,8 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
         Section("Adresse WebDAV manuelle", "NAS, Nextcloud ou serveur : https://adresse:port/dossier")
         Field(url, { url = it }, "Adresse (https://…)", KeyboardType.Uri)
         Field(user, { user = it }, "Identifiant")
-        Field(pass, { pass = it }, "Mot de passe", KeyboardType.Password, secret = true)
-        Button(onClick = { saveWebdav(); testWebdav() }) { Text("Enregistrer et tester") }
+        Field(pass, { pass = it }, if (s.webdavConfigured) "Mot de passe (inchangé si vide)" else "Mot de passe", KeyboardType.Password, secret = true)
+        Button(onClick = { saveWebdav { testWebdav() } }) { Text("Enregistrer et tester") }
         if (result.isNotEmpty()) Text(result, color = Color.White, fontSize = 14.sp)
 
         Section("Stockage compatible S3", "MinIO, Garage, Backblaze B2, Cloudflare R2…")
@@ -193,11 +200,14 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
             Box(Modifier.weight(1f)) { Field(s3r, { s3r = it }, "Région") }
         }
         Field(s3a, { s3a = it }, "Clé d'accès")
-        Field(s3s, { s3s = it }, "Clé secrète", secret = true)
+        Field(s3s, { s3s = it }, if (s.s3Configured) "Clé secrète (inchangée si vide)" else "Clé secrète", secret = true)
         Button(onClick = {
-            s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; s.s3SecretKey = s3s; onChanged()
+            if (s3s.isEmpty() && (Tls.hostOf(s3e.trim()) != Tls.hostOf(s.s3Endpoint) || !s.s3Configured)) { s3result = "Saisissez la clé secrète de ce stockage."; return@Button }
+            gate.runIf(s.sensitive, "Modifier le stockage S3") {
+            s.s3Endpoint = s3e; s.s3Region = s3r; s.s3Bucket = s3b; s.s3AccessKey = s3a; if (s3s.isNotEmpty()) s.s3SecretKey = s3s; s3s = ""; onChanged()
             s3result = "Test en cours…"
             scope.launch { s3result = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == "s3" }.joinToString { it.test() }.ifEmpty { "Adresse, bucket et clé d'accès nécessaires" } } }
+            }
         }) { Text("Enregistrer et tester") }
         if (s3result.isNotEmpty()) Text(s3result, color = Color.White, fontSize = 14.sp)
 
@@ -205,7 +215,7 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
         Field(recipient, { recipient = it }, "Clé publique (age1…)")
         Button(enabled = recipient.isNotBlank(), onClick = {
             runCatching { Age.parseRecipient(recipient) }
-                .onSuccess { s.ageRecipients = (s.ageRecipients + recipient.trim()).distinct(); recipient = ""; keyMsg = "Clé ajoutée ✓"; onChanged() }
+                .onSuccess { gate.runIf(s.sensitive, "Ajouter une clé de chiffrement") { s.ageRecipients = (s.ageRecipients + recipient.trim()).distinct(); recipient = ""; keyMsg = "Clé ajoutée ✓"; onChanged() } }
                 .onFailure { keyMsg = it.message ?: "Clé invalide" }
         }) { Text("Ajouter") }
         if (keyMsg.isNotEmpty()) Text(keyMsg, color = Color.White, fontSize = 14.sp)

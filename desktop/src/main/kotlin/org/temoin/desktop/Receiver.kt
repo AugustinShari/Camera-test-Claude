@@ -2,6 +2,7 @@ package org.temoin.desktop
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpsConfigurator
+import com.sun.net.httpserver.HttpsParameters
 import com.sun.net.httpserver.HttpsServer
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x509.Extension
@@ -11,6 +12,7 @@ import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.File
+import java.io.IOException
 import java.math.BigInteger
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -23,17 +25,27 @@ import java.security.cert.X509Certificate
 import java.util.Base64
 import java.util.Date
 import java.util.Properties
-import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 
 /**
- * Récepteur pair à pair : un petit serveur WebDAV en HTTPS sur le réseau local. Le téléphone y envoie
- * ses vidéos exactement comme vers un NAS (même code, déjà testé). Volontairement en écriture seule :
- * pas de suppression possible, comme sur le NAS (un téléphone saisi ne peut rien effacer).
- * Certificat auto-signé créé au premier lancement ; le téléphone l'approuve par son empreinte.
+ * Récepteur pair à pair : un petit serveur WebDAV en HTTPS. Le téléphone y envoie ses vidéos exactement comme vers un NAS,
+ * par le Wi-Fi de la maison ou, de l'extérieur, par Tailscale.
+ *
+ * Volontairement en écriture seule : un téléphone volé ou saisi ne peut ni lire, ni lister, ni effacer, ni remplacer ce qui
+ * est déjà arrivé, et ne peut déposer que des vidéos et leurs manifestes, dans le seul dossier « Temoin ».
+ * Certificat auto-signé créé au premier lancement ; le téléphone n'accepte que lui (empreinte dans le QR code).
+ *
+ * Pensé pour un téléphone en mouvement : une connexion coupée net (4G perdue) est libérée au bout de 45 s au lieu
+ * d'occuper le récepteur pour toujours, et un envoi interrompu ne laisse jamais de fichier incomplet.
  */
-class Receiver(private val configDir: File, private val log: (String) -> Unit) {
+class Receiver(private val configDir: File, private val onReceived: (File) -> Unit = {}, private val log: (String) -> Unit) {
     private val props = Properties()
     private val propsFile = File(configDir, "recepteur.properties")
     private var server: HttpsServer? = null
@@ -57,7 +69,7 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
         get() = props.getProperty("port", "8443").toInt()
         set(v) { props["port"] = v.toString(); save() }
     var folder: File
-        get() = File(props.getProperty("folder", File(System.getProperty("user.home"), "Témoin").path))
+        get() = File(props.getProperty("folder", File(System.getProperty("user.home"), DEFAULT_FOLDER).path))
         set(v) { props["folder"] = v.path; save() }
     val running get() = server != null
 
@@ -92,7 +104,7 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
     /** Adresse à recopier sur le téléphone ; [tailscale] = joignable de partout (réseau Tailscale), sinon même Wi-Fi seulement. */
     data class Address(val url: String, val tailscale: Boolean)
 
-    fun addresses(): List<Address> {
+    fun addresses(tailscaleName: String? = Tailscale.status().let { if (it.state == Tailscale.State.CONNECTED) it.name else null }): List<Address> {
         val ips = NetworkInterface.getNetworkInterfaces().toList()
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .flatMap { it.inetAddresses.toList() }
@@ -100,7 +112,7 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
             .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isMulticastAddress && !it.isAnyLocalAddress }
         val main = primary()
         val list = ips.map { Address("https://${it.hostAddress}:$port", isTailscale(it)) }.toMutableList()
-        tailscaleName()?.let { list.add(0, Address("https://$it:$port", true)) }
+        tailscaleName?.let { list.add(0, Address("https://$it:$port", true)) }
         // Tailscale d'abord (marche partout), puis la carte réseau principale, puis les autres (machines virtuelles…).
         return list.distinctBy { it.url }
             .sortedBy { a -> if (a.tailscale) 0 else if (main != null && a.url.contains("//$main:")) 1 else 2 }.take(5)
@@ -118,20 +130,27 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
             return b.size == 4 && (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xC0) == 64
         }
 
-        /** Nom MagicDNS de cet ordinateur (ex. mon-pc.tail1234.ts.net), si la commande tailscale est disponible. */
-        fun tailscaleName(): String? = listOf("tailscale", "C:\\Program Files\\Tailscale\\tailscale.exe",
-            "/Applications/Tailscale.app/Contents/MacOS/Tailscale").firstNotNullOfOrNull { exe ->
-            runCatching {
-                val p = ProcessBuilder(exe, "status", "--json").redirectErrorStream(true).start()
-                if (!p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) { p.destroy(); return@runCatching null }
-                val j = org.json.JSONObject(p.inputStream.bufferedReader().readText())
-                j.optJSONObject("Self")?.optString("DNSName")?.trimEnd('.')?.takeIf { it.isNotBlank() && j.optString("BackendState") == "Running" }
-            }.getOrNull()
+        /** « Témoin », ou sans accent si le système ne les accepte pas (petit serveur sans réglage de langue). */
+        private val DEFAULT_FOLDER = if (runCatching { File("Témoin").toPath() }.isSuccess) "Témoin" else "Temoin"
+        /** Seul dossier où le téléphone peut écrire (même nom que sur un NAS). */
+        const val ROOT = "Temoin"
+        private const val TMP = ".reception"
+        private const val MAX_CONNECTIONS = 200
+        /** Le téléphone abandonne de son côté après 30 s sans réponse. */
+        private const val SILENCE_S = 45L
+        private const val SPACE_RESERVE = 500L * 1024 * 1024
+        private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")
+        private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest[\\w-]*\\.(json|tsr)")
+        private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (0..9).flatMap { listOf("COM$it", "LPT$it") }
+
+        init {
+            // À poser avant la première utilisation du serveur intégré de Java.
+            if (System.getProperty("jdk.httpserver.maxConnections") == null) System.setProperty("jdk.httpserver.maxConnections", MAX_CONNECTIONS.toString())
         }
     }
 
     /** Code d'appairage à scanner avec le téléphone (adresses, identifiants, empreinte du certificat). */
-    fun pairingCode(): String = org.temoin.PairingCode(user, password, fingerprint(), addresses().map { it.url }).encode()
+    fun pairingCode(addresses: List<Address> = addresses()): String = org.temoin.PairingCode(user, password, fingerprint(), addresses.map { it.url }).encode()
 
     /** Nouveau mot de passe : les téléphones déjà reliés devront scanner à nouveau le QR code. */
     fun newPassword() { props.remove("password"); val a = "abcdefghjkmnpqrstuvwxyz23456789"; val r = SecureRandom()
@@ -141,22 +160,81 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
         get() = props.getProperty("autostart", "true").toBoolean()
         set(v) { props["autostart"] = v.toString(); save() }
 
+    /** Une requête en cours : [waitingSince] = attente de données du téléphone depuis cet instant (0 = travail local, jamais interrompu). */
+    private class Work(val thread: Thread) { @Volatile var waitingSince = System.nanoTime() }
+    private val works = ConcurrentHashMap<Thread, Work>()
+    private var pool: ExecutorService? = null
+    private var guard: Thread? = null
+
+    @Synchronized
     fun start() {
         if (server != null) return
         val (ks, pass) = keyStore()
         val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, pass) }
         val ctx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
-        val s = HttpsServer.create(InetSocketAddress(port), 0)
-        s.httpsConfigurator = HttpsConfigurator(ctx)
-        s.executor = Executors.newFixedThreadPool(4)
-        s.createContext("/") { ex -> runCatching { handle(ex) }.onFailure { log("Erreur : ${it.message}"); runCatching { ex.sendResponseHeaders(500, -1) } }; ex.close() }
+        val s = HttpsServer.create(InetSocketAddress(port), 64)
+        s.httpsConfigurator = object : HttpsConfigurator(ctx) {
+            override fun configure(params: HttpsParameters) { params.setSSLParameters(ctx.defaultSSLParameters.apply { protocols = arrayOf("TLSv1.3") }) }
+        }
+        // Plus de fils que de connexions autorisées (voir init) : aucune demande n'est jamais refusée faute de fil libre.
+        val threads = ThreadPoolExecutor(0, MAX_CONNECTIONS + 16, 30, TimeUnit.SECONDS, SynchronousQueue()) { r -> Thread(r, "reception").apply { isDaemon = true } }
+        s.executor = Executor { task ->
+            threads.execute {
+                val w = Work(Thread.currentThread()); works[w.thread] = w
+                try { task.run() } finally { works.remove(w.thread) }
+            }
+        }
+        s.createContext("/") { ex ->
+            val w = works[Thread.currentThread()]; w?.waitingSince = 0
+            try { handle(ex, w) } catch (e: DiskError) {
+                log("Écriture impossible sur ${folder.path} : ${e.message}. Les vidéos attendent sur le téléphone.")
+                runCatching { ex.sendResponseHeaders(507, -1) }
+            } catch (e: Exception) {
+                // Connexion perdue pendant l'envoi : normal avec un téléphone en mouvement, il recommencera tout seul.
+                if (e !is IOException) log("Erreur : ${e.message}")
+                runCatching { ex.sendResponseHeaders(500, -1) }
+            }
+            w?.waitingSince = System.nanoTime()
+            ex.close()
+        }
         s.start()
-        server = s
+        server = s; pool = threads
         folder.mkdirs()
-        log("Récepteur démarré sur le port $port, dossier ${folder.path}")
+        val since = System.currentTimeMillis()
+        guard = Thread({
+            // Le port est à nous : aucun autre récepteur n'écrit ici, les restes d'anciens envois interrompus peuvent partir.
+            File(folder, ROOT).walkTopDown().maxDepth(3).filter { it.isFile && it.name.startsWith(".") && it.name.endsWith(TMP) && it.lastModified() < since - 60_000 }.forEach { it.delete() }
+            watch()
+        }, "surveillant").apply { isDaemon = true; start() }
+        log("Prêt à recevoir (port $port), dossier ${folder.path}")
     }
 
-    fun stop() { server?.stop(1); server = null; log("Récepteur arrêté") }
+    @Synchronized
+    fun stop() {
+        guard?.interrupt(); guard = null
+        server?.stop(1); pool?.shutdownNow(); pool = null
+        if (server != null) log("Réception arrêtée")
+        server = null
+    }
+
+    /** Ferme les connexions muettes depuis trop longtemps (y compris pendant l'établissement de la connexion sécurisée). */
+    private fun watch() {
+        while (!Thread.currentThread().isInterrupted) {
+            try { Thread.sleep(2_000) } catch (e: InterruptedException) { return }
+            val now = System.nanoTime()
+            for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > SILENCE_S * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
+        }
+    }
+
+    private class DiskError(cause: IOException) : Exception(cause.message, cause)
+
+    private val refused = ConcurrentHashMap<String, Int>()
+    private fun refused(ex: HttpExchange) {
+        val ip = ex.remoteAddress.address.hostAddress
+        if (refused.size > 1000) refused.clear()
+        val n = refused.merge(ip, 1, Int::plus)!!
+        if (n == 5 || n % 1000 == 0) log("Attention : $n demandes refusées depuis $ip (mauvais mot de passe). Si c'est votre téléphone, scannez à nouveau le QR code.")
+    }
 
     private fun authorized(ex: HttpExchange): Boolean {
         val h = ex.requestHeaders.getFirst("Authorization") ?: return false
@@ -174,65 +252,123 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
         return if (f == root || f.path.startsWith(root.path + File.separator)) f else null
     }
 
-    private fun handle(ex: HttpExchange) {
+    /** Nom acceptable : ni fichier caché (réservés au récepteur), ni caractère spécial, ni nom réservé de Windows. */
+    private fun goodName(n: String) = n.length in 1..120 && n.matches(NAME) && !n.startsWith(".") && !n.endsWith(".") &&
+        n.substringBefore('.').uppercase() !in RESERVED
+
+    /** Dossiers autorisés : Temoin/<prise>/<sous-dossier>. Fichiers : vidéos et manifestes seulement (jamais de programme ni de page web). */
+    private fun allowed(rel: List<String>, file: Boolean): Boolean {
+        if (rel.isEmpty() || rel[0] != ROOT || rel.size > 4 || !rel.all(::goodName)) return false
+        return !file || (rel.size >= 3 && rel.last().matches(FILE)) || (rel.size == 2 && rel[1] == "test-connexion.txt")
+    }
+
+    private fun handle(ex: HttpExchange, w: Work?) {
         if (!authorized(ex)) {
+            refused(ex)
             ex.responseHeaders.add("WWW-Authenticate", "Basic realm=\"Temoin\"")
             ex.sendResponseHeaders(401, -1); return
         }
+        ex.responseHeaders.add("X-Temoin-Assemble", "1") // cet ordinateur recolle lui-même les morceaux
         val f = resolve(ex.requestURI.rawPath) ?: run { ex.sendResponseHeaders(403, -1); return }
+        val rel = f.relativeTo(folder.canonicalFile).invariantSeparatorsPath.split('/').filter { it.isNotEmpty() }
         when (ex.requestMethod.uppercase()) {
             "HEAD", "OPTIONS" -> { ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1) }
             "PROPFIND" -> {
+                // Seul le dossier Temoin est montré : un téléphone volé n'apprend pas quels enregistrements sont ici.
+                if (rel.isNotEmpty() && rel != listOf(ROOT)) { ex.sendResponseHeaders(403, -1); return }
                 if (!f.exists()) { ex.sendResponseHeaders(404, -1); return }
-                val depth = ex.requestHeaders.getFirst("Depth") ?: "1"
                 val base = ex.requestURI.rawPath.let { if (it.endsWith("/")) it else "$it/" }
-                val children = if (depth != "0" && f.isDirectory) f.listFiles().orEmpty().sortedBy { it.name } else emptyList()
                 val xml = buildString {
                     append("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
-                    append(entry(base, f.isDirectory))
-                    children.forEach { append(entry(base + java.net.URLEncoder.encode(it.name, "UTF-8").replace("+", "%20") + if (it.isDirectory) "/" else "", it.isDirectory)) }
+                    append(entry(base, true))
+                    if (rel.isEmpty() && ex.requestHeaders.getFirst("Depth") != "0" && File(f, ROOT).isDirectory) append(entry("$base$ROOT/", true))
                     append("</D:multistatus>")
                 }.toByteArray()
                 ex.responseHeaders.add("Content-Type", "application/xml; charset=utf-8")
                 ex.sendResponseHeaders(207, xml.size.toLong()); ex.responseBody.use { it.write(xml) }
             }
             "MKCOL" -> when {
-                f.exists() -> ex.sendResponseHeaders(405, -1)
+                f.isDirectory -> ex.sendResponseHeaders(405, -1)
+                !allowed(rel, file = false) -> ex.sendResponseHeaders(403, -1)
                 f.parentFile?.isDirectory != true -> ex.sendResponseHeaders(409, -1)
-                f.mkdir() -> ex.sendResponseHeaders(201, -1)
+                f.mkdir() -> { if (rel.size == 2) log("Nouvel enregistrement : ${rel[1]}"); ex.sendResponseHeaders(201, -1) }
+                f.isDirectory -> ex.sendResponseHeaders(405, -1) // créé à l'instant par une autre connexion
                 else -> ex.sendResponseHeaders(500, -1)
             }
             "PUT" -> {
+                if (!allowed(rel, file = true)) { ex.sendResponseHeaders(403, -1); return }
                 if (f.isDirectory) { ex.sendResponseHeaders(405, -1); return }
                 if (f.parentFile?.isDirectory != true) { ex.sendResponseHeaders(409, -1); return }
-                val tmp = File(f.parentFile, ".${f.name}.reception")
-                ex.requestBody.use { input -> java.io.FileOutputStream(tmp).use { out -> input.copyTo(out); out.fd.sync() } }
-                if (!f.exists()) {
-                    if (!tmp.renameTo(f)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
-                    ex.sendResponseHeaders(201, -1)
-                    log("Reçu : ${f.relativeTo(folder.canonicalFile).path} (${f.length() / 1024} Ko)")
-                    return
-                }
-                // Le fichier existe déjà. Écriture seule : on ne perd JAMAIS une version déjà reçue.
-                if (sha256(tmp).contentEquals(sha256(f))) { tmp.delete(); ex.sendResponseHeaders(204, -1); return } // simple renvoi identique
-                val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())
-                val mutable = f.name.startsWith("manifest") || f.name == "test-connexion.txt"
-                if (mutable) {
-                    // Manifeste mis à jour pendant la prise : l'ancienne version est gardée à côté, la nouvelle prend sa place.
-                    f.renameTo(File(f.parentFile, ".versions-${f.name}.$stamp"))
-                    if (!tmp.renameTo(f)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
-                    ex.sendResponseHeaders(204, -1)
-                } else {
-                    // Vidéo différente sous le même nom : gardée À CÔTÉ, l'originale reste intacte (un téléphone saisi ne peut rien écraser).
-                    val alt = File(f.parentFile, "${f.name}.autre-version-$stamp")
-                    if (!tmp.renameTo(alt)) { tmp.delete(); ex.sendResponseHeaders(500, -1); return }
-                    ex.sendResponseHeaders(201, -1)
-                    log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${alt.name} (l'original est intact)")
-                }
+                ex.sendResponseHeaders(receive(ex, f, w), -1)
             }
-            else -> ex.sendResponseHeaders(405, -1) // DELETE, MOVE… refusés : réception en écriture seule
+            else -> ex.sendResponseHeaders(405, -1) // GET, DELETE, MOVE… refusés : réception en écriture seule
         }
     }
+
+    /** Reçoit un fichier en entier, puis le publie sous son nom d'un seul coup. Renvoie le code HTTP. */
+    private fun receive(ex: HttpExchange, f: File, w: Work?): Int {
+        val length = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull() ?: return 411
+        if (f.parentFile.usableSpace - length < SPACE_RESERVE) {
+            if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
+            return 507
+        }
+        // Nom provisoire unique : après une coupure, l'ancien envoi et le nouveau peuvent se chevaucher sans se mélanger.
+        val tmp = File(f.parentFile, ".${f.name}.${java.lang.Long.toHexString(rng.nextLong())}$TMP")
+        try {
+            val md = MessageDigest.getInstance("SHA-256")
+            var n = 0L
+            java.io.FileOutputStream(tmp).use { out ->
+                val b = ByteArray(1 shl 16); val input = ex.requestBody
+                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
+                try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
+            }
+            if (n != length) return 400
+            return synchronized(publishLock) { publish(f, tmp, md.digest(), n, ex.remoteAddress.address.hostAddress) }
+        } finally { tmp.delete() }
+    }
+
+    private fun publish(f: File, tmp: File, sha: ByteArray, bytes: Long, from: String): Int {
+        val manifest = f.name.startsWith("manifest") || f.name == "test-connexion.txt"
+        var code = 201; var note = ""; var dst = f
+        if (f.exists()) {
+            if (f.length() == bytes && sha256(f).contentEquals(sha)) return 204 // simple renvoi identique (confirmation perdue en route)
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())
+            if (manifest) {
+                // Manifeste complété pendant la prise : remplacé. S'il ne prolonge pas le précédent, l'ancien est gardé à côté.
+                code = 204
+                if (f.name != "test-connexion.txt" && !continues(f, tmp)) { val old = File(f.parentFile, ".versions-${f.name}.$stamp"); f.renameTo(old); note = "  (ancienne version gardée : ${old.name})" }
+            } else {
+                // Vidéo différente sous le même nom : gardée À CÔTÉ, l'originale reste intacte (un téléphone saisi ne peut rien écraser).
+                dst = File(f.parentFile, "${f.name}.autre-version-$stamp"); note = "  (contenu différent de l'original, qui reste intact)"
+                log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${dst.name} (l'original est intact)")
+            }
+        }
+        runCatching { java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
+            .onFailure { return 500 }
+        // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : heure d'arrivée et empreinte de chaque fichier.
+        if (f.name != "test-connexion.txt") runCatching {
+            val session = generateSequence(f.parentFile) { it.parentFile }.first { it.parentFile?.name == ROOT }
+            File(session, "journal-reception.txt").appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(
+                java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), dst.relativeTo(session).invariantSeparatorsPath, bytes,
+                sha.joinToString("") { "%02x".format(it) }, from, note))
+        }
+        onReceived(dst)
+        return code
+    }
+
+    /** Vrai si le manifeste [new] ne fait que prolonger [old] (mêmes morceaux, mêmes empreintes, plus d'autres). */
+    private fun continues(old: File, new: File): Boolean = runCatching {
+        if (!old.name.endsWith(".json")) return false
+        val a = org.json.JSONObject(old.readText()); val b = org.json.JSONObject(new.readText())
+        val x = a.getJSONArray("segments"); val y = b.getJSONArray("segments")
+        a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") && y.length() >= x.length() &&
+            (!a.has("finishedAtMs") || b.has("finishedAtMs")) && (a.optJSONArray("complete")?.length() ?: 0) <= (b.optJSONArray("complete")?.length() ?: 0) &&
+            (0 until x.length()).all { i -> x.getJSONObject(i).let { p -> y.getJSONObject(i).let { q -> p.getString("file") == q.getString("file") && p.getString("sha256") == q.getString("sha256") && p.getString("chain") == q.getString("chain") } } }
+    }.getOrDefault(false)
+
+    private val publishLock = Any()
+    private val rng = SecureRandom()
+    @Volatile private var fullWarned = System.nanoTime() - 120_000_000_000L
 
     private fun sha256(f: File): ByteArray {
         val md = MessageDigest.getInstance("SHA-256")

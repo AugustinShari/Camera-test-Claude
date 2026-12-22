@@ -21,23 +21,28 @@ class ProofChain(
     private val manifest = File(manifestDir, manifestName)
     private val segments = JSONArray()
     private val complete = JSONArray()
+    private var finishedAtMs = 0L
+    private var writtenAt = 0L
     private var chain = ByteArray(32)
 
     val manifestFile get() = manifest
 
     @Synchronized
-    fun add(segment: File, durationUs: Long): File {
+    fun add(segment: File, startUs: Long, durationUs: Long): File {
         val h = sha256(segment)
         chain = MessageDigest.getInstance("SHA-256").run { update(chain); update(h); digest() }
         segments.put(JSONObject().apply {
             put("file", segment.relativeTo(manifestDir).invariantSeparatorsPath)
             put("bytes", segment.length())
+            put("startUs", startUs) // position exacte dans la prise, pour que l'ordinateur recolle son et image au plus juste
             put("durationMs", durationUs / 1000)
             put("sha256", h.hex())
             put("chain", chain.hex())
             put("closedAtMs", System.currentTimeMillis())
         })
-        return write()
+        // Le manifeste est réécrit en entier : à chaque morceau au début, puis moins souvent quand il grossit (50 Ko/s au plus),
+        // sinon une prise de 3 h écrirait des gigaoctets dans la mémoire du téléphone. finish() écrit toujours la version finale.
+        return if (System.currentTimeMillis() - writtenAt >= manifest.length() / 50) write() else manifest
     }
 
     @Synchronized
@@ -53,6 +58,10 @@ class ProofChain(
         return write()
     }
 
+    /** Prise terminée : plus aucun morceau ne sera ajouté. L'ordinateur sait alors s'il a tout reçu et peut assembler. */
+    @Synchronized
+    fun finish(): File { if (segments.length() == 0) return manifest; finishedAtMs = System.currentTimeMillis(); return write() }
+
     private fun write(): File {
         val doc = JSONObject().apply {
             put("app", "Témoin ${BuildConfig.VERSION_NAME}")
@@ -62,10 +71,12 @@ class ProofChain(
             put("algorithm", "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls")
             put("segments", segments)
             if (complete.length() > 0) put("complete", complete)
+            if (finishedAtMs > 0) put("finishedAtMs", finishedAtMs)
         }
         val tmp = File(manifestDir, manifest.name + ".part")
         tmp.writeText(doc.toString(2))
         tmp.renameTo(manifest)
+        writtenAt = System.currentTimeMillis()
         return manifest
     }
 
