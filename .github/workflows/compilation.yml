@@ -21,8 +21,20 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+      # Sans eux, les tests d'assemblage et de chiffrement seraient sautés en silence.
+      - name: Outils des tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg age > /dev/null && ffmpeg -version | head -1 && age --version
       - name: Tests et compilation
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease :core:test :desktop:test
+      - name: Aucun test d'assemblage sauté
+        run: |
+          python3 - <<'FIN'
+          import glob, re, sys
+          sautes = [(m[1], m[2]) for f in glob.glob('*/build/test-results/**/*.xml', recursive=True)
+                    for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<skipped', open(f).read())]
+          print('tests sautés :', sautes)
+          sys.exit(any('Assembler' in c or 'Mp4Join' in c or 'Age' in c for _, c in sautes))
+          FIN
       - name: Nom de l'APK
         id: v
         run: echo "name=temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"

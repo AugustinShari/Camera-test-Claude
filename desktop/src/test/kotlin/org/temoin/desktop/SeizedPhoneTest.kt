@@ -35,6 +35,7 @@ class SeizedPhoneTest {
         /** Image (contenu décodé) → « vrai3 », « faux2 »… : dit exactement d'où vient chaque image d'une vidéo assemblée. */
         private val origin = HashMap<String, String>()
         @BeforeClass @JvmStatic fun prepare() {
+            assumeTrue("ffmpeg absent", runCatching { sh("ffmpeg", "-version") }.isSuccess)
             media = createTempDirectory("temoin-media").toFile()
             for ((name, size, src) in listOf(Triple("vrai", "320x180", "testsrc2"), Triple("leger", "160x90", "testsrc2"), Triple("faux", "320x180", "mandelbrot"))) {
                 File(media, name).mkdirs()
