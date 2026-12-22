@@ -34,11 +34,11 @@ enum class Profile(val key: String, val title: String, val summary: String, val 
 
     /** Ce qu'il reste à faire pour que le profil protège vraiment (affiché dans les réglages). */
     fun missing(s: Settings): List<String> = buildList {
-        if (!s.storageConfigured) add("configurer au moins une destination (NAS, ordinateur ou S3)")
+        if (!s.storageConfigured) add("relier votre ordinateur ou votre NAS")
         if (this@Profile == PROTEGE) {
             if (!s.encrypt) add("créer votre clé de secours (chiffrement)")
             if (s.stopPin.isEmpty()) add("choisir un code d'arrêt")
-            if (s.alertNumbers.isBlank()) add("indiquer les numéros de vos proches pour l'alerte (facultatif)")
+            if (s.alertNumbers.isBlank()) add("choisir un proche à alerter (facultatif)")
         }
     }
 

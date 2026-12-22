@@ -136,16 +136,17 @@ private fun App() {
     var screen by remember { mutableStateOf(if (Settings(ctx).profile.isEmpty() && !RecorderState.recording.value) "profile" else "home") }
     Surface(Modifier.fillMaxSize(), color = Bg) {
         when (screen) {
-            "profile" -> ProfileScreen { p -> screen = if (p.missing(Settings(ctx)).isNotEmpty()) "settings" else "home" }
-            "settings" -> SettingsScreen(onBack = { screen = "home" }, onChangeProfile = { screen = "profile" })
+            "profile" -> ProfileScreen { p -> screen = if (p.missing(Settings(ctx)).isNotEmpty()) "setup" else "home" }
+            "setup" -> SetupScreen(onDone = { screen = "home" }, onAdvanced = { screen = "settings" })
+            "settings" -> SettingsScreen(onBack = { screen = "home" }, onChangeProfile = { screen = "profile" }, onSetup = { screen = "setup" })
             "history" -> HistoryScreen(onBack = { screen = "home" })
-            else -> HomeScreen(onSettings = { screen = "settings" }, onHistory = { screen = "history" })
+            else -> HomeScreen(onSettings = { screen = "settings" }, onHistory = { screen = "history" }, onSetup = { screen = "setup" })
         }
     }
 }
 
 @Composable
-private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
+private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: () -> Unit) {
     val act = androidx.activity.compose.LocalActivity.current as MainActivity
     val recording by RecorderState.recording.collectAsState()
     val startedAt by RecorderState.startedAt.collectAsState()
@@ -190,6 +191,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
     }
 
     if (askPin) PinDialog(
+        dismiss = if (pinForSettings) "Annuler" else "Continuer à filmer",
         onDismiss = { askPin = false; pinForSettings = false },
         onPin = { pin ->
             when {
@@ -240,9 +242,20 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit) {
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) { Text("Changer de caméra") }
                 else Text("Avant + arrière", color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color(0x99000000)).padding(6.dp))
-            } else
-                Text("L'aperçu apparaît pendant l'enregistrement.\nRaccourcis : tuile « Filmer », widget, appui long sur l'icône.",
-                    color = Mute, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center).padding(24.dp))
+            } else Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val missing = remember(recording) { Profile.of(settings.profile)?.missing(settings).orEmpty().filter { !it.contains("facultatif") } }
+                if (missing.isNotEmpty()) {
+                    Text("Encore ${if (missing.size == 1) "une étape" else "${missing.size} étapes"} pour être protégé :", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Text(missing.first().replaceFirstChar { it.uppercase() }, color = Mute, fontSize = 14.sp)
+                    // Pendant le faux arrêt : même écran que d'habitude, mais le vrai code est exigé avant d'ouvrir quoi que ce soit.
+                    Button(onClick = { if (decoy) { pinForSettings = true; askPin = true } else act.unlockThen(onSetup) }) { Text("Continuer avec l'assistant") }
+                } else Text("Touchez le bouton rouge pour filmer.\nMaintenez-le pour arrêter.", color = Mute, fontSize = 15.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                val dualOk = remember { CameraRecorder.dualSupported(act) }
+                var cam by remember { mutableStateOf(if (settings.dualCamera && dualOk) "deux" else if (settings.useFrontCamera) "avant" else "arriere") }
+                CameraChoice(cam, dualOk) { c -> cam = c; settings.dualCamera = c == "deux"; settings.useFrontCamera = c == "avant" }
+            }
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -298,21 +311,26 @@ private fun CameraPreview() {
     }, modifier = Modifier.fillMaxSize())
 }
 
+/** Codes et clés : ni capture d'écran, ni enregistrement d'écran, ni aperçu dans les applis récentes. */
+internal val SecureDialog = androidx.compose.ui.window.DialogProperties(securePolicy = androidx.compose.ui.window.SecureFlagPolicy.SecureOn)
+
 @Composable
-private fun PinDialog(onDismiss: () -> Unit, onPin: (String) -> String?) {
+internal fun PinDialog(title: String = "Code d'arrêt", message: String? = null, confirm: String = "Arrêter",
+                       dismiss: String = "Annuler", onDismiss: () -> Unit, onPin: (String) -> String?) {
     var pin by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest = onDismiss,
-        title = { Text("Code d'arrêt") },
+    AlertDialog(onDismissRequest = onDismiss, properties = SecureDialog,
+        title = { Text(title) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                message?.let { Text(it) }
                 OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(8) }, singleLine = true, label = { Text("Code") },
                     visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                 msg?.let { Text(it, color = Color(0xFFFFB4AB)) }
             }
         },
-        confirmButton = { TextButton(onClick = { msg = onPin(pin); pin = "" }) { Text("Arrêter") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Continuer à filmer") } })
+        confirmButton = { TextButton(onClick = { msg = onPin(pin); pin = "" }, enabled = pin.isNotEmpty()) { Text(confirm) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(dismiss) } })
 }
 
 private fun fmt(s: Long) = "%02d:%02d".format(s / 60, s % 60)

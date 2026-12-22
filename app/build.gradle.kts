@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// ./gradlew -Pcaptures … : rend chaque écran en image, hors appareil (contrôle visuel, tâche GitHub « captures »).
+val captures = providers.gradleProperty("captures").isPresent
+
 android {
     namespace = "org.temoin"
     compileSdk = 36
@@ -11,8 +14,8 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.7.0"
+        versionCode = 12
+        versionName = "0.8.0"
     }
     // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
     // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.
@@ -30,6 +33,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlin { jvmToolchain(21) }
+    if (captures) {
+        testOptions { unitTests { isIncludeAndroidResources = true } }
+        sourceSets.getByName("test").java.srcDir("src/captures/java")
+    }
     buildFeatures { compose = true; buildConfig = true }
     // Builds reproductibles (F-Droid) : pas de métadonnées de dépendances dans l'APK
     dependenciesInfo { includeInApk = false; includeInBundle = false }
@@ -38,6 +45,14 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
+    if (captures) {
+        testImplementation("org.robolectric:robolectric:4.16")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi:1.46.1")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.46.1")
+        testImplementation(platform("androidx.compose:compose-bom:2025.10.01"))
+        testImplementation("androidx.compose.ui:ui-test-junit4")
+        debugImplementation("androidx.compose.ui:ui-test-manifest")
+    }
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.17.0")
@@ -50,7 +65,12 @@ dependencies {
     // Cryptographie (age : X25519, ChaCha20-Poly1305, HKDF) et horodatage RFC 3161 — licence MIT
     implementation(project(":core")) // chiffrement age partagé avec le logiciel d'ordinateur
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
-    implementation("com.google.zxing:core:3.5.3") // QR code de la clé de secours (Apache-2.0)
+    implementation("com.google.zxing:core:3.5.3") // QR codes : clé de secours et appairage (Apache-2.0)
+    // Lecteur de QR code intégré (sans service Google) : aperçu et analyse d'images
+    val camerax = "1.7.0"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517") // vraie implémentation pour les tests JVM (Android fournit la sienne)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

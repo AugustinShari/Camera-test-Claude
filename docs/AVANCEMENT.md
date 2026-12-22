@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.7.0 (app) / 1.1.0 (ordinateur).
+Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.8.0 (app) / 1.2.0 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -44,12 +44,18 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   `morceaux/`, `morceaux-avant/`, `version-legere/`, `manifest*.json`, `manifest*.tsr`.
 - Modules : `core` (age, JVM partagé), `app` (Android), `desktop` (Compose Desktop : Receiver = serveur WebDAV HTTPS
   en écriture seule, Verifier = empreintes + RFC 3161 + déchiffrement + rapport HTML). Tests : `:core:test :desktop:test`.
+- Demande du 22/12 : app la plus simple possible, AUCUNE adresse à taper, assistant pour chaque sauvegarde et déclencheur,
+  code d'arrêt modifiable seulement avec l'empreinte digitale lue par le téléphone (BiometricPrompt système, jamais par l'app).
 - Prochaine étape : n° 6, direct RTMPS (YouTube, Twitch…).
 - Limites connues : racine FreeTSA à ajouter par l'utilisateur dans ~/.temoin/autorites (sinon horodatage « à confirmer ») ;
   caméra perdue définitivement : le morceau en cours est fermé et envoyé, le son seul n'est pas enregistré ensuite.
 - Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Pair à pair hors réseau local : Tailscale (choix utilisateur du 21/12) : adresses 100.64.0.0/10 et MagicDNS reconnues des deux côtés.
 
 ## Journal
+- 0.8.0 / ordinateur 1.2.0 (en cours) : SetupScreen (assistant), appairage de l'ordinateur par QR code (core/PairingCode, plusieurs
+  adresses), NasFinder (recherche du NAS sur le Wi-Fi + choix du dossier), BioGate (empreinte pour codes, chiffrement,
+  retrait de destination ; nouvelle empreinte ajoutée → ancien code exigé), Triggers (widget, tuile, raccourci ajoutés par l'app),
+  proches choisis dans les contacts, réglages simplifiés + « Avancé » replié. Captures d'écran : tâche CI « captures ».
 - 0.7.0 / ordinateur 1.1.0 : Tailscale ; audit complet (29 constats confirmés, tous corrigés) : écran verrouillé limité à la prise,
   horloge son/image unique, rotation caméra avant, micro absent ou perdu, caméra perdue (reconnexion), démarrage raté nettoyé,
   prises qui se chevauchent, faux arrêt (réglages et historique), alerte avec position fraîche, S3 robuste, erreurs HTTP

@@ -26,8 +26,8 @@ object Tls {
         .apply { init(null as KeyStore?) }.trustManagers.filterIsInstance<X509TrustManager>().first()
 
     /** Client HTTP : certificats reconnus par Android, OU le certificat épinglé. */
-    fun client(pin: String, timeoutS: Long = 60): OkHttpClient {
-        val b = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
+    fun client(pin: String, timeoutS: Long = 60, connectTimeoutS: Long = 15): OkHttpClient {
+        val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS)
             .writeTimeout(timeoutS, TimeUnit.SECONDS).readTimeout(timeoutS, TimeUnit.SECONDS).retryOnConnectionFailure(true)
         if (pin.isBlank()) return b.build()
         val sys = systemTrust()
@@ -64,6 +64,32 @@ object Tls {
         val c = OkHttpClient.Builder().sslSocketFactory(ctx.socketFactory, tm).connectTimeout(10, TimeUnit.SECONDS).build()
         runCatching { c.newCall(Request.Builder().url(url).head().build()).execute().close() }
         seen?.let { fingerprint(it) to it.subjectX500Principal.name }
+    }.getOrNull()
+
+    /** Ce que répond un appareil du réseau local (recherche automatique du NAS). */
+    class Identity(val fingerprint: String, val subject: String, val status: Int, val dav: Boolean, val realm: String?)
+
+    /**
+     * Interroge un appareil trouvé sur le Wi-Fi SANS lui envoyer d'identifiant : le certificat est accepté ici
+     * uniquement pour lire son empreinte et savoir s'il parle WebDAV. Les identifiants ne partent ensuite
+     * qu'avec [client] et l'empreinte approuvée par l'utilisateur.
+     */
+    @android.annotation.SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
+    fun identify(url: String, timeoutMs: Long = 2500): Identity? = runCatching {
+        var seen: X509Certificate? = null
+        val tm = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = throw CertificateException()
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) { seen = chain.firstOrNull() }
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }
+        val c = OkHttpClient.Builder().sslSocketFactory(ctx.socketFactory, tm).hostnameVerifier { _, _ -> true }
+            .callTimeout(timeoutMs, TimeUnit.MILLISECONDS).followRedirects(false).build()
+        c.newCall(Request.Builder().url(url).header("Depth", "0").method("PROPFIND", null).build()).execute().use { r ->
+            val cert = seen ?: return@runCatching null
+            Identity(fingerprint(cert), cert.subjectX500Principal.name, r.code, r.header("DAV") != null,
+                r.header("WWW-Authenticate")?.let { h -> Regex("realm=\"([^\"]*)\"").find(h)?.groupValues?.get(1) })
+        }
     }.getOrNull()
 
     fun isCertError(msg: String) = listOf("CertPathValidator", "Trust anchor", "SSLHandshake", "SSLPeerUnverified", "Hostname").any { msg.contains(it, true) }

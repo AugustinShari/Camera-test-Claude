@@ -122,6 +122,17 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
         }
     }
 
+    /** Code d'appairage à scanner avec le téléphone (adresses, identifiants, empreinte du certificat). */
+    fun pairingCode(): String = org.temoin.PairingCode(user, password, fingerprint(), addresses().map { it.url }).encode()
+
+    /** Nouveau mot de passe : les téléphones déjà reliés devront scanner à nouveau le QR code. */
+    fun newPassword() { props.remove("password"); val a = "abcdefghjkmnpqrstuvwxyz23456789"; val r = SecureRandom()
+        props["password"] = (1..12).map { a[r.nextInt(a.length)] }.joinToString(""); save() }
+
+    var autoStart: Boolean
+        get() = props.getProperty("autostart", "true").toBoolean()
+        set(v) { props["autostart"] = v.toString(); save() }
+
     fun start() {
         if (server != null) return
         val (ks, pass) = keyStore()

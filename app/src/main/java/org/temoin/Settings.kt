@@ -87,6 +87,10 @@ class Settings(context: Context) {
     var alertNumbers: String
         get() = p.getString("alert_numbers", "") ?: ""
         set(v) = p.edit().putString("alert_numbers", v.trim()).apply()
+    /** Noms des proches, dans le même ordre que [alertNumbers] (affichage seulement). */
+    var alertNames: List<String>
+        get() = (p.getString("alert_names", "") ?: "").lines().filter { it.isNotBlank() }
+        set(v) = p.edit().putString("alert_names", v.joinToString("\n")).apply()
     var alertMessage: String
         get() = p.getString("alert_msg", null) ?: "J'ai besoin d'aide, je filme ce qui se passe. Ma position :"
         set(v) = p.edit().putString("alert_msg", v).apply()
@@ -100,6 +104,10 @@ class Settings(context: Context) {
     var pcUrl: String
         get() = p.getString("pc_url", "") ?: ""
         set(v) = p.edit().putString("pc_url", v.trim().trimEnd('/')).apply()
+    /** Autres adresses du même ordinateur (Wi-Fi local, Tailscale) : la première qui répond est utilisée. */
+    var pcAltUrls: List<String>
+        get() = (p.getString("pc_alt", "") ?: "").lines().filter { it.startsWith("https://") }
+        set(v) = p.edit().putString("pc_alt", v.joinToString("\n")).apply()
     var pcUser: String
         get() = p.getString("pc_user", "temoin") ?: "temoin"
         set(v) = p.edit().putString("pc_user", v.trim()).apply()
@@ -110,6 +118,15 @@ class Settings(context: Context) {
         get() = p.getString("pc_pin", "") ?: ""
         set(v) = p.edit().putString("pc_pin", v.trim()).apply()
     val pcConfigured get() = pcUrl.startsWith("https://")
+
+    /** Destination retirée : ses identifiants et sa confiance (certificat) sont effacés du téléphone. */
+    fun removeDestination(id: String) {
+        when (id) {
+            "webdav" -> { webdavUrl = ""; webdavUser = ""; webdavPassword = ""; webdavPin = "" }
+            "pc" -> { pcUrl = ""; pcAltUrls = emptyList(); pcPassword = ""; pcPin = "" }
+            "s3" -> { s3Endpoint = ""; s3Bucket = ""; s3AccessKey = ""; s3SecretKey = "" }
+        }
+    }
 
     val webdavConfigured get() = webdavUrl.startsWith("https://") || webdavUrl.startsWith("http://")
     val s3Configured get() = s3Endpoint.startsWith("http") && s3Bucket.isNotEmpty() && s3AccessKey.isNotEmpty() &&

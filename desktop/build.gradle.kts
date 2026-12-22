@@ -16,6 +16,7 @@ dependencies {
     implementation(compose.material3)
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
     implementation("org.json:json:20250517")
+    implementation("com.google.zxing:core:3.5.3") // QR code d'appairage (Apache-2.0)
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
@@ -26,7 +27,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Temoin"
-            packageVersion = "1.1.0"
+            packageVersion = "1.2.0"
             description = "Témoin : réception, vérification et déchiffrement des vidéos"
             vendor = "Projet Témoin (open source, MPL-2.0)"
             licenseFile.set(rootProject.file("LICENSE"))

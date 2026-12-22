@@ -15,26 +15,45 @@ import java.util.concurrent.TimeUnit
  * Gratuit, sans API payante : seulement des requêtes HTTP(S) standard.
  * Droit d'écriture seul suffisant : l'app ne supprime jamais rien côté serveur (Q10C).
  */
-class WebDavClient(private val baseUrl: String, user: String, pass: String, pin: String = "",
+class WebDavClient(private val bases: List<String>, user: String, pass: String, pin: String = "",
                    override val id: String = "webdav", override val label: String = "NAS / WebDAV") : Destination {
+    constructor(baseUrl: String, user: String, pass: String, pin: String = "") : this(listOf(baseUrl), user, pass, pin)
+
+    /** Adresse qui a répondu en dernier ; en cas de panne réseau, on essaie les autres (Wi-Fi local ↔ Tailscale). */
+    private var current: Int
+        get() = (lastGood[bases] ?: 0).coerceIn(bases.indices)
+        set(v) { lastGood[bases] = v } // partagé entre les instances : pas de nouvel essai sur une adresse morte à chaque envoi
+    private val baseUrl get() = bases[current]
+
+    private fun <T> onBase(block: (String) -> T): T {
+        var last: IOException? = null
+        for (i in bases.indices) {
+            val idx = (current + i) % bases.size
+            try { val r = block(bases[idx]); current = idx; return r }
+            catch (e: HttpException) { current = idx; throw e } // le serveur a répondu : inutile d'essayer ailleurs
+            catch (e: IOException) { last = e }
+        }
+        throw last ?: IOException("aucune adresse configurée")
+    }
+
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
-    private val http = Tls.client(pin)
+    private val http = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 15)
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made = HashSet<String>()
 
-    private fun req(path: String) = Request.Builder().url("$baseUrl/$path").apply { auth?.let { header("Authorization", it) } }
+    private fun req(base: String, path: String) = Request.Builder().url("$base/$path").apply { auth?.let { header("Authorization", it) } }
 
     /** Crée les dossiers parents (MKCOL), en ignorant ceux qui existent déjà. */
     override fun ensureDir(path: String) {
         var acc = ""
         for (part in path.split('/').filter { it.isNotEmpty() }) {
             acc = if (acc.isEmpty()) part else "$acc/$part"
-            if (acc in made) continue
-            http.newCall(req("$acc/").method("MKCOL", null).build()).execute().use { r ->
+            if ("$baseUrl/$acc" in made) continue
+            onBase { base -> http.newCall(req(base, "$acc/").method("MKCOL", null).build()).execute() }.use { r ->
                 // 201 créé ; 405 existe déjà ; 301 redirection vers le dossier existant
                 if (r.code !in listOf(201, 405, 301) && !r.isSuccessful) throw HttpException(r.code, "MKCOL $acc : HTTP ${r.code}")
             }
-            made += acc
+            made += "$baseUrl/$acc"
         }
     }
 
@@ -44,7 +63,7 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
             file.name.endsWith(".mp4") -> "video/mp4"
             else -> "application/octet-stream"
         }
-        http.newCall(req(remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute().use { r ->
+        onBase { base -> http.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
         }
     }
@@ -65,7 +84,29 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
     }
 
     /** Test de configuration, avec un diagnostic compréhensible en cas d'échec. */
-    override fun test(): String = runCatching {
+    override fun test(): String {
+        // Plusieurs adresses (ordinateur) : une seule qui répond suffit.
+        var last = "Échec : aucune adresse configurée"
+        for (i in bases.indices) {
+            current = i
+            last = testCurrent()
+            if (!last.startsWith("Échec")) return last
+        }
+        return last
+    }
+
+    /** Dossiers visibles à la racine de cette adresse (assistant NAS). */
+    fun listFolders(): List<String> {
+        val (code, names) = propfind("$baseUrl/", 1)
+        when (code) {
+            207 -> return names
+            401 -> throw HttpException(401, "Identifiant ou mot de passe refusé par le NAS")
+            403 -> throw HttpException(403, "Ce compte n'a pas le droit d'utiliser WebDAV sur le NAS")
+            else -> throw HttpException(code, "Le NAS répond, mais pas comme un serveur WebDAV (HTTP $code)")
+        }
+    }
+
+    private fun testCurrent(): String = runCatching {
         val (code, _) = propfind("$baseUrl/", 0)
         when (code) {
             207 -> {}
@@ -83,10 +124,13 @@ class WebDavClient(private val baseUrl: String, user: String, pass: String, pin:
             else -> return "Échec : le serveur répond (HTTP $code) mais pas comme un serveur WebDAV. Vérifiez que WebDAV est activé et le numéro de port."
         }
         ensureDir(ROOT)
-        http.newCall(req("$ROOT/test-connexion.txt").put("Témoin : connexion OK".toRequestBody("text/plain".toMediaType())).build())
+        http.newCall(req(baseUrl, "$ROOT/test-connexion.txt").put("Témoin : connexion OK".toRequestBody("text/plain".toMediaType())).build())
             .execute().use { r -> if (!r.isSuccessful) throw IOException("écriture refusée (HTTP ${r.code})") }
         "Connexion réussie : fichier test écrit dans $ROOT/"
     }.getOrElse { "Échec : ${it.message}" }
 
-    companion object { const val ROOT = "Temoin" }
+    companion object {
+        const val ROOT = "Temoin"
+        private val lastGood = java.util.concurrent.ConcurrentHashMap<List<String>, Int>()
+    }
 }
