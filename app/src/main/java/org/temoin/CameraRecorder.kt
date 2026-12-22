@@ -472,6 +472,8 @@ class CameraRecorder(
     private fun startAudio() {
         val rate = 48_000
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        // Blocs d'un dixième de seconde : chacun coûte plusieurs échanges avec un service d'Android, et trop de petits blocs saturent un téléphone lent.
+        val block = maxOf(minBuf, rate * 2 / 10)
         fun open(bytes: Int): AudioRecord? = runCatching {
             AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bytes)
         }.getOrNull()?.let { r -> if (r.state == AudioRecord.STATE_INITIALIZED) r else { r.release(); null } }
@@ -481,7 +483,7 @@ class CameraRecorder(
         val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, minBuf * 4)
+            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(minBuf * 4, block))
         }
         fun encoder(): MediaCodec {
             val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
@@ -493,15 +495,20 @@ class CameraRecorder(
         fun clock(startUs: Long) = SoundClock(rate, (audioRecord?.bufferSizeInFrames ?: 0).coerceAtLeast(minBuf * 2) * 1_000_000L / rate, startUs)
         fun feed(aenc: MediaCodec) {
             var clock = clock(nowUs()); var refused = 0; var slowestUs = 0L
-            val tmp = ByteArray(minBuf)
+            val tmp = ByteArray(block)
             fun give(n: Int, waitedUs: Long, waitUs: Long) {
                 val pts = clock.stamp(n / 2, nowUs(), waitedUs) // avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son
-                val t = nowUs(); val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
-                slowestUs = maxOf(slowestUs, nowUs() - t); if (idx < 0) { refused++; return }
-                val ib = aenc.getInputBuffer(idx)
-                if (ib == null) { aenc.queueInputBuffer(idx, 0, 0, pts, 0); return }
-                ib.clear(); val len = minOf(n, ib.remaining()); ib.put(tmp, 0, len)
-                aenc.queueInputBuffer(idx, 0, len, pts, 0)
+                var done = 0
+                while (done < n) { // un encodeur peut n'accepter qu'une partie du bloc à la fois
+                    val t = nowUs(); val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
+                    slowestUs = maxOf(slowestUs, nowUs() - t); if (idx < 0) { refused++; return }
+                    val at = pts + done / 2 * 1_000_000L / rate
+                    val ib = aenc.getInputBuffer(idx); val len = minOf(n - done, ib?.capacity() ?: 0) and -2
+                    if (ib == null || len == 0) { aenc.queueInputBuffer(idx, 0, 0, at, 0); return }
+                    ib.clear(); ib.put(tmp, done, len)
+                    aenc.queueInputBuffer(idx, 0, len, at, 0)
+                    done += len
+                }
             }
             while (running) {
                 val asked = nowUs()
@@ -532,10 +539,11 @@ class CameraRecorder(
         fun urgent() = runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
         audioThreads += thread(name = "audio-feed") {
             urgent()
+            val writer = java.util.concurrent.Executors.newSingleThreadExecutor { job -> Thread({ urgent(); job.run() }, "audio-write").apply { isDaemon = true } }
             var next: MediaCodec? = first
             while (next != null) {
                 val aenc: MediaCodec = next
-                val drainer = thread(name = "audio-drain") { urgent(); drain(aenc, null, muxers) }
+                val drainer = thread(name = "audio-drain") { urgent(); drain(aenc, null, muxers, writer) }
                 runCatching { feed(aenc) }.onFailure { if (running) { Log.w("Temoin", "son", it); onError("Son interrompu : reprise automatique, l'image continue") } }
                 drainer.join(LAST_FRAMES_MS)
                 runCatching { aenc.stop() }; runCatching { aenc.release() }
@@ -543,6 +551,7 @@ class CameraRecorder(
                 while (running && next == null) { Thread.sleep(1_000); next = runCatching { encoder() }.getOrNull() }
                 if (next != null && running) onError(null)
             }
+            writer.shutdown(); writer.awaitTermination(LAST_FRAMES_MS, java.util.concurrent.TimeUnit.MILLISECONDS) // stop() attend ce fil avant de fermer les fichiers
         }
     }
 
@@ -570,12 +579,12 @@ class CameraRecorder(
     }
 
     /** Vide un encodeur (image si [video] est donné, son sinon). Ne laisse sortir aucune erreur : elle fermerait l'app en pleine prise. */
-    private fun drain(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>) {
+    private fun drain(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor? = null) {
         // L'encodeur peut être arrêté à tout instant par un autre fil : chacun de ses appels peut alors échouer.
-        try { drainLoop(codec, video, target) } catch (e: Exception) { Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
+        try { drainLoop(codec, video, target, writer) } catch (e: Exception) { Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
     }
 
-    private fun drainLoop(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>) {
+    private fun drainLoop(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor?) {
         val info = MediaCodec.BufferInfo()
         var askedUs = 0L
         var idle = 0
@@ -590,7 +599,12 @@ class CameraRecorder(
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         if (video != null) { video.lastImageNs = System.nanoTime(); video.imageNs = video.lastImageNs; info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
-                        for (m in target) {
+                        if (video == null && writer != null) {
+                            // Écrit par un autre fil : fermer un morceau ou attendre le disque ne doit pas retenir l'encodeur du son, donc le micro.
+                            val sound = ByteArray(info.size); buf.position(info.offset); buf.get(sound)
+                            val at = MediaCodec.BufferInfo().apply { set(0, sound.size, info.presentationTimeUs, info.flags) }
+                            writer.execute { for (m in target) runCatching { m.writeAudio(java.nio.ByteBuffer.wrap(sound), at) }.onFailure { Log.e("Temoin", "mux", it) } }
+                        } else for (m in target) {
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
                                 .onFailure { Log.e("Temoin", "mux", it) }
