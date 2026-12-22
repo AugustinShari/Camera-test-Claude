@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, version 0.9.0 (app) / 1.3.0 (ordinateur).
+Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, version 0.9.1 (app) / 1.3.1 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -17,6 +17,7 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, ver
 | 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
 | 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) |
 | 3 bis | Demande du 22/12 : failles corrigées, pair à pair entre réseaux différents (Tailscale) testé en fiabilité et sécurité, une seule vidéo par enregistrement sur l'ordinateur | fait (0.9.0 / 1.3.0), éprouvé sur banc simulé (outils/banc), pas encore sur de vrais appareils |
+| 3 ter | Demande du 22/12 : clé de signature privée, et application durcie contre les attaques | fait (0.9.1 / 1.3.1). Reste à l'utilisateur : créer sa clé (`outils/signature/LISEZMOI.md`) |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | fait (0.5.0) : choix au 1er lancement, liste « à faire » dans les réglages |
 | 5 | Historique local des prises et de leur état d'envoi | fait (0.6.0) |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
@@ -33,7 +34,12 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   (à réinstaller dans une nouvelle session : cmdline-tools depuis dl.google.com, puis
   `sdkmanager "platforms;android-36" "build-tools;36.0.0"`), `echo sdk.dir=/opt/android-sdk > local.properties`.
 - Vérifier : `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :core:test :desktop:test` (0 échec, 0 erreur lint attendus).
-  L'APK livré est `app/build/outputs/apk/release/app-release.apk` (non débogable, signé avec la clé de test publique).
+  L'APK livré est `app/build/outputs/apk/release/app-release.apk` (non débogable, signé avec la clé de test publique, jamais distribué).
+- Signature : `outils/signature/LISEZMOI.md`. L'APK publié est signé par la tâche `publication` avec le secret `CLE_SIGNATURE` ; sans lui, rien n'est
+  publié. Ne JAMAIS manipuler la vraie clé ici (ni conversation, ni conteneur, ni dépôt). Quand l'utilisateur donne l'empreinte, l'écrire dans
+  `outils/signature/empreinte.txt`.
+- Changer une bibliothèque : mettre à jour les empreintes avec `./gradlew --write-verification-metadata sha256 <tâches habituelles>`, relire la
+  différence, garder `verify-metadata` à false.
   **Toujours lancer lint avant de pousser** (une erreur lint a bloqué la compilation en ligne de 84c4215 à 6cb4a77), puis regarder
   `gh run list` jusqu'au bout, Mac compris. Ne pas pousser deux fois de suite : la nouvelle compilation annule la précédente.
 - Banc d'essai réseau : `outils/banc/LISEZMOI.md` (installer.sh, puis banc.py et securite.py ; /opt/banc disparaît avec le conteneur).
@@ -94,7 +100,22 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   les passages HD sont rangés à côté.
 - Android : essais automatiques sur Android 11 et 16 (`android.py`, `android_reseaux.py`), voir `outils/banc/LISEZMOI.md`.
 
+## Durcissement du 22/12 (0.9.1 / 1.3.1)
+Audit par cinq agents : « preuve » et « réseau » terminés, trois arrêtés avant la fin (téléphone, ordinateur, saisie), domaines revus à partir de
+leurs traces. Règles à ne pas défaire :
+- le rapport ne dit « complet » que si tout est contrôlé, nomme ce que personne ne garantit, et rien d'envoyé après coup ne rend suspecte une vraie prise ;
+- nom d'une prise : date + `_` + 8 caractères au hasard (dossier impossible à deviner). L'ordinateur n'accepte que ce format et l'ancien ;
+- aucune autorisation propre à l'app dans le manifeste (elle bloquerait la mise à jour vers la clé privée) ;
+- filmer depuis l'extérieur : seul `QuickRecordActivity` (non exporté) y mène, avec un jeton (`Settings.triggerToken`) ;
+- certificat approuvé = le seul accepté, même face à un certificat reconnu par Android ; identité changée = aucun bouton pour accepter d'un geste ;
+- `CodeGuard` : le code de contrainte ne remet pas le compteur à zéro ; prises « retirées » sous la contrainte gardées cachées (`RecorderState.hide`) ;
+- un `.tsr` n'est gardé que si sa signature est juste (il n'est jamais redemandé) ; réponses des serveurs lues avec une limite de taille ;
+- `Gate` : la place d'un inconnu qui traîne est donnée au nouveau venu ; IPv6 publique refusée, un réseau IPv6 = un appareil ;
+- QR code : adresse Tailscale 100.x, le nom seulement à défaut (il peut être redonné à une autre machine, et le chercher le révèle au Wi-Fi) ;
+- `Assembler.joinable` : un morceau piégé est écarté, jamais toute la prise bloquée.
+
 ## Journal
+- 0.9.1 / ordinateur 1.3.1 : clé de signature privée (rotation v3), bibliothèques à empreinte contrôlée, publication attestée, et le durcissement ci-dessus.
 - 0.9.0 / ordinateur 1.3.0 : assemblage automatique sur l'ordinateur (HD, comblée par la version légère), onglet « Mes enregistrements »,
   règles de confiance contre un téléphone saisi, portier, disque plein annoncé, envoi à deux voies, adresses essayées ensemble,
   connexions muettes détectées, aide Tailscale des deux côtés, liaison directe ou relayée affichée, banc d'essai réseau et attaques,

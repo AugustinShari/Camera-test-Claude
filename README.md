@@ -20,7 +20,9 @@ Tout se trouve sur la page [Dernière version de test](https://github.com/August
 | Mac (puce Apple) | `Temoin-ordinateur-macOS.dmg` |
 | Ordinateur Linux (Debian, Ubuntu) | `Temoin-ordinateur-Linux.deb` |
 
-Ces fichiers ne sont pas signés (les certificats sont payants) : le téléphone et l'ordinateur demandent une confirmation à l'installation.
+L'application Android est signée avec une clé privée : Android refuse toute mise à jour qui ne vient pas d'elle. Pour la toute première
+installation, comparez l'empreinte affichée sur la page avec celle de votre APK ([comment vérifier](outils/signature/LISEZMOI.md#vérifier-ce-que-lon-installe)).
+Les logiciels d'ordinateur ne sont pas signés (ces certificats sont payants) : Windows et Mac demandent une confirmation.
 
 ## Relier le téléphone à l'ordinateur
 
@@ -55,31 +57,39 @@ Sur un ordinateur sans écran : `Temoin --sans-fenetre --code` affiche le code �
 |---|---|
 | Téléphone volé, saisi ou détruit | Ce qui est arrivé ne peut plus être lu, modifié ni effacé depuis le téléphone, même avec le mot de passe. Un faux envoi est refusé ou rangé à part. |
 | Quelqu'un écoute le réseau | Tout est chiffré (HTTPS, et Tailscale en plus). L'application n'envoie rien à un serveur dont elle ne reconnaît pas le certificat. |
-| Appareil pirate sur le Wi-Fi de l'ordinateur | Il ne peut rien lire. S'il inonde l'ordinateur de connexions, l'envoi ralentit un peu mais continue. |
+| Un appareil se fait passer pour votre ordinateur ou votre NAS | Seul le certificat approuvé est accepté. L'application vous prévient que l'identité a changé, et n'envoie rien. |
+| Appareil pirate sur le Wi-Fi de l'ordinateur | Il ne peut rien lire. S'il inonde l'ordinateur de connexions, l'envoi ralentit un peu mais continue, même si l'ordinateur vient de redémarrer. |
+| Fausse mise à jour de Témoin | Refusée par Android, sauf si elle est signée avec votre clé privée. Un téléphone resté en version 0.9.0 n'est protégé qu'après sa mise à jour. |
+| Autre application malveillante sur le téléphone | Elle ne peut ni lancer une prise, ni lire les vidéos, ni recouvrir l'écran de Témoin (à partir d'Android 12). |
 | On vous force à arrêter | Un code de contrainte fait croire à l'arrêt ; l'enregistrement et l'envoi continuent. Voir plus bas. |
 | Changer le code d'arrêt, les destinations ou la clé | Demande l'empreinte digitale, lue par le téléphone lui-même. |
+| Quelqu'un essaie des codes au hasard | Cinq essais, puis une attente de 30 secondes qui s'allonge jusqu'à 5 minutes. La prise continue. |
 | **Ordinateur** volé ou piraté | **Non protégé**, sauf si vous activez le chiffrement dans l'application. |
 | Téléphone saisi **pendant** la prise | Ce qui est envoyé après la saisie peut être faux. Le journal de l'ordinateur donne l'heure d'arrivée de chaque morceau. |
 
 **Le faux arrêt, en pratique.** Pendant la prise, un appui long sur le bouton rouge demande un code. Votre *code d'arrêt* arrête vraiment.
 Votre *code de contrainte* affiche l'écran d'une app à l'arrêt alors que la prise continue ; l'historique la montre comme terminée. Si on vous
-oblige à la retirer du téléphone, entrez ce même code : l'écran fait semblant, rien n'est effacé. Pour arrêter ensuite, refaites un appui long sur le bouton et entrez votre code d'arrêt. Limite d'Android, qu'aucune application ne peut lever : le **point
+oblige à la retirer du téléphone, entrez ce même code : l'écran fait semblant, rien n'est effacé. Elle reste cachée jusqu'à ce que vous entriez votre code d'arrêt. Pour arrêter ensuite, refaites un appui long sur le bouton et entrez votre code d'arrêt. Limite d'Android, qu'aucune application ne peut lever : le **point
 vert** de la caméra, en haut de l'écran, et la notification permanente restent visibles. Quelqu'un qui les connaît peut comprendre.
 
-**Ce que ces protections ne font pas.** Celui qui tient votre téléphone déverrouillé et connaît le mot de passe de l'ordinateur peut y envoyer
+**Ce que ces protections ne font pas.** Aucune application ne résiste à toutes les attaques. Un téléphone piraté en profondeur (logiciel
+espion, accès « root ») voit tout ce que vous voyez. Celui qui observe le réseau ne lit rien, mais peut deviner qu'un envoi est en cours.
+Sur un NAS ou un cloud, un compte qui a le droit d'écraser des fichiers permet d'écraser vos vidéos : seul l'ordinateur l'interdit toujours.
+Celui qui tient votre téléphone déverrouillé et connaît le mot de passe de l'ordinateur peut y envoyer
 un faux enregistrement entier, ou remplir le disque (500 Mo restent toujours libres). Il ne peut pas toucher à ce qui est déjà arrivé, et le
-journal de l'ordinateur montre l'heure de chaque arrivée. La clé qui signe l'application est pour l'instant publique : n'installez que les
-fichiers venant de la page ci-dessus.
+journal de l'ordinateur montre l'heure de chaque arrivée.
 
 Chaque morceau porte une empreinte SHA-256 enchaînée à la précédente, et l'ensemble est daté par une autorité d'horodatage (RFC 3161).
-L'onglet « Vérifier et déchiffrer » produit un rapport lisible par un tiers.
+L'onglet « Vérifier et déchiffrer » produit un rapport lisible par un tiers : il nomme chaque morceau que le téléphone n'a pas garanti, et ce qui
+manque, au lieu de dire seulement « intact » ou « suspect ».
 
 ## Essais du pair à pair
 
 - **Réseau** : un téléphone en 4G et un ordinateur derrière une box, simulés, avec le vrai Tailscale et le vrai code d'envoi : coupures,
-  changement de réseau, 4G faible, téléphone détruit, et sept familles d'attaques.
+  changement de réseau, 4G faible, téléphone détruit, et huit familles d'attaques.
 - **Android** : à chaque modification, l'application est installée sur un Android 11 et un Android 16 virtuels, reliée au vrai logiciel
   d'ordinateur, et filme pendant des coupures. On vérifie que la vidéo reçue contient toutes les images filmées et se lit d'un bout à l'autre.
+- **Mises à jour** : sur Android 11, 13 et 16, la version 0.9.0 est mise à jour sans rien perdre, et sept fausses installations sont refusées.
 
 Résultats et limites dans [`outils/banc`](outils/banc/LISEZMOI.md).
 
@@ -100,6 +110,9 @@ les empreintes (`manifest.json`) et l'horodatage (`manifest.tsr`). Les vidéos c
 ./gradlew :desktop:run                               # logiciel d'ordinateur
 ./gradlew testDebugUnitTest lintDebug :core:test :desktop:test
 ```
+
+L'APK que vous compilez est signé avec une clé de test : il ne s'installe pas par-dessus la version publiée. Chaque bibliothèque est comparée
+à l'empreinte notée dans `gradle/verification-metadata.xml` ; une bibliothèque remplacée arrête la compilation.
 
 L'état du développement et la suite prévue sont dans [docs/AVANCEMENT.md](docs/AVANCEMENT.md).
 

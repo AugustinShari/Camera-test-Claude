@@ -55,6 +55,7 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | Appareil inconnu sur le même Wi-Fi que l'ordinateur, sans le mot de passe (`wifi`) | ✔ aucune demande sans mot de passe valable n'est acceptée<br>✔ anciennes versions de TLS refusées<br>✔ rien n'est servi sans chiffrement<br>✔ force brute : 8 essais/s au plus, soit 1.6e+09 ans pour trouver le mot de passe<br>✔ l'ordinateur signale les essais dans son journal |
 | Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement (`saturation`) | ✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 1.9 s (57110 connexions hostiles) |
 | Même inondation, mais depuis vingt adresses à la fois, le téléphone étant lui aussi sur ce Wi-Fi, sans Tailscale (`saturation_wifi`) | ✔ avant l'attaque, le téléphone est reconnu par l'ordinateur<br>✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 0.8 s (55862 connexions hostiles, 300 gardées à la fin) |
+| Même inondation depuis vingt adresses, l'ordinateur venant de redémarrer : il ne reconnaît pas encore le téléphone (`saturation_inconnu`) | ✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 0.7 s (57472 connexions hostiles, 300 gardées à la fin) |
 | Téléphone volé ou saisi : l'attaquant a le mot de passe et vise un enregistrement déjà arrivé (`vole`) | ✔ point de départ : enregistrement complet et assemblé<br>✔ rien ne peut être lu ni listé<br>✔ 15 fichiers déjà arrivés (vidéo assemblée comprise) : aucun modifié, déplacé ou effacé<br>✔ les faux envois sont soit refusés, soit gardés à part sous un autre nom<br>✔ aucun fichier déposé hors du dossier de la prise, aucun programme ni page web accepté<br>✔ tailles absurdes refusées<br>✔ la vidéo assemblée est identique, au bit près, après toutes les attaques<br>✔ l'ordinateur signale les faux envois dans son journal<br>✔ le logiciel fonctionne toujours normalement ensuite |
 | Écoute du réseau : Internet, relais, et même l'intérieur du tunnel Tailscale (`ecoute`) | ✔ écoute « internet » : 52 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « internet » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ écoute « tunnel » : 20 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « tunnel » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ contrôle : ces mêmes extraits sont bien présents dans la vidéo d'origine |
 | Un autre serveur prend la place de l'ordinateur (même adresse, autre certificat) (`imposteur`) | ✔ le téléphone a bien frappé à la porte de l'imposteur (7 fois)<br>✔ l'imposteur n'a rien reçu : ni mot de passe, ni nom de fichier, ni vidéo<br>✔ le téléphone affiche que le serveur n'est pas reconnu<br>✔ le vrai ordinateur revenu, tout est envoyé et assemblé |
@@ -67,6 +68,8 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | La version légère attendait derrière la HD | | deux voies d'envoi séparées |
 | L'ordinateur cherchait le nom de chaque appareil avant de répondre | 5 s par connexion avec certaines box | supprimé |
 | Un appareil du Wi-Fi pouvait prendre toutes les connexions | 31,5 s de retard | 1,7 s |
+| Même attaque, l'ordinateur venant de redémarrer (trouvé par un audit) | rien n'arrivait, tant que l'attaque durait | 0,7 s |
+| Un appareil muet prend l'ancienne adresse de l'ordinateur (trouvé par un audit) | envoi arrêté 90 s | 0,4 s après un changement de réseau, 15 s au pire |
 | Essai de mots de passe à la chaîne | 4 574 par seconde | 8 par seconde |
 | Un manifeste refusé, ou trop lourd pour un réseau très lent, retenait toute la version légère | 0 morceau sur 20 envoyé | tous |
 | Service caméra du téléphone redémarré, sur Android 11 | la prise ne reprenait jamais | reprise avec des encodeurs neufs |
@@ -94,6 +97,9 @@ outils/banc/android_reseaux.py RÉSULTATS PROGRAMMES  # la même chose entre deu
 - **Pannes** : encodeur, son et caméra d'Android tués en pleine prise, puis l'app elle-même, sans réseau et sans jamais la rouvrir.
 - **Deux réseaux différents, vraie app Tailscale** (compilée depuis ses sources officielles) : liaison directe interdite, passage du Wi-Fi au
   réseau mobile, mode avion, Tailscale arrêté puis relancé, pendant une prise de plus de deux minutes. Aucun contenu ne sort de Tailscale.
+
+- **Mise à jour vers la clé privée** (`mise_a_jour.py`, Android 11, 13 et 16) : la vraie 0.9.0 est remplacée sans rien effacer. Sept fausses
+  installations refusées : ancienne clé publique, clé inconnue, clé qui se dit héritière, avec ou sans retour en arrière, et après désinstallation.
 
 Ce que ces essais ne disent pas : la caméra est simulée, et un vrai téléphone chauffe, se met en veille et change d'antenne.
 Le téléphone virtuel est lent : le son y commence jusqu'à 0,8 s après l'image, et une prise de services tués y perd environ 3 s par panne.
