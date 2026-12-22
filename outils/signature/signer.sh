@@ -35,10 +35,11 @@ if [ -f "$ICI/empreinte.txt" ]; then ATTENDUE=$(tr -d ': \r\n' < "$ICI/empreinte
 
 # Contrôle du résultat, comme le ferait chaque version d'Android prise en charge.
 for api in 30 31 32 33 34 35 36; do
-  VU=$("$SIGNATURE" verify --min-sdk-version $api --max-sdk-version $api --print-certs "$T/signe.apk" | sed -n 's/^Signer.* certificate SHA-256 digest: //p' | sort -u)
+  VU=$("$SIGNATURE" verify --min-sdk-version $api --max-sdk-version $api --print-certs "$T/signe.apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u)
   [ "$VU" = "$EMPREINTE" ] || non "sur Android API $api, l'APK serait reconnu par une autre clé ($VU)."
 done
-"$SIGNATURE" lineage --in "$T/signe.apk" --print-certs -v | sed -n '1,/Signer #2/p' | grep -E "Has (shared UID|permission|rollback|auth) capability *: true" && non "l'ancienne clé garderait des droits."
+RETIRES=$("$SIGNATURE" lineage --in "$T/signe.apk" --print-certs -v | sed '/Signer #2/,$d' | grep -cE "Has (shared UID|permission|rollback|auth) capability *: false" || true)
+[ "$RETIRES" = 4 ] || non "l'ancienne clé garderait des droits."
 umask 022; cp "$T/signe.apk" "$SORTIE"; chmod 644 "$SORTIE"
 echo "$EMPREINTE" | tr a-f A-F | sed 's/../&:/g; s/:$//' > "$SORTIE.empreinte"
 echo "APK signé. Empreinte de la clé : $(cat "$SORTIE.empreinte")"
