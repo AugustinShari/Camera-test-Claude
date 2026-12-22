@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Attaques contre le pair à pair Témoin, dans le même réseau que banc.py (téléphone en 4G, PC derrière une box, vrai Tailscale).
 
-usage (root) : securite.py [internet|wifi|vole|ecoute|imposteur|saturation]…   sans nom : tout, trois bancs en parallèle
+usage (root) : securite.py [internet|wifi|vole|ecoute|imposteur|saturation|saturation_wifi]…   sans nom : tout, trois bancs en parallèle
 Chaque attaque affiche OK (bloquée) ou FAILLE. Résultats : /opt/banc/resultats/securite-<nom>.json
 """
 import base64, concurrent.futures as cf, json, os, re, shutil, socket, ssl, subprocess, sys, threading, time
@@ -196,15 +196,12 @@ print(json.dumps({'connexions': n, 'recu': recu.decode('latin1')}))''', k, fond=
     b.dit(any('identité' in m for m in j['messages']), 'le téléphone affiche que le serveur n\'est pas reconnu', [m.split(' ', 1)[1] for m in j['messages']])
     v = b.video(); b.dit(j['toutArrive'] and v['etat'] == 'COMPLETE' and v['images'] == 720, "le vrai ordinateur revenu, tout est envoyé et assemblé", v)
 
-def saturation(b):
-    "Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement"
-    b.pc(); b.intrus()
-    x = b.dans('intrus', r'''
-h = '192.168.1.20'; fin = time.time() + 30; ouvertes = []; n = 0; refus = 0
+INONDATION = r'''
+h = '192.168.1.20'; fin = time.time() + 30; ouvertes = []; n = 0; refus = 0; adresses = [f'192.168.1.{i}' for i in range(100, 100 + int(sys.argv[1]))] or ['0.0.0.0']
 while time.time() < fin:
-    if len(ouvertes) < 400:
+    if len(ouvertes) < 700:
         try:
-            s = socket.create_connection((h, 8443), 1); n += 1
+            s = socket.create_connection((h, 8443), 1, (adresses[n % len(adresses)], 0)); n += 1
             if n % 2: s.sendall(b'\x16\x03\x01\x02\x00\x01')   # une sur deux commence une connexion sécurisée et s'arrête là
             s.setblocking(False); ouvertes.append(s)
         except OSError: refus += 1; time.sleep(0.05)
@@ -217,12 +214,28 @@ while time.time() < fin:
         except OSError: s.close(); continue
         viv.append(s)
     ouvertes = viv
-print(json.dumps({'ouvertes': len(ouvertes), 'total': n, 'refus': refus}))''', fond=True)
+print(json.dumps({'ouvertes': len(ouvertes), 'total': n, 'refus': refus}))'''
+
+def saturation(b):
+    "Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement"
+    b.pc(); b.intrus(); x = b.dans('intrus', INONDATION, 0, fond=True)
     time.sleep(3); q = b.tel(10, envoihd='non') # le téléphone doit se connecter PENDANT l'attaque
     out, err = x.communicate(timeout=60); r = json.loads(out.strip().splitlines()[-1]); q.wait(120); j = json.load(open(f'{b.r}/bilan.json'))
     b.dit(j['toutArrive'], 'tout finit par arriver', j['leger']); b.dit(j['leger']['max'] < 12, f"retard maximal pendant l'attaque : {j['leger']['max']:.1f} s ({r['total']} connexions hostiles)", [m.split(' ', 1)[1] for m in j['messages']])
 
-TOUS = {f.__name__: f for f in (internet, wifi, vole, ecoute, imposteur, saturation)}
+def saturation_wifi(b):
+    "Même inondation, mais depuis vingt adresses à la fois, le téléphone étant lui aussi sur ce Wi-Fi, sans Tailscale"
+    b.pc(); b.intrus()
+    for i in range(20): b.sh(['ip', '-n', b.p + 'intrus', 'addr', 'add', f'192.168.1.{100 + i}/24', 'dev', 'eth0'])
+    b.ts('tel', 'down')
+    for c in ('addr add 192.168.1.50/24 dev wlan0', 'link set wlan0 up', 'route replace default via 192.168.1.1 dev wlan0'): b.sh(['ip', '-n', b.p + 'tel', *c.split()])
+    q = b.tel(1, prise='2026-12-22_09-00-00', envoihd='non'); q.wait(60); avant = json.load(open(f'{b.r}/bilan.json'))
+    b.dit(avant['toutArrive'], "avant l'attaque, le téléphone est reconnu par l'ordinateur")
+    x = b.dans('intrus', INONDATION, 20, fond=True); time.sleep(3); q = b.tel(10, envoihd='non')
+    out, err = x.communicate(timeout=60); r = json.loads(out.strip().splitlines()[-1]); q.wait(120); j = json.load(open(f'{b.r}/bilan.json'))
+    b.dit(j['toutArrive'], 'tout finit par arriver', j['leger']); b.dit(j['leger']['max'] < 12, f"retard maximal pendant l'attaque : {j['leger']['max']:.1f} s ({r['total']} connexions hostiles, {r['ouvertes']} gardées à la fin)", [m.split(' ', 1)[1] for m in j['messages']])
+
+TOUS = {f.__name__: f for f in (internet, wifi, vole, ecoute, imposteur, saturation, saturation_wifi)}
 
 def lancer(nom, i):
     t = time.time(); b = Lot(f's{i}', nat_facile=nom in ('vole',))

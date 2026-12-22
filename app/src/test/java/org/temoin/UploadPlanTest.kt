@@ -101,6 +101,74 @@ class UploadPlanTest {
         assertEquals(setOf("version-legere/seg_000001.mp4.age", "version-legere/seg_000002.mp4.age", "manifest.json", "version-legere/manifest.json"), names(root, small).toSet())
     }
 
+    // ---- Plusieurs prises, téléphone en danger : le plus utile d'abord
+
+    @Test fun theNewestRecordingGoesFirst() {
+        val root = createTempDir(); val live = "2026-12-22_08-00-00"
+        for (n in listOf("2026-12-20_10-00-00", S, live)) listOf("manifest.json", "version-legere/manifest.json", "version-legere/seg_000001.mp4", "morceaux/seg_000001.mp4").forEach { File(root, "$n/$it").apply { parentFile!!.mkdirs(); writeText("x") } }
+        fun order(live: String?) = UploadPlan.pending(root, "pc", false, true, live = live).map { it.relativeTo(root).invariantSeparatorsPath }
+        val l = order(live)
+        assertEquals(listOf(live, S, "2026-12-20_10-00-00"), l.filter { it.endsWith("version-legere/seg_000001.mp4") }.map { it.substringBefore('/') })
+        assertEquals("manifeste de la prise en cours en tout premier", "$live/manifest.json", l.first())
+        assertEquals("aucun gros fichier avant la dernière version légère", true, l.indexOfFirst { "/morceaux/" in it } > l.indexOfLast { "version-legere" in it })
+        assertEquals("la prise en cours passe devant même si une autre porte une date plus récente", S, order(S).first().substringBefore('/'))
+    }
+
+    /** En 4G, la pleine qualité attend le Wi-Fi seulement tant que la version légère couvre la prise. */
+    @Test fun whenTheLightVersionStopsTheFullOneTakesOverOnMobileData() {
+        val root = tree(); File(root, "$S/morceaux/seg_000003.mp4.age").writeText("x")
+        fun full() = names(root, UploadPlan.pending(root, "pc", metered = true, fullOnMobile = false)).filter { it.startsWith("morceaux") }
+        assertEquals(emptyList<String>(), full())
+        File(root, "$S/version-legere/${UploadPlan.LIGHT_ENDED}").writeText("1")
+        assertEquals(listOf("morceaux/seg_000002.mp4.age", "morceaux/seg_000003.mp4.age"), full())
+    }
+
+    // ---- « À l'abri » doit être vrai
+
+    @Test fun aCompleteFileOnlyCoversItsOwnCamera() {
+        val root = tree(finished = true); val s = File(root, S)
+        File(s, "morceaux-avant").mkdirs(); File(s, "morceaux-avant/seg_000001.mp4.age").writeText("f")
+        UploadPlan.markDone(File(s, "$S.mp4.age"), "webdav", "")
+        assertEquals(listOf("morceaux-avant/seg_000001.mp4.age"), names(root, UploadPlan.pending(root, "webdav", false, true)).filter { it.endsWith(".age") })
+        assertEquals(false, File(s, "morceaux-avant/seg_000001.mp4.age") in UploadPlan.deletable(s, listOf("webdav" to false)))
+    }
+
+    @Test fun onePartIsNotTheWholeRecording() {
+        val root = tree(); val s = File(root, S)
+        val p2 = File(s, "$S-partie2.mp4.age").apply { writeText("b") }; UploadPlan.markDone(p2, "webdav", "")
+        assertEquals("partie 2 seule (app coupée pendant la publication)", false, UploadPlan.covered(s, "webdav", front = false))
+        val p1 = File(s, "$S-partie1.mp4.age").apply { writeText("a") }
+        assertEquals("partie 1 pas encore reçue", false, UploadPlan.covered(s, "webdav", false))
+        UploadPlan.markDone(p1, "webdav", ""); assertEquals(true, UploadPlan.covered(s, "webdav", false))
+        p1.delete(); p2.delete(); assertEquals("retirées du téléphone, toujours reçues", true, UploadPlan.covered(s, "webdav", false))
+    }
+
+    @Test fun aReplacedComputerReceivesEverythingAgain() {
+        val root = tree(finished = true); val dests = listOf("webdav", "pc")
+        for (d in dests) UploadPlan.pending(root, d, false, true).forEach { UploadPlan.markDone(it, d, UploadPlan.stamp(it)) }
+        assertEquals(0, UploadPlan.pending(root, "pc", false, true).size)
+        UploadPlan.forget(root, "pc")
+        assertEquals(7, UploadPlan.pending(root, "pc", false, true).size); assertEquals(0, UploadPlan.pending(root, "webdav", false, true).size)
+        // Empreinte du certificat connue des deux côtés : elle seule décide. Sinon, l'adresse.
+        assertEquals(true, Destination.sameServer("AA:BB|192.168.1.5", "aa:bb|100.64.0.2")); assertEquals(false, Destination.sameServer("AA:BB|192.168.1.5", "CC:DD|192.168.1.5"))
+        assertEquals(true, Destination.sameServer("|nas.local", "AA|nas.local")); assertEquals(false, Destination.sameServer("|s3.fr/a", "|s3.fr/b"))
+    }
+
+    @Test fun historyTellsWhatWasRemovedTooEarly() {
+        val root = tree(); val s = File(root, S); val files = listOf("morceaux/seg_000001.mp4", "morceaux/seg_000002.mp4", "morceaux/seg_000003.mp4")
+        UploadPlan.markDone(File(s, "morceaux/seg_000001.mp4.age"), "pc", ""); File(s, "morceaux/seg_000001.mp4.age").delete()
+        assertEquals("le 1 est reçu, le 2 est encore là, le 3 a disparu", 1, UploadPlan.lost(s, "pc", files))
+        File(s, "$S.mp4.age").writeText("complet"); assertEquals("le fichier complet, encore là, contient tout", 0, UploadPlan.lost(s, "webdav", files))
+        assertEquals("mais l'ordinateur ne le reçoit pas", 1, UploadPlan.lost(s, "pc", files, assembling = true))
+    }
+
+    /** Mémoire du téléphone pleine : une vidéo reçue ne doit pas être renvoyée en boucle parce que son marqueur n'a pas pu être écrit. */
+    @Test fun aMarkerThatCannotBeWrittenIsKeptInMemory() {
+        val root = tree(); val f = File(root, "$S/morceaux/" + "x".repeat(242) + ".mp4").apply { writeText("v") } // nom trop long avec « .ok-pc… »
+        assertEquals(false, UploadPlan.markDone(f, "pc-du-bureau", "")); assertEquals(true, UploadPlan.marked(f, "pc-du-bureau"))
+        assertEquals(false, UploadPlan.saveMarks()); f.parentFile!!.deleteRecursively(); assertEquals(true, UploadPlan.saveMarks())
+    }
+
     @Test fun httpErrorsClassified() {
         assertEquals(true, HttpException(404, "x").permanent); assertEquals(true, HttpException(413, "x").permanent)
         assertEquals(false, HttpException(401, "x").permanent); assertEquals(false, HttpException(429, "x").permanent)

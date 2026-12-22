@@ -3,7 +3,7 @@
 puis filme, comme le ferait une personne (RealPhoneTest.kt). Pendant la prise, le réseau est coupé sans prévenir, puis par le mode avion.
 
 usage : android.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
-        ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :desktop:classes
+        ./gradlew :app:assembleRelease :app:assembleReleaseAndroidTest :desktop:classes
 Refuse un téléphone réel : l'essai commence par désinstaller l'app, donc par effacer ses vidéos.
 """
 import glob, json, os, re, subprocess, sys, threading, time
@@ -65,8 +65,8 @@ def main():
     def constat(quoi, ok): constats.append((bool(ok), quoi)); print(('OK    ' if ok else 'ÉCHEC ') + quoi, flush=True)
     try:
         adb('uninstall', 'org.temoin', ok=False); adb('uninstall', 'org.temoin.test', ok=False)
-        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/debug/*.apk')[0], timeout=300)
-        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/androidTest/debug/*.apk')[0], timeout=300)
+        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/release/*.apk')[0], timeout=300)
+        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/androidTest/release/*.apk')[0], timeout=300)
         adb('logcat', '-c', ok=False); jl = open(f'{R}/logcat.txt', 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=jl, stderr=subprocess.DEVNULL)
         essai = {}
         def gestes(): essai['sortie'] = sh('adb', 'shell', f"am instrument -w -r -e code '{code}' -e duree {DUREE} org.temoin.test/androidx.test.runner.AndroidJUnitRunner", timeout=900, ok=False)
@@ -106,7 +106,7 @@ def main():
                 bilan.update(images=len(im), duree_s=round(im[-1] - im[0], 1), definition=f"{vid['width']}x{vid['height']} {vid['codec_name']}", son_s=son and round(float(son['duration']), 1), morceaux=len(hd), legers=len(legers), trous_s=trous)
                 constat(f"toutes les images des {len(hd)} morceaux y sont ({len(im)} sur {attendu})", len(im) == attendu > 0)
                 constat(f"elle dure autant que la prise ({bilan['duree_s']} s pour {DUREE} s demandées), sans trou d'image de plus d'une seconde {trous or ''}", bilan['duree_s'] >= DUREE - 1 and not trous)
-                constat(f"le son y est, aussi long que l'image ({bilan['son_s']} s)", son and abs(float(son['duration']) - float(vid['duration'])) < 1)
+                constat(f"le son y est et couvre toute l'image ({bilan['son_s']} s ; l'émulateur rend ses images en retard)", son and -0.5 < float(son['duration']) - float(vid['duration']) < 2)
                 q = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', v], capture_output=True, text=True); constat(f"elle se lit du début à la fin sans erreur (images et sons décodés : {' / '.join(q.stdout.split())}) {q.stderr[:200]}", not q.stderr.strip())
             a = arrivees(prise)
             for c in bilan['coupures']:

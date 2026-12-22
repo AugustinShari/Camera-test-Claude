@@ -48,7 +48,7 @@ class Settings(context: Context) {
 
     // --- Chiffrement de bout en bout (Q23) : seules des clés PUBLIQUES age sont gardées sur le téléphone ---
     var ageRecipients: List<String>
-        get() = (p.getString("age_recipients", "") ?: "").lines().map { it.trim() }.filter { it.startsWith("age1") }
+        get() = (p.getString("age_recipients", "") ?: "").lines().map { it.trim().lowercase() }.filter { it.startsWith("age1") } // une majuscule ajoutée par le clavier ne doit pas désactiver le chiffrement en silence
         set(v) = p.edit().putString("age_recipients", v.joinToString("\n")).apply()
     val encrypt get() = ageRecipients.isNotEmpty()
 
@@ -125,6 +125,23 @@ class Settings(context: Context) {
     /** Change dès qu'une destination est modifiée, sans rien déchiffrer : permet de garder les connexions ouvertes. */
     fun destinationSignature(): String = listOf("webdav_url", "webdav_user", "webdav_pass", "webdav_pin", "s3_endpoint", "s3_region", "s3_bucket",
         "s3_access", "s3_secret", "pc_url", "pc_alt", "pc_user", "pc_pass", "pc_pin").joinToString("|") { p.getString(it, "") ?: "" }
+
+    /**
+     * Destinations dont l'appareil a été remplacé depuis la dernière fois (nouvel ordinateur, autre NAS, autre stockage) :
+     * les anciennes marques « reçu » ne valent plus rien pour lui.
+     */
+    fun replacedDestinations(): List<String> {
+        val now = buildMap {
+            if (webdavConfigured) put("webdav", "$webdavPin|${Tls.hostOf(webdavUrl)}")
+            if (pcConfigured) put("pc", "$pcPin|${Tls.hostOf(pcUrl)}")
+            if (s3Configured) put("s3", "|${Tls.hostOf(s3Endpoint)}/$s3Bucket")
+        }
+        return now.filter { (id, who) ->
+            val old = p.getString("identity_$id", null)
+            if (old != who) p.edit().putString("identity_$id", who).apply()
+            old != null && !Destination.sameServer(old, who)
+        }.keys.toList()
+    }
 
     val pcConfigured get() = pcUrl.startsWith("https://")
 

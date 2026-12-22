@@ -43,7 +43,11 @@ fun ProfileScreen(onDone: (Profile) -> Unit) {
             }
         }
         Text("Changer de profil ne modifie ni vos destinations ni vos mots de passe, et ne retire jamais une protection déjà activée.", color = Mute, fontSize = 13.sp)
-        Button(onClick = { chosen.apply(s, CameraRecorder.dualSupported(ctx)); onDone(chosen) }, modifier = Modifier.fillMaxWidth()) {
+        var msg by remember { mutableStateOf<String?>(null) }
+        val gate = rememberGate { msg = it }
+        msg?.let { Text(it, color = Color(0xFFFFC36B), fontSize = 14.sp) }
+        // Un autre profil peut affaiblir la protection (version légère, durée des morceaux…) : empreinte dès que l'app est configurée.
+        Button(onClick = { gate.runIf(s.sensitive && chosen.key != s.profile, "Passer au profil ${chosen.title}") { chosen.apply(s, CameraRecorder.dualSupported(ctx)); onDone(chosen) } }, modifier = Modifier.fillMaxWidth()) {
             Text("Continuer avec le profil ${chosen.title}")
         }
     }

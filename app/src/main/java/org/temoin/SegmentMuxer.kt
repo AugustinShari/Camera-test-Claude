@@ -24,6 +24,10 @@ class SegmentMuxer(
     private var expectAudio: Boolean,
     /** Si non nul : la prise ENTIÈRE est aussi écrite dans ce fichier unique (finalisé à l'arrêt). */
     private val wholeFile: File? = null,
+    /** Place à laisser libre : sous ce seuil, plus aucun morceau n'est ouvert (la version légère, plus sobre, continue plus longtemps). */
+    private val reserveBytes: Long = 0,
+    /** Des images filmées n'ont pas pu être enregistrées (mémoire pleine, fichier illisible) : l'utilisateur doit le savoir. */
+    private val onProblem: (String) -> Unit = {},
     /** Morceau terminé : fichier, position dans la prise (µs depuis la première image), durée (µs). */
     private val onClosed: (File, Long, Long) -> Unit,
 ) {
@@ -55,6 +59,18 @@ class SegmentMuxer(
     private var firstKeyWithoutAudioUs = -1L
 
     @Synchronized fun setVideoFormat(f: MediaFormat) { videoFormat = f }
+
+    /**
+     * L'encodeur a été perdu et va être remplacé : ce qui est filmé est fermé tout de suite (donc envoyé), et la suite commence par un
+     * nouveau morceau et une nouvelle partie du fichier complet, car le nouvel encodeur peut avoir d'autres paramètres.
+     */
+    @Synchronized fun encoderLost() {
+        closeSeg(previous); previous = null
+        closeSeg(current); current = null
+        if (whole != null) { closeWhole(); reopenWhole = true }
+        videoFormat = null
+    }
+    private var reopenWhole = false
     @Synchronized fun setAudioFormat(f: MediaFormat) { audioFormat = f }
 
     /** Nouvelle orientation, appliquée à la première image clé postérieure à [afterUs]. */
@@ -81,17 +97,20 @@ class SegmentMuxer(
                 if (pts - firstKeyWithoutAudioUs < 2_000_000) return
                 expectAudio = false
             }
-            pendingOrientation?.let { orientation = it; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE }
+            val turned = pendingOrientation?.let { orientation = it; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE; it } != null
+            if (turned && whole != null) { closeWhole(); reopenWhole = true } // caméra changée pendant une interruption : l'autre orientation va dans une autre partie
             current = open(pts)
+            if (reopenWhole) { reopenWhole = false; openWhole(pts) }
         } else if (switching || (key && pts >= nextCutUs)) {
             closeSeg(previous)
             previous = cur
+            current = null // si l'ouverture échoue (mémoire pleine), le morceau terminé ne doit pas rester aussi « en cours »
             if (switching) {
                 orientation = pendingOrientation!!; pendingOrientation = null; switchAfterUs = Long.MAX_VALUE
                 closeWhole()
                 openWhole(pts)
             }
-            current = open(pts)
+            try { current = open(pts) } catch (e: Exception) { closeSeg(previous); previous = null; throw e }
         } else if (pendingOrientation != null && pts >= switchAfterUs) {
             return // images de la nouvelle caméra avant sa première image clé : écartées (rotation encore inconnue)
         }
@@ -168,6 +187,7 @@ class SegmentMuxer(
 
     private fun open(startUs: Long): Seg {
         if (originUs < 0) originUs = startUs
+        if (dir.usableSpace < reserveBytes) { problem("Téléphone plein : la suite n'est plus enregistrée. Libérez de la place."); throw java.io.IOException("mémoire pleine") }
         nextCutUs = originUs + cutAfter(startUs - originUs, segmentUs)
         if (index == 0) openWhole(startUs)
         // Espace disque : le fichier complet double l'occupation locale ; sous 600 Mo libres on l'abandonne, les morceaux font foi.
@@ -176,13 +196,18 @@ class SegmentMuxer(
         return openAt(File(dir, "seg_%06d.mp4.part".format(index)), startUs)
     }
 
+    private var toldAt = 0L
+    private fun problem(text: String) { val now = System.nanoTime() / 1_000_000_000 + 1; if (toldAt == 0L || now - toldAt > 20) { toldAt = now; onProblem(text) } }
+
     private fun openAt(part: File, startUs: Long): Seg {
-        val m = MediaMuxer(part.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        m.setOrientationHint(orientation)
-        val v = m.addTrack(videoFormat!!)
-        val a = audioFormat?.let { m.addTrack(it) } ?: -1
-        m.start()
-        return Seg(m, part, startUs, v, a)
+        val m = try { MediaMuxer(part.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4) } catch (e: Exception) { part.delete(); throw e }
+        try {
+            m.setOrientationHint(orientation)
+            val v = m.addTrack(videoFormat!!)
+            val a = audioFormat?.let { m.addTrack(it) } ?: -1
+            m.start()
+            return Seg(m, part, startUs, v, a)
+        } catch (e: Exception) { runCatching { m.release() }; part.delete(); throw e }
     }
 
     companion object {
@@ -211,6 +236,9 @@ class SegmentMuxer(
         if (ok) {
             val done = File(s.part.path.removeSuffix(".part"))
             if (s.part.renameTo(done)) onClosed(done, s.startUs - originUs, s.lastUs - s.startUs)
-        } else s.part.delete()
+        } else {
+            s.part.delete()
+            if (s.samples > 0) problem(if (dir.usableSpace < 50L * 1024 * 1024) "Téléphone plein : la suite n'est plus enregistrée. Libérez de la place." else "Un morceau de vidéo n'a pas pu être enregistré.")
+        }
     }
 }

@@ -76,7 +76,7 @@ class FingerprintTest : HandsOnTest() {
         find(By.descStartsWith("Arrêter l'enregistrement")).longClick(); find(By.clazz("android.widget.EditText")).text = "1111"
         tap("Arrêter"); assertTrue("mauvais code refusé", sees(By.text("Code incorrect"))); assertTrue("la prise continue", RecorderState.recording.value)
         find(By.clazz("android.widget.EditText")).text = "4826"; tap("Arrêter")
-        until("le bon code arrête", 10) { !RecorderState.recording.value }; until("la prise est rangée", 60) { RecorderState.finalizingSession.value == null }
+        until("le bon code arrête", 10) { !RecorderState.recording.value }; until("la prise est rangée", 60) { RecorderState.finalizing.value.isEmpty() }
         say("OK seul le code d'arrêt arrête la prise")
 
         // Quelqu'un ajoute SON doigt au téléphone : l'app réclame d'abord le code d'arrêt actuel.

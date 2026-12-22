@@ -296,6 +296,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             ex.responseHeaders.add("WWW-Authenticate", "Basic realm=\"Temoin\"")
             ex.sendResponseHeaders(401, -1); return
         }
+        gate?.let { g -> g.origin(ex.remoteAddress.port)?.let(g::trust) }
         ex.responseHeaders.add("X-Temoin-Assemble", "1") // cet ordinateur recolle lui-même les morceaux
         val f = resolve(ex.requestURI.rawPath) ?: run { ex.sendResponseHeaders(403, -1); return }
         val rel = f.relativeTo(folder.canonicalFile).invariantSeparatorsPath.split('/').filter { it.isNotEmpty() }

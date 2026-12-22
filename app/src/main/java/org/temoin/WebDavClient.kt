@@ -82,13 +82,21 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
 
     /** Crée les dossiers parents (MKCOL), en ignorant ceux qui existent déjà. */
     override fun ensureDir(path: String) {
+        try { makeDirs(path) } catch (e: HttpException) {
+            if (e.code != 404 && e.code != 409) throw e
+            made.clear(); makeDirs(path) // un dossier parent a disparu (vidé, ou autre dossier choisi sur l'ordinateur) : tout recréer
+        }
+    }
+
+    private fun makeDirs(path: String) {
         var acc = ""
         for (part in path.split('/').filter { it.isNotEmpty() }) {
             acc = if (acc.isEmpty()) part else "$acc/$part"
             if ("$baseUrl/$acc" in made) continue
             onBase { base -> http.newCall(req(base, "$acc/").method("MKCOL", null).build()).execute() }.use { r ->
-                // 201 créé ; 405 existe déjà ; 301 redirection vers le dossier existant
-                if (r.code !in listOf(201, 405, 301) && !r.isSuccessful) throw HttpException(r.code, "MKCOL $acc : HTTP ${r.code}")
+                // 201 créé ; 405 existe déjà ; 301 vers le même dossier, à la barre oblique finale près : il existe
+                val same = r.code == 301 && r.header("Location")?.let { r.request.url.resolve(it) }?.let { it.host == r.request.url.host && it.encodedPath.trimEnd('/') == r.request.url.encodedPath.trimEnd('/') } == true
+                if (r.code != 405 && !same && !r.isSuccessful) throw HttpException(r.code, "MKCOL $acc : HTTP ${r.code}")
             }
             made += "$baseUrl/$acc"
         }
@@ -109,9 +117,14 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
             else -> "application/octet-stream"
         }
         val client = if (file.length() > BIG) big else http
-        onBase { base -> client.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
+        fun send() = onBase { base -> client.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
             if (r.code == 507) { full = assembles; throw HttpException(507, "disque plein") }
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
+        }
+        try { send() } catch (e: HttpException) {
+            // Le dossier n'existe plus là-bas (dossier de réception changé ou vidé) : le recréer, sinon toute la suite serait refusée.
+            if (e.code != 404 && e.code != 409) throw e
+            made.clear(); makeDirs(remotePath.substringBeforeLast('/', "")); send()
         }
     }
 
@@ -168,6 +181,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
                 else if (rc == 207) "Échec : dossier introuvable (HTTP 404), et aucun dossier n'est visible pour ce compte."
                 else "Échec : rien à cette adresse (HTTP 404), et la racine ne répond pas comme un serveur WebDAV (HTTP $rc) : vérifiez que WebDAV est activé et le numéro de port."
             }
+            in 300..399 -> return "Échec : ce serveur renvoie vers une autre adresse (HTTP $code). Ouvrez cette adresse dans un navigateur, puis recopiez ici celle qui s'affiche."
             else -> return "Échec : le serveur répond (HTTP $code) mais pas comme un serveur WebDAV. Vérifiez que WebDAV est activé et le numéro de port."
         }
         ensureDir(ROOT)

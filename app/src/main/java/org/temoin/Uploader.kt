@@ -27,9 +27,10 @@ class Uploader(private val context: Context, private val root: File, private val
 
     /** Destinations gardées tant que les réglages ne changent pas : les connexions sécurisées restent ouvertes entre deux morceaux. */
     private var cache: Pair<String, List<Destination>>? = null
-    @Synchronized private fun destinations(): List<Destination> {
+    @Synchronized fun destinations(): List<Destination> {
         val sig = settings.destinationSignature()
         cache?.let { if (it.first == sig) return it.second }
+        settings.replacedDestinations().forEach { UploadPlan.forget(root, it) } // nouvel appareil : tout ce qui est encore sur le téléphone lui sera envoyé
         return Destination.configured(settings).also { cache = sig to it }
     }
 
@@ -42,8 +43,11 @@ class Uploader(private val context: Context, private val root: File, private val
         override fun sent(f: File, d: Destination) {
             if (f.name.endsWith(".mp4") || f.name.endsWith(".age")) RecorderState.uploaded.value += 1
             if (d.id == "pc" && d.assembles != settings.pcAssembles) settings.pcAssembles = d.assembles
-            if (settings.deleteAfterUpload) cleanup(sessionOf(f))
-            updateCounts()
+            val s = sessionOf(f)
+            // Téléphone presque plein pendant une prise : les morceaux de CETTE prise déjà reçus partout laissent la place aux suivants,
+            // sinon le tournage s'arrêterait. Les autres prises ne sont jamais touchées sans le réglage prévu pour cela.
+            if (settings.deleteAfterUpload || s.name == RecorderState.currentSession.value && root.usableSpace < LOW_SPACE) cleanup(s)
+            countsWanted.trySend(Unit)
         }
         override fun message(d: Destination, text: String?) {
             if (text == null) errors.remove(d.id) else errors[d.id] = text
@@ -73,13 +77,14 @@ class Uploader(private val context: Context, private val root: File, private val
             val ch = Channel<Unit>(Channel.CONFLATED).also { wakes[d.id] = it }
             jobs[d.id] = scope.launch(Dispatchers.IO) { loop.run(d.id, ch) }
         }
-        scope.launch(Dispatchers.IO) { updateCounts() }
+        if (counter?.isActive != true) counter = scope.launch(Dispatchers.IO) { for (u in countsWanted) { updateCounts(); delay(1_000) } }
+        countsWanted.trySend(Unit)
         if (!settings.storageConfigured) RecorderState.uploadError.value = NO_STORAGE
     }
 
     fun stop() { for (w in listOf(defaultWatch, physicalWatch)) runCatching { cm.unregisterNetworkCallback(w) }; watching = false }
 
-    @Synchronized fun poke() { wakes.values.forEach { it.trySend(Unit) }; scope.launch(Dispatchers.IO) { updateCounts() } }
+    @Synchronized fun poke() { wakes.values.forEach { it.trySend(Unit) }; countsWanted.trySend(Unit) }
     @Synchronized private fun forget(id: String) { jobs.remove(id); wakes.remove(id); errors.remove(id) }
 
     private fun encrypting() = settings.ageRecipients.any { runCatching { Age.parseRecipient(it) }.isSuccess }
@@ -88,29 +93,40 @@ class Uploader(private val context: Context, private val root: File, private val
 
     /** Suppression locale (réglage) : seulement les vidéos dont PLUS AUCUNE destination n'a besoin, jamais la prise en cours de finalisation. */
     private fun cleanup(session: File) {
-        if (session.name == RecorderState.finalizingSession.value) return
+        if (session.name in RecorderState.finalizing.value) return
         UploadPlan.deletable(session, destinations().map { it.id to it.assembles }).forEach { it.delete() }
     }
 
+    /** Compteurs de l'écran d'accueil, recalculés au plus une fois par seconde et hors des voies d'envoi. */
+    private val countsWanted = Channel<Unit>(Channel.CONFLATED)
+    private var counter: Job? = null
+
+    /** Compte aussi les vidéos en clair qui attendent d'être chiffrées : elles ne sont pas encore à l'abri. */
     private fun updateCounts() {
-        val dests = destinations(); val enc = encrypting(); val m = metered()
-        val counts = dests.map { d ->
-            UploadPlan.pending(root, d.id, false, true, enc, assembling = d.assembles).count { !it.name.endsWith(".json") } to
-                UploadPlan.pending(root, d.id, m, settings.fullOnMobile, enc, assembling = d.assembles).count { !it.name.endsWith(".json") }
-        }.ifEmpty { listOf(UploadPlan.pending(root, "none", false, true, enc).count { !it.name.endsWith(".json") } to 0) }
+        val dests = destinations(); val m = metered(); val live = RecorderState.currentSession.value
+        fun left(d: Destination?, metered: Boolean, mobile: Boolean) =
+            UploadPlan.pending(root, d?.id ?: "none", metered, mobile, encrypt = false, live = live, assembling = d?.assembles == true).count { !it.name.endsWith(".json") }
+        val counts = dests.map { d -> left(d, false, true) to left(d, m, settings.fullOnMobile) }.ifEmpty { listOf(left(null, false, true) to 0) }
         RecorderState.pending.value = counts.maxOf { it.first }
         RecorderState.waitingWifi.value = m && !settings.fullOnMobile && counts.any { (all, now) -> now < all }
     }
 
-    companion object { const val NO_STORAGE = "Aucun stockage configuré : les vidéos restent sur le téléphone." }
+    companion object {
+        const val NO_STORAGE = "Aucun stockage configuré : les vidéos restent sur le téléphone."
+        const val LOW_SPACE = 500L * 1024 * 1024
 
-    suspend fun drainThenIdle(onEmpty: () -> Unit) {
-        while (true) {
-            // Tout compte, y compris ce qui attend le Wi-Fi : le service reste là et envoie dès le retour du Wi-Fi.
-            val left = destinations().sumOf { UploadPlan.pending(root, it.id, metered = false, fullOnMobile = true, encrypt = encrypting(), assembling = it.assembles).size }
-            if (left == 0) break
-            delay(3_000)
+        /**
+         * Nombre de fichiers encore attendus quelque part, y compris ce qui attend le Wi-Fi ou d'être chiffré.
+         * [metered] : ne compter que ce qui peut partir sur ce type de réseau (vrai = données mobiles).
+         */
+        fun left(root: File, settings: Settings, dests: List<Destination> = Destination.configured(settings), metered: Boolean? = null) = dests.sumOf {
+            UploadPlan.pending(root, it.id, metered ?: false, metered == null || settings.fullOnMobile, encrypt = false, assembling = it.assembles).size
         }
-        onEmpty()
+
     }
+
+    fun left(metered: Boolean? = null) = left(root, settings, destinations(), metered)
+
+    /** Attend que tout soit envoyé : le service reste là et envoie dès le retour du Wi-Fi. */
+    suspend fun drain() { while (left() > 0) delay(3_000) }
 }

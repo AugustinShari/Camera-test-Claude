@@ -64,6 +64,8 @@ object Tls {
     fun client(pin: String, timeoutS: Long = 90, connectTimeoutS: Long = 6, deadMs: Int = 7_000): OkHttpClient {
         val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS).socketFactory(WatchedSockets(deadMs))
             .writeTimeout(timeoutS, TimeUnit.SECONDS).readTimeout(timeoutS, TimeUnit.SECONDS).retryOnConnectionFailure(true)
+            // Jamais de redirection : un envoi redirigé devient une simple lecture de page web, dont la réponse « 200 » passerait pour une vidéo bien reçue.
+            .followRedirects(false).followSslRedirects(false)
         if (pin.isBlank()) return b.build()
         val sys = systemTrust()
         val tm = object : X509TrustManager {

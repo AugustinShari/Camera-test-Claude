@@ -54,13 +54,16 @@ class UploadLoop(private val root: File, private val env: Env) {
         var failingSince = 0L
         // Fichiers refusés définitivement par le serveur : mis de côté (1 min → 1 h) sans bloquer les autres.
         val skip = HashMap<String, Pair<Long, Long>>()
+        var refused: String? = null // dernier refus, affiché tant qu'un fichier est de côté
         while (currentCoroutineContext().isActive) {
             // Relire la configuration à chaque tour : adresse, mot de passe ou certificat approuvé ont pu changer.
             val d = env.destination(id) ?: return
             val now = System.currentTimeMillis()
-            val pending = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles)
-                .filter { UploadPlan.big(root, it) == big && (skip[it.path]?.first ?: 0L) <= now }
-            if (pending.isEmpty()) { say(d, null); withTimeoutOrNull(5_000) { wake.receive() }; continue }
+            val memoryFull = if (UploadPlan.saveMarks()) null else FULL_PHONE
+            val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles).filter { UploadPlan.big(root, it) == big }
+            if (plan.isEmpty()) skip.clear()
+            val pending = plan.filter { (skip[it.path]?.first ?: 0L) <= now }
+            if (pending.isEmpty()) { say(d, memoryFull ?: refused.takeIf { plan.isNotEmpty() }); withTimeoutOrNull(5_000) { wake.receive() }; continue }
             var networkError: Throwable? = null
             var skipped: String? = null
             for (f in pending.take(5)) { // on refait le plan souvent : un nouveau segment léger passe devant
@@ -70,6 +73,7 @@ class UploadLoop(private val root: File, private val env: Env) {
                     if (d.assembles && UploadPlan.isComplete(root, f)) continue // l'ordinateur vient d'annoncer qu'il assemble lui-même
                     val before = UploadPlan.stamp(f) // le manifeste peut être réécrit pendant l'envoi
                     d.put("${WebDavClient.ROOT}/$rel", f)
+                    if (env.destination(id) !== d) break // destination changée pendant l'envoi : c'est l'ancienne qui a reçu ce fichier
                     UploadPlan.markDone(f, id, before)
                     skip.remove(f.path)
                     env.sent(f, d)
@@ -86,7 +90,8 @@ class UploadLoop(private val root: File, private val env: Env) {
             }
             if (networkError == null) {
                 backoff = MIN_BACKOFF; failingSince = 0
-                say(d, skipped)
+                if (skipped != null) refused = skipped
+                say(d, skipped ?: memoryFull ?: refused.takeIf { skip.isNotEmpty() })
             } else {
                 if (failingSince == 0L) failingSince = now
                 say(d, "${d.label} : ${explain(networkError)}${env.hint(d)} Rien n'est perdu, l'envoi reprendra tout seul.")
@@ -101,11 +106,13 @@ class UploadLoop(private val root: File, private val env: Env) {
 
     companion object {
         private const val MIN_BACKOFF = 1_000L
+        private const val FULL_PHONE = "Mémoire du téléphone pleine : libérez de la place. Les vidéos déjà envoyées sont bien arrivées."
 
         /** Raison d'un échec, en mots simples. */
         fun explain(e: Throwable): String = when {
             e is HttpException && e.code == 401 -> "mot de passe refusé. Reliez à nouveau cet appareil."
             e is HttpException && e.code == 507 -> "disque plein. Faites de la place."
+            e is HttpException && e.code in 300..399 -> "le serveur renvoie vers une autre page (HTTP ${e.code}) : rien n'est envoyé. Vérifiez son adresse."
             e is HttpException -> "le serveur répond par une erreur (HTTP ${e.code})."
             e is javax.net.ssl.SSLPeerUnverifiedException || generateSequence(e) { it.cause }.take(8).any { it is java.security.cert.CertificateException } -> "identité du serveur non reconnue, rien ne lui est envoyé."
             e is java.net.UnknownHostException -> "pas de réseau, ou adresse introuvable."

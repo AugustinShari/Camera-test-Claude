@@ -13,7 +13,7 @@ enum class Profile(val key: String, val title: String, val summary: String, val 
     )),
     PROTEGE("protege", "Protégé", "Situations à risque : téléphone arraché ou saisi, pression pour arrêter ou effacer.", listOf(
         "Chiffrement de bout en bout : ni le NAS ni un téléphone saisi ne peuvent relire les vidéos",
-        "Code d'arrêt (et code de contrainte facultatif)",
+        "Code d'arrêt protégé par votre empreinte",
         "Vidéos Témoin retirées de ce téléphone dès que toutes les destinations les ont reçues (rien d'autre n'est touché)",
         "Alerte SMS aux proches en un appui",
     )),

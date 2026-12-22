@@ -1,0 +1,79 @@
+package org.temoin
+
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.security.MessageDigest
+
+/** Entretien des prises terminées : rien ne reste à moitié fait après un arrêt brutal, un changement de réglage ou un plantage. */
+class UpkeepTest {
+    private val S = "2026-12-21_10-00-00"
+    private val root = createTempDir(); private val s = File(root, S)
+    private val pc = object : Destination { override val id = "pc"; override val label = "Ordinateur"; override val assembles = true; override fun put(remotePath: String, file: File) {}; override fun test() = "" }
+    @After fun clean() { RecorderState.currentSession.value = null; RecorderState.finalizing.value = emptySet(); RecorderState.decoy.value = false; root.deleteRecursively() }
+
+    private fun piece(n: Int, dir: String = "morceaux") = File(s, "$dir/seg_%06d.mp4".format(n)).apply { parentFile!!.mkdirs(); writeText("vidéo $dir $n") }
+    private fun manifest(f: String = "manifest.json") = JSONObject(File(s, f).readText())
+    private fun files(m: JSONObject) = m.getJSONArray("segments").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("file") } }
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
+    private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+
+    /** Batterie vide ou app tuée en pleine prise : le manifeste écrit par intervalles est en retard, les derniers morceaux n'y sont pas. */
+    @Test fun aRecordingCutShortIsClosedAtTheNextStart() {
+        val c = ProofChain(s.apply { mkdirs() }, S, false, "full")
+        for (i in 1..5) c.add(piece(i), (i - 1) * 2_000_000L, 2_000_000L)
+        piece(6) // fermé juste avant la coupure, jamais inscrit
+        File(s, "morceaux/seg_000007.mp4").writeText(""); File(s, ".video-complete.part").writeText("illisible"); File(s, ".manifest.json.carnet").appendText("""{"file":"mor""") // ligne coupée
+        assertFalse(manifest().has("finishedAtMs"))
+
+        assertEquals(null, Upkeep.run(root, emptyList(), listOf(pc)) { if (it.length() > 0) 2_000L else 0L })
+        val m = manifest(); assertTrue(m.has("finishedAtMs")); assertTrue(m.getBoolean("interrupted"))
+        assertEquals((1..6).map { "morceaux/seg_%06d.mp4".format(it) }, files(m))
+        assertEquals(10_000_000L, m.getJSONArray("segments").getJSONObject(5).getLong("startUs"))
+        // La chaîne d'empreintes reste celle que vérifie l'ordinateur.
+        var chain = ByteArray(32)
+        for (i in 0 until 6) m.getJSONArray("segments").getJSONObject(i).let { e -> val h = sha(File(s, e.getString("file")).readBytes()); assertEquals(hex(h), e.getString("sha256")); chain = sha(chain + h); assertEquals("maillon $i", hex(chain), e.getString("chain")) }
+        assertFalse("fichier complet illisible retiré", File(s, ".video-complete.part").exists()); assertFalse(File(s, ".manifest.json.carnet").exists())
+
+        val before = File(s, "manifest.json").readText(); Upkeep.run(root, emptyList(), listOf(pc)) { 2_000L }
+        assertEquals("une prise terminée ne change plus", before, File(s, "manifest.json").readText())
+    }
+
+    @Test fun theRecordingInProgressIsLeftAlone() {
+        val c = ProofChain(s.apply { mkdirs() }, S, false, "full"); c.add(piece(1), 0, 2_000_000); File(s, ".video-complete.part").writeText("en cours")
+        for (busy in listOf({ RecorderState.currentSession.value = S }, { RecorderState.currentSession.value = null; RecorderState.finalizing.value = setOf(S) })) {
+            busy(); Upkeep.run(root, listOf(Age.generate().let { Age.parseRecipient(it.recipient) }), listOf(pc)) { 2_000L }
+            assertTrue(File(s, "morceaux/seg_000001.mp4").exists()); assertTrue(File(s, ".video-complete.part").exists()); assertFalse(manifest().has("finishedAtMs"))
+        }
+    }
+
+    /** Chiffrement activé alors que des vidéos attendent encore en clair : elles sont chiffrées puis envoyées, sans renvoyer ce qui l'était déjà. */
+    @Test fun videosFilmedBeforeEncryptionAreEncryptedThenSent() {
+        ProofChain(s.apply { mkdirs() }, S, false, "full").run { add(piece(1), 0, 2_000_000); add(piece(2), 2_000_000, 2_000_000); finish() }
+        UploadPlan.markDone(File(s, "morceaux/seg_000001.mp4"), "pc", "")
+        val clear = File(s, "morceaux/seg_000002.mp4").readBytes(); val id = Age.generate()
+        assertEquals("rien ne part en clair", 1, UploadPlan.pending(root, "pc", false, true, encrypt = true, assembling = true).size) // le manifeste
+        assertEquals(null, Upkeep.run(root, listOf(Age.parseRecipient(id.recipient)), listOf(pc)))
+        assertFalse(File(s, "morceaux/seg_000002.mp4").exists()); assertTrue("déjà reçue : laissée telle quelle", File(s, "morceaux/seg_000001.mp4").exists())
+        val sealed = File(s, "morceaux/seg_000002.mp4.age"); val out = File(root, "relu"); sealed.inputStream().use { i -> out.outputStream().use { o -> Age.decrypt(i, o, id) } }; assertArrayEquals(clear, out.readBytes()); out.delete()
+        assertEquals(listOf("seg_000002.mp4.age"), UploadPlan.pending(root, "pc", false, true, encrypt = true, assembling = true).map { it.name }.filter { "seg" in it })
+    }
+
+    @Test fun marksFollowAnEncryptedFile() {
+        val f = piece(1).also { s.mkdirs() }; UploadPlan.markDone(f, "webdav", ""); Upkeep.seal(f, listOf(Age.parseRecipient(Age.generate().recipient)))
+        val a = File(s, "morceaux/seg_000001.mp4.age"); assertTrue(a.exists()); assertFalse(f.exists()); assertTrue(UploadPlan.marked(a, "webdav")); assertFalse(UploadPlan.marked(a, "pc"))
+    }
+
+    /** Faux arrêt : les compteurs affichés ne font que se vider, comme après un vrai arrêt, même si la prise continue de produire des morceaux. */
+    @Test fun countersNeverBetrayTheHiddenRecording() {
+        RecorderState.pending.value = 5; RecorderState.uploaded.value = 40; RecorderState.error.value = null; RecorderState.beginDecoy()
+        val shown = listOf(5 to 40, 6 to 41, 3 to 45, 4 to 50, 0 to 60, 2 to 61).map { (p, u) -> RecorderState.shown(p, u, "Encodeur vidéo repris par le téléphone").let { Triple(it.pending, it.uploaded, it.error) } }
+        assertEquals(listOf(5, 5, 3, 3, 1, 1), shown.map { it.first }); assertEquals(listOf(40, 40, 42, 42, 44, 44), shown.map { it.second }); assertTrue(shown.all { it.third == null })
+        RecorderState.resumeFromDecoy(); assertEquals(2, RecorderState.shown(2, 61, null).pending)
+    }
+}

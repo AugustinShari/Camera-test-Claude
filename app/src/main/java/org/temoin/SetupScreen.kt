@@ -1,5 +1,7 @@
 package org.temoin
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -162,7 +164,7 @@ private fun PcStep(onBack: () -> Unit) {
     fun save(code: PairingCode) {
         s.pcUser = code.user; s.pcPassword = code.password; s.pcPin = code.fingerprint
         s.pcUrl = code.urls.first(); s.pcAltUrls = code.urls.drop(1)
-        RecorderService.instance?.settingsChanged()
+        RecorderService.settingsChanged(ctx)
         status = "Code reconnu, test de l'envoi…"; ok = false
         scope.launch {
             val r = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == "pc" }.joinToString { it.test() } }
@@ -334,7 +336,7 @@ private fun NasStep(onBack: () -> Unit, onAdvanced: () -> Unit) {
                             busy = false
                             if (!msg.startsWith("Échec")) gate.runIf(s.sensitive, "Relier un NAS") {
                                 s.webdavUrl = url; s.webdavUser = user; s.webdavPassword = pass; s.webdavPin = f.fingerprint
-                                RecorderService.instance?.settingsChanged()
+                                RecorderService.settingsChanged(ctx)
                                 ok = true; status = "NAS relié : les vidéos iront dans « $name/Temoin ». Le NAS n'est joignable que sur ce Wi-Fi ; dehors, les vidéos attendent votre retour (ou partent vers votre ordinateur s'il est relié avec Tailscale)."
                             } else status = msg
                         }
@@ -374,7 +376,7 @@ private fun TriggersStep(onBack: () -> Unit) {
                 Text("Dites « Ok Google, ouvre Témoin », puis touchez le bouton rouge. La commande « filme » arrive dans une prochaine version.", color = Mute, fontSize = 14.sp)
             }
         }
-        Text("Sur l'écran verrouillé, le widget et la tuile fonctionnent aussi : l'enregistrement démarre sans déverrouiller, mais les réglages et l'historique restent protégés.", color = Mute, fontSize = 13.sp)
+        Text("Téléphone verrouillé : la tuile « Filmer » démarre l'enregistrement sans déverrouiller ; les réglages et l'historique restent protégés.", color = Mute, fontSize = 13.sp)
     }
 }
 
@@ -397,6 +399,9 @@ internal fun CodesSection(s: Settings) {
     var version by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<String?>(null) } // "stop" ou "duress"
     var msg by remember { mutableStateOf<String?>(null) }
+    // Le code de contrainte n'apparaît qu'après l'empreinte, et disparaît dès qu'on quitte l'écran : avant, rien ne dit s'il existe.
+    var options by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { options = false }
     val gate = rememberGate { msg = it }
     val stop = remember(version) { s.stopPin }
     val duress = remember(version) { s.duressPin }
@@ -406,21 +411,23 @@ internal fun CodesSection(s: Settings) {
             title = if (which == "stop") "Nouveau code d'arrêt" else "Nouveau code de contrainte",
             other = if (which == "stop") duress else stop,
             onDismiss = { editing = null },
-            onSave = { code -> if (which == "stop") s.stopPin = code else s.duressPin = code; version++; editing = null; msg = "Code enregistré ✓" })
+            onSave = { code -> if (which == "stop") s.stopPin = code else s.duressPin = code; version++; editing = null; options = true; msg = "Code enregistré ✓" })
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Code d'arrêt : " + if (stop.isEmpty()) "aucun" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { gate.run(if (stop.isEmpty()) "Créer le code d'arrêt" else "Changer le code d'arrêt") { editing = "stop" } }) { Text(if (stop.isEmpty()) "Créer mon code d'arrêt" else "Changer le code") }
-            if (stop.isNotEmpty()) OutlinedButton(onClick = { gate.run("Supprimer le code d'arrêt") { s.stopPin = ""; s.duressPin = ""; version++; msg = "Codes supprimés" } }) { Text("Supprimer") }
+            if (stop.isNotEmpty()) OutlinedButton(onClick = { gate.run("Supprimer le code d'arrêt") { s.stopPin = ""; s.duressPin = ""; version++; options = false; msg = "Code supprimé" } }) { Text("Supprimer") }
         }
-        if (stop.isNotEmpty()) {
-            Text("Code de contrainte : " + if (duress.isEmpty()) "aucun" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text("Si on vous force à arrêter, saisissez ce code : l'écran affiche « Prêt », mais l'enregistrement et l'envoi continuent.", color = Mute, fontSize = 13.sp)
+        if (stop.isNotEmpty() && !options) TextButton(onClick = { gate.run("Options du code d'arrêt") { options = true } }) { Text("Options du code") }
+        if (stop.isNotEmpty() && options) {
+            Text("Code de contrainte (facultatif) : " + if (duress.isEmpty()) "aucun" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Si on vous force à arrêter, saisissez ce code : l'écran se comporte comme après un arrêt, mais l'enregistrement et l'envoi continuent. Pour arrêter vraiment : appui long sur le bouton rouge, puis votre code d'arrêt.", color = Mute, fontSize = 13.sp)
+            Text("Limite à connaître : Android affiche toujours un point vert en haut de l'écran quand la caméra ou le micro servent. Aucune app ne peut le cacher.", color = Warn, fontSize = 13.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { gate.run(if (duress.isEmpty()) "Créer le code de contrainte" else "Changer le code de contrainte") { editing = "duress" } }) { Text(if (duress.isEmpty()) "Créer" else "Changer") }
-                if (duress.isNotEmpty()) OutlinedButton(onClick = { gate.run("Supprimer le code de contrainte") { s.duressPin = ""; version++ } }) { Text("Supprimer") }
+                OutlinedButton(onClick = { editing = "duress" }) { Text(if (duress.isEmpty()) "Créer" else "Changer") }
+                if (duress.isNotEmpty()) OutlinedButton(onClick = { s.duressPin = ""; version++; msg = "Code supprimé" }) { Text("Supprimer") }
             }
         }
         msg?.let { Text(it, color = Warn, fontSize = 14.sp) }
@@ -467,13 +474,14 @@ private fun ProtectStep(onBack: () -> Unit) {
 
 @Composable
 internal fun EncryptionSection(s: Settings) {
+    val ctx = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     var newKey by remember { mutableStateOf<Age.Identity?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     val gate = rememberGate { msg = it }
     val recipients = remember(version) { s.ageRecipients }
     newKey?.let { id -> RecoveryKeyDialog(id, onCancel = { newKey = null }, onConfirm = {
-        s.ageRecipients = (s.ageRecipients + id.recipient).distinct(); newKey = null; version++; RecorderService.instance?.settingsChanged()
+        s.ageRecipients = (s.ageRecipients + id.recipient).distinct(); newKey = null; version++; RecorderService.settingsChanged(ctx)
     }) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Chiffrement de bout en bout : " + if (recipients.isEmpty()) "désactivé" else "actif ✓ (${recipients.size} clé${if (recipients.size > 1) "s" else ""})", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -483,7 +491,7 @@ internal fun EncryptionSection(s: Settings) {
             else "Seule votre clé de secours permet de relire les vidéos (dans le logiciel Témoin sur ordinateur).", color = Mute, fontSize = 14.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { gate.runIf(s.sensitive, "Activer le chiffrement avec une nouvelle clé") { newKey = Age.generate() } }) { Text(if (recipients.isEmpty()) "Créer ma clé et activer" else "Ajouter une clé") }
-            if (recipients.isNotEmpty()) OutlinedButton(onClick = { gate.run("Désactiver le chiffrement") { s.ageRecipients = emptyList(); version++; RecorderService.instance?.settingsChanged() } }) { Text("Désactiver") }
+            if (recipients.isNotEmpty()) OutlinedButton(onClick = { gate.run("Désactiver le chiffrement") { s.ageRecipients = emptyList(); version++; RecorderService.settingsChanged(ctx) } }) { Text("Désactiver") }
         }
         msg?.let { Text(it, color = Warn, fontSize = 14.sp) }
     }

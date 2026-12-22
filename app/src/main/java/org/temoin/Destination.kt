@@ -23,6 +23,16 @@ interface Destination {
     fun test(): String
 
     companion object {
+        /**
+         * Même appareil qu'avant ? [old] et [new] : « empreinte du certificat|serveur ». L'empreinte fait foi quand elle est connue des deux
+         * côtés : un NAS qui change d'adresse reste le même, un ordinateur remplacé à la même adresse ne l'est pas.
+         */
+        fun sameServer(old: String, new: String): Boolean {
+            val (pinA, hostA) = old.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val (pinB, hostB) = new.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            return if (pinA.isNotEmpty() && pinB.isNotEmpty()) pinA.equals(pinB, true) else hostA.equals(hostB, true)
+        }
+
         fun configured(s: Settings): List<Destination> = buildList {
             if (s.webdavConfigured) add(WebDavClient(s.webdavUrl, s.webdavUser, s.webdavPassword, s.webdavPin))
             if (s.pcConfigured) add(WebDavClient(listOf(s.pcUrl) + s.pcAltUrls, s.pcUser, s.pcPassword, s.pcPin, id = "pc", label = "Ordinateur", assembles = s.pcAssembles))

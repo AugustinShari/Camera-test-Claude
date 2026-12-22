@@ -34,6 +34,26 @@ class WebDavAddressesTest {
     private fun video(name: String) = File(createTempDir(), name).apply { writeText("vidéo $name") }
     private fun seconds(block: () -> Unit): Double { val t = System.nanoTime(); block(); return (System.nanoTime() - t) / 1e9 }
 
+    /** Redirection (portail Wi-Fi d'hôtel, page de connexion) : la vidéo n'est arrivée nulle part, il ne faut surtout pas la croire reçue. */
+    @Test fun aRedirectIsNeverTakenForAReceivedVideo() {
+        val s = server { if (it.path == "/connexion") MockResponse().setResponseCode(200) else MockResponse().setResponseCode(302).setHeader("Location", "/connexion") }
+        val e = runCatching { pc(s.address()).put("Temoin/a.mp4", video("a.mp4")) }.exceptionOrNull()
+        assertTrue("$e", e is HttpException && e.code == 302); assertTrue(pc(s.address()).test().startsWith("Échec"))
+        assertTrue("dossier : pas davantage", runCatching { pc(s.address()).ensureDir("Temoin/x") }.exceptionOrNull() is HttpException)
+    }
+
+    /** Dossier de réception changé ou vidé sur l'ordinateur : les dossiers déjà créés n'existent plus. */
+    @Test fun missingFoldersAreCreatedAgain() {
+        val folders = java.util.Collections.synchronizedSet(HashSet<String>())
+        val s = server { r -> val p = r.path!!.trim('/'); val parent = p.substringBeforeLast('/', "")
+            if (parent.isNotEmpty() && parent !in folders) MockResponse().setResponseCode(409)
+            else if (r.method == "MKCOL") MockResponse().setResponseCode(if (folders.add(p)) 201 else 405) else MockResponse().setResponseCode(201) }
+        val d = pc(s.address()); d.ensureDir("Temoin/prise/morceaux"); d.put("Temoin/prise/morceaux/a.mp4", video("a.mp4"))
+        folders.clear()
+        d.put("Temoin/prise/morceaux/b.mp4", video("b.mp4")); assertEquals(setOf("Temoin", "Temoin/prise", "Temoin/prise/morceaux"), folders.toSet())
+        folders.clear(); d.ensureDir("Temoin/prise/version-legere"); assertTrue("Temoin/prise/version-legere" in folders)
+    }
+
     @Test fun aSilentAddressDoesNotDelayTheOthers() {
         val good = server(); val d = pc(silent(), good.address())
         val first = seconds { d.put("Temoin/a.mp4", video("a.mp4")) }

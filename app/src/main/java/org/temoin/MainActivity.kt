@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +56,7 @@ class MainActivity : ComponentActivity() {
     internal var screen by mutableStateOf("home")
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
-        if (res[Manifest.permission.CAMERA] == true && recordWhenReady) startRecording()
+        if (res[Manifest.permission.CAMERA] == true && recordWhenReady) startRecording() else releaseLockScreen()
         recordWhenReady = false
     }
 
@@ -68,6 +69,16 @@ class MainActivity : ComponentActivity() {
         // Premier lancement : choix du profil (sauf si un raccourci a déjà lancé un enregistrement).
         if (savedInstanceState == null && Settings(this).profile.isEmpty() && intent?.action != ACTION_RECORD && !RecorderState.recording.value) screen = "profile"
         setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White, background = Bg, surface = Panel)) { App() } }
+    }
+
+    /** App rouverte alors que l'envoi s'était arrêté (fermé par Android, limite de 6 h) : le reprendre s'il reste quelque chose. */
+    override fun onStart() {
+        super.onStart()
+        if (RecorderService.instance != null) return
+        lifecycleScope.launch {
+            val left = withContext(Dispatchers.IO) { runCatching { Uploader.left(RecorderService.sessionsRoot(this@MainActivity), Settings(this@MainActivity)) > 0 }.getOrDefault(false) }
+            if (left && RecorderService.instance == null) RecorderService.send(this@MainActivity, null)
+        }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
@@ -83,6 +94,7 @@ class MainActivity : ComponentActivity() {
     }
 
     fun requestRecord() {
+        if (RecorderState.decoy.value) { RecorderState.resumeFromDecoy(); return } // bouton rouge, tuile ou raccourci : même comportement
         val needed = buildList {
             add(Manifest.permission.CAMERA); add(Manifest.permission.RECORD_AUDIO)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
@@ -94,14 +106,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startRecording() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         RecorderService.send(this, RecorderService.ACTION_RECORD)
     }
 
     fun stopRecording() {
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         RecorderService.send(this, RecorderService.ACTION_STOP)
-        releaseLockScreen()
+        showFilming(false)
+    }
+
+    /** Écran allumé pendant la prise seulement. Après un arrêt, vrai ou faux, le téléphone doit se comporter exactement pareil. */
+    fun showFilming(on: Boolean) {
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); releaseLockScreen() }
     }
 
     /** Après la prise, l'app ne doit plus être visible par-dessus l'écran verrouillé. */
@@ -110,9 +126,9 @@ class MainActivity : ComponentActivity() {
     /** Réglages et historique : déverrouillage obligatoire si le téléphone est verrouillé. */
     fun unlockThen(block: () -> Unit) {
         val km = getSystemService(android.app.KeyguardManager::class.java)
-        if (!km.isKeyguardLocked) { block(); return }
+        if (!km.isKeyguardLocked) { releaseLockScreen(); block(); return }
         km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() { block() }
+            override fun onDismissSucceeded() { releaseLockScreen(); block() } // verrouiller à nouveau cachera bien les réglages
         })
     }
 
@@ -139,8 +155,16 @@ private fun App() {
     val act = androidx.activity.compose.LocalActivity.current as MainActivity
     val recording by RecorderState.recording.collectAsState()
     val decoy by RecorderState.decoy.collectAsState()
-    // Une prise vient de démarrer (bouton d'accueil, tuile, raccourci) : montrer le bouton rouge et l'état, quel que soit l'écran ouvert.
-    LaunchedEffect(recording) { if (recording && !decoy) act.screen = "home" }
+    val filming = recording && !decoy
+    var wasFilming by remember { mutableStateOf(filming) }
+    LaunchedEffect(filming) {
+        if (filming) { act.screen = "home"; act.showFilming(true) } // bouton d'accueil, tuile, raccourci : montrer le bouton rouge, quel que soit l'écran ouvert
+        else if (wasFilming) act.showFilming(false) // prise terminée, même arrêtée par le service
+        wasFilming = filming
+    }
+    val failed by RecorderState.failedStarts.collectAsState()
+    val failedBefore = remember { failed }
+    LaunchedEffect(failed) { if (failed > failedBefore) act.releaseLockScreen() }
     Surface(Modifier.fillMaxSize(), color = Bg) {
         when (act.screen) {
             "profile" -> ProfileScreen { p -> act.screen = if (p.missing(Settings(act)).isNotEmpty()) "setup" else "home" }
@@ -158,10 +182,10 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
     val recording by RecorderState.recording.collectAsState()
     val startedAt by RecorderState.startedAt.collectAsState()
     val segments by RecorderState.segments.collectAsState()
-    val pending by RecorderState.pending.collectAsState()
-    val uploaded by RecorderState.uploaded.collectAsState()
+    val realPending by RecorderState.pending.collectAsState()
+    val realUploaded by RecorderState.uploaded.collectAsState()
     val upErr by RecorderState.uploadError.collectAsState()
-    val err by RecorderState.error.collectAsState()
+    val realError by RecorderState.error.collectAsState()
     val codec by RecorderState.codec.collectAsState()
     val decoy by RecorderState.decoy.collectAsState()
     val light by RecorderState.lightActive.collectAsState()
@@ -169,12 +193,8 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
     val encrypted by RecorderState.encrypted.collectAsState()
     val waitingWifi by RecorderState.waitingWifi.collectAsState()
     val settings = remember { Settings(act) }
+    val (pending, uploaded, err) = remember(decoy, realPending, realUploaded, realError) { RecorderState.shown(realPending, realUploaded, realError) }
     var askPin by remember { mutableStateOf(false) }
-    var wasRecording by remember { mutableStateOf(recording) }
-    LaunchedEffect(recording) {
-        if (wasRecording && !recording) act.releaseLockScreen() // prise terminée (même arrêtée par le service)
-        wasRecording = recording
-    }
     var dim by remember { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(recording) { while (recording) { now = System.currentTimeMillis(); delay(500) } }
@@ -196,20 +216,23 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         return
     }
 
+    val showRecording = recording && !decoy
+    // Prise arrêtée, vraiment ou non : même fenêtre, mêmes mots, même résultat visible. Le vrai code arrête alors la prise cachée, sans un mot.
     if (askPin) PinDialog(
-        dismiss = "Continuer à filmer",
+        title = if (showRecording) "Code d'arrêt" else "Vérifier votre code d'arrêt",
+        confirm = if (showRecording) "Arrêter" else "Valider",
+        dismiss = if (showRecording) "Continuer à filmer" else "Annuler",
         onDismiss = { askPin = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> { askPin = false; act.stopRecording(); null }
+                pin == settings.stopPin -> { askPin = false; if (recording) act.stopRecording(); null }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
-                    askPin = false; RecorderState.decoy.value = true; null
+                    askPin = false; if (showRecording) { RecorderState.beginDecoy(); act.showFilming(false) }; null
                 }
                 else -> "Code incorrect"
             }
         })
-    val showRecording = recording && !decoy
     val requestStop = { if (settings.stopPin.isEmpty()) act.stopRecording() else askPin = true }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp)) {
@@ -225,16 +248,14 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         }
         val status = when {
             showRecording -> "● Enregistrement ${fmt((now - startedAt) / 1000)} · $segments morceaux · $codec"
-            pending > 0 && !decoy -> "Envoi : $pending fichier(s) en attente"
+            pending > 0 -> "Envoi : $pending fichier(s) en attente"
             else -> "Prêt"
         }
         Text(status, color = if (showRecording) Rec else Mute, fontSize = 15.sp, modifier = Modifier.padding(vertical = 6.dp))
-        if (!decoy) {
-            val flags = listOfNotNull(if (encrypted) "chiffré" else null, if (light) "version légère d'abord" else null,
-                if (waitingWifi) "pleine qualité en attente du Wi-Fi" else null).joinToString(" · ")
-            Text("Envoyés : $uploaded · en attente : $pending" + if (flags.isNotEmpty()) " · $flags" else "", color = Mute, fontSize = 13.sp)
-            listOfNotNull(err, upErr.takeUnless { it == Uploader.NO_STORAGE && settings.storageConfigured }).forEach { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
-        }
+        val flags = listOfNotNull(if (encrypted) "chiffré" else null, if (light) "version légère d'abord" else null,
+            if (waitingWifi) "pleine qualité en attente du Wi-Fi" else null).joinToString(" · ")
+        Text("Envoyés : $uploaded · en attente : $pending" + if (flags.isNotEmpty()) " · $flags" else "", color = Mute, fontSize = 13.sp)
+        listOfNotNull(err, upErr.takeUnless { it == Uploader.NO_STORAGE && settings.storageConfigured }).forEach { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
             if (showRecording) {
@@ -262,16 +283,10 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { dim = true; act.setDim(true) }, enabled = showRecording, modifier = Modifier.width(120.dp)) { Text("Assombrir") }
             RecordButton(showRecording,
-                onTap = {
-                    when {
-                        // Faux arrêt en cours : simuler un nouveau départ (chrono à zéro), l'enregistrement n'a jamais cessé.
-                        decoy -> { RecorderState.startedAt.value = System.currentTimeMillis(); RecorderState.segments.value = 0; RecorderState.decoy.value = false }
-                        !recording -> act.requestRecord()
-                    }
-                },
-                // Appui long : toujours possible tant qu'un enregistrement tourne, y compris pendant le faux arrêt.
-                onLongPress = { if (recording) requestStop() },
-                stopLabel = recording)
+                onTap = { if (!showRecording) act.requestRecord() },
+                // Appui long : toujours possible, y compris pendant le faux arrêt ; sans prise en cours, la même fenêtre s'ouvre pour ne rien trahir.
+                onLongPress = { if (recording || settings.stopPin.isNotEmpty()) requestStop() },
+                longLabel = if (showRecording) "Arrêter" else if (settings.stopPin.isNotEmpty()) "Vérifier le code d'arrêt" else null)
             OutlinedButton(onClick = { act.sendAlert() }, enabled = settings.alertNumbers.isNotBlank(), modifier = Modifier.width(120.dp)) { Text("Alerter") }
         }
         Text(if (showRecording) "Maintenir le bouton pour arrêter" else "Toucher pour filmer",
@@ -281,7 +296,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
 
 /** Démarre d'un appui ; s'arrête seulement par un appui long (Q10B) pour éviter les fausses manœuvres. */
 @Composable
-private fun RecordButton(recording: Boolean, onTap: () -> Unit, onLongPress: () -> Unit, stopLabel: Boolean) {
+private fun RecordButton(recording: Boolean, onTap: () -> Unit, onLongPress: () -> Unit, longLabel: String?) {
     val tap by rememberUpdatedState(onTap)
     val longPress by rememberUpdatedState(onLongPress)
     Box(
@@ -289,7 +304,7 @@ private fun RecordButton(recording: Boolean, onTap: () -> Unit, onLongPress: () 
             .clip(if (recording) RoundedCornerShape(10.dp) else CircleShape).background(Rec)
             .semantics {
                 contentDescription = if (recording) "Arrêter l'enregistrement, appui long" else "Filmer"
-                if (stopLabel) onLongClick("Arrêter") { onLongPress(); true }
+                if (longLabel != null) onLongClick(longLabel) { onLongPress(); true }
             }
             .pointerInput(Unit) { detectTapGestures(onTap = { tap() }, onLongPress = { longPress() }) }
     )

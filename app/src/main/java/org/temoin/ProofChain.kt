@@ -10,6 +10,9 @@ import java.security.MessageDigest
  * « chaînée » qui dépend de tous les segments précédents. Retirer, modifier ou réordonner
  * un segment casse la chaîne. À la fin, l'empreinte du fichier complet est ajoutée, puis
  * le manifeste entier est horodaté par une autorité tierce (RFC 3161).
+ *
+ * Le manifeste n'est pas réécrit à chaque morceau (il grossit) : chaque empreinte est aussitôt ajoutée à un petit carnet
+ * (« .carnet »), relu si l'app ou le téléphone s'arrête brutalement. Les derniers morceaux, souvent les plus importants, y sont donc.
  */
 class ProofChain(
     private val manifestDir: File,
@@ -22,6 +25,8 @@ class ProofChain(
     private val segments = JSONArray()
     private val complete = JSONArray()
     private var finishedAtMs = 0L
+    private var interrupted = false
+    private val notebook = File(manifestDir, ".$manifestName.carnet")
     private var writtenAt = 0L
     private var chain = ByteArray(32)
 
@@ -31,7 +36,7 @@ class ProofChain(
     fun add(segment: File, startUs: Long, durationUs: Long): File {
         val h = sha256(segment)
         chain = MessageDigest.getInstance("SHA-256").run { update(chain); update(h); digest() }
-        segments.put(JSONObject().apply {
+        val entry = JSONObject().apply {
             put("file", segment.relativeTo(manifestDir).invariantSeparatorsPath)
             put("bytes", segment.length())
             put("startUs", startUs) // position exacte dans la prise, pour que l'ordinateur recolle son et image au plus juste
@@ -39,7 +44,9 @@ class ProofChain(
             put("sha256", h.hex())
             put("chain", chain.hex())
             put("closedAtMs", System.currentTimeMillis())
-        })
+        }
+        segments.put(entry)
+        runCatching { notebook.appendText(entry.toString() + "\n") }
         // Le manifeste est réécrit en entier : à chaque morceau au début, puis moins souvent quand il grossit (50 Ko/s au plus),
         // sinon une prise de 3 h écrirait des gigaoctets dans la mémoire du téléphone. finish() écrit toujours la version finale.
         return if (System.currentTimeMillis() - writtenAt >= manifest.length() / 50) write() else manifest
@@ -71,16 +78,53 @@ class ProofChain(
             put("algorithm", "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls")
             put("segments", segments)
             if (complete.length() > 0) put("complete", complete)
+            if (interrupted) put("interrupted", true) // coupée net : terminée après coup, au lancement suivant de l'app
             if (finishedAtMs > 0) put("finishedAtMs", finishedAtMs)
         }
         val tmp = File(manifestDir, manifest.name + ".part")
         tmp.writeText(doc.toString(2))
         tmp.renameTo(manifest)
         writtenAt = System.currentTimeMillis()
+        if (finishedAtMs > 0) notebook.delete()
         return manifest
     }
 
+    /** Prise coupée net (batterie vide, app fermée par Android) : reprendre ce qui avait été noté. Faux s'il n'y a rien à terminer. */
+    private fun resume(): Boolean {
+        val old = runCatching { JSONObject(manifest.readText()) }.getOrNull()
+        if (old?.has("finishedAtMs") == true) return false
+        val seen = HashSet<String>()
+        fun take(e: JSONObject) { if (seen.add(e.getString("file"))) segments.put(e) }
+        old?.optJSONArray("segments")?.let { a -> for (i in 0 until a.length()) take(a.getJSONObject(i)) }
+        old?.optJSONArray("complete")?.let { a -> for (i in 0 until a.length()) complete.put(a.getJSONObject(i)) }
+        if (notebook.exists()) notebook.readLines().forEach { l -> runCatching { JSONObject(l) }.getOrNull()?.let(::take) } // dernière ligne peut-être coupée
+        if (segments.length() > 0) chain = segments.getJSONObject(segments.length() - 1).getString("chain").let { h -> ByteArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }
+        return true
+    }
+
     companion object {
+        /**
+         * Termine le manifeste d'une prise coupée net : morceaux notés dans le carnet, puis morceaux en clair fermés juste avant la coupure
+         * (leur durée est lue par [durationMs]). L'ordinateur sait alors qu'il a tout reçu, et la prise peut être horodatée.
+         */
+        fun closeInterrupted(manifestDir: File, manifestName: String, session: String, variant: String, pieces: File, durationMs: (File) -> Long): Boolean {
+            if (!File(manifestDir, manifestName).exists() && !File(manifestDir, ".$manifestName.carnet").exists()) return false
+            val found = pieces.listFiles().orEmpty().filter { it.name.startsWith("seg_") && (it.name.endsWith(".mp4") || it.name.endsWith(".mp4.age")) }.sortedBy { it.name }
+            val old = runCatching { JSONObject(File(manifestDir, manifestName).readText()).optString("encrypted") }.getOrDefault("non")
+            val c = ProofChain(manifestDir, session, old.startsWith("age") || found.any { it.name.endsWith(".age") }, variant, manifestName)
+            if (!c.resume()) return false
+            val known = (0 until c.segments.length()).map { c.segments.getJSONObject(it).getString("file") }.toHashSet()
+            for (f in found) {
+                if (!f.name.endsWith(".mp4") || f.relativeTo(manifestDir).invariantSeparatorsPath in known) continue
+                val d = durationMs(f); if (d <= 0) continue // illisible
+                val last = c.segments.optJSONObject(c.segments.length() - 1)
+                c.add(f, last?.let { it.optLong("startUs") + it.optLong("durationMs") * 1000 } ?: 0L, d * 1000)
+            }
+            c.interrupted = true
+            c.finish()
+            return true
+        }
+
         fun sha256(f: File): ByteArray {
             val md = MessageDigest.getInstance("SHA-256")
             f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }

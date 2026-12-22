@@ -43,8 +43,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     LaunchedEffect(refresh, uploaded, decoy) {
         while (true) {
             items = withContext(Dispatchers.IO) {
-                val busy = RecorderState.currentSession.value ?: RecorderState.finalizingSession.value
-                SessionSummary.all(root, dests.keys.toList(), s.encrypt, busy, if (s.pcAssembles) setOf("pc") else emptySet())
+                SessionSummary.all(root, dests.keys.toList(), RecorderState.busy, if (s.pcAssembles) setOf("pc") else emptySet())
                     // Faux arrêt (code de contrainte) : la prise en cours n'apparaît pas.
                     .filter { !RecorderState.decoy.value || it.name != RecorderState.currentSession.value }
             }
@@ -86,7 +85,9 @@ private fun SessionCard(item: SessionSummary, dests: Map<String, String>, onDele
             if (!item.finished) Text("● Enregistrement en cours", color = Rec, fontSize = 14.sp)
             item.pending.forEach { (id, n) ->
                 val label = dests[id] ?: id
-                if (n == 0) Text("✔ $label : à l'abri", color = Ok, fontSize = 14.sp)
+                val lost = item.lost[id] ?: 0
+                if (lost > 0) Text("– $label : incomplet, $lost morceau${if (lost > 1) "x" else ""} en pleine qualité retiré${if (lost > 1) "s" else ""} du téléphone avant l'envoi", color = Warn, fontSize = 14.sp)
+                else if (n == 0) Text("✔ $label : à l'abri", color = Ok, fontSize = 14.sp)
                 else Text("… $label : $n fichier(s) en attente", color = Warn, fontSize = 14.sp)
             }
             Text(if (item.localBytes > 0) "Sur ce téléphone : %.1f Mo".format(item.localBytes / 1_048_576.0) else "Vidéos retirées de ce téléphone",

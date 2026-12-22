@@ -26,6 +26,10 @@ class Gate(port: Int, private val target: Int, private val log: (String) -> Unit
 
     init { Thread({ accept() }, "portier").apply { isDaemon = true; start() } }
 
+    /** Appareils qui ont déjà donné le bon mot de passe : leurs places ne dépendent plus de celles des inconnus. */
+    private val trusted = ConcurrentHashMap.newKeySet<String>()
+    fun trust(ip: String) { if (trusted.size < 1000) trusted += ip }
+
     /** Adresse réelle de l'appareil derrière une connexion vue par le serveur (qui, lui, ne voit que le portier). */
     fun origin(localPort: Int): String? = origins[localPort]
 
@@ -33,13 +37,13 @@ class Gate(port: Int, private val target: Int, private val log: (String) -> Unit
         while (!front.isClosed) {
             val s = try { front.accept() } catch (e: IOException) { if (front.isClosed) return; Thread.sleep(50); continue }
             val ip = s.inetAddress.hostAddress.substringBefore('%')
-            val known = Receiver.isTailscale(s.inetAddress) || s.inetAddress.isLoopbackAddress
+            val known = Receiver.isTailscale(s.inetAddress) || s.inetAddress.isLoopbackAddress || ip in trusted
             if (!enter(ip, known)) { runCatching { s.setSoLinger(true, 0); s.close() }; continue }
             Thread.ofVirtual().name("portier").start { try { serve(s, ip) } finally { leave(ip, known) } }
         }
     }
 
-    /** Un appareil a droit à [PER_DEVICE] connexions, et les inconnus à [OTHERS] en tout : il reste toujours de la place pour vos appareils Tailscale. */
+    /** Un appareil a droit à [PER_DEVICE] connexions, et les inconnus à [OTHERS] en tout : il reste toujours de la place pour les vôtres (Tailscale, ou déjà reconnus). */
     private fun enter(ip: String, known: Boolean): Boolean = synchronized(devices) {
         val now = System.nanoTime()
         if (devices.size > 2000) devices.values.removeIf { it.open == 0 }

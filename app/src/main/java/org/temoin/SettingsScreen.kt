@@ -48,7 +48,7 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit, onSetup: () 
     val scope = rememberCoroutineScope()
     val dualOk = remember { CameraRecorder.dualSupported(ctx) }
     BackHandler { onBack() }
-    fun changed() { version++; RecorderService.instance?.settingsChanged() }
+    fun changed() { version++; RecorderService.settingsChanged(ctx) }
 
     Column(Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -95,9 +95,10 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit, onSetup: () 
         val cam = remember(version) { if (s.dualCamera && dualOk) "deux" else if (s.useFrontCamera) "avant" else "arriere" }
         CameraChoice(cam, dualOk) { c -> s.dualCamera = c == "deux"; s.useFrontCamera = c == "avant"; version++ }
         val light = remember(version) { s.lightFirst }; val mobile = remember(version) { s.fullOnMobile }; val del = remember(version) { s.deleteAfterUpload }
-        Toggle("Envoyer d'abord une version légère (plus rapide en 4G)", light) { s.lightFirst = it; changed() }
-        Toggle("Envoyer aussi la pleine qualité en données mobiles", mobile) { s.fullOnMobile = it; changed() }
-        Toggle("Retirer les vidéos Témoin du téléphone une fois reçues partout", del) { s.deleteAfterUpload = it; changed() }
+        // Empreinte seulement pour ce qui affaiblirait la mise à l'abri : quelqu'un qui tient le téléphone ouvert ne doit pas pouvoir la saboter.
+        Toggle("Envoyer d'abord une version légère (plus rapide en 4G)", light) { on -> gate.runIf(s.sensitive && !on, "Ne plus envoyer la version légère") { s.lightFirst = on; changed() } }
+        Toggle("Envoyer aussi la pleine qualité en données mobiles", mobile) { on -> gate.runIf(s.sensitive && on, "Pleine qualité en données mobiles") { s.fullOnMobile = on; changed() } }
+        Toggle("Retirer les vidéos Témoin du téléphone une fois reçues partout", del) { on -> gate.runIf(s.sensitive, if (on) "Retirer les vidéos du téléphone" else "Garder les vidéos sur le téléphone") { s.deleteAfterUpload = on; changed() } }
         Hint("Seules les vidéos filmées par Témoin sont concernées, jamais vos photos ni vos autres apps.")
 
         Section("Arrêt de l'enregistrement", "Protégé par l'empreinte de votre téléphone.")
@@ -109,7 +110,9 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit, onSetup: () 
         Section("Alerte aux proches", null)
         AlertSection(s)
         var alertMsg by remember { mutableStateOf(s.alertMessage) }
-        OutlinedTextField(alertMsg, { alertMsg = it; s.alertMessage = it }, label = { Text("Message du SMS (la position est ajoutée)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(alertMsg, { alertMsg = it }, label = { Text("Message du SMS (la position est ajoutée)") }, modifier = Modifier.fillMaxWidth())
+        val alertSaved = remember(version) { s.alertMessage }
+        if (alertMsg != alertSaved) Button(onClick = { gate.runIf(s.sensitive, "Modifier le SMS d'alerte") { s.alertMessage = alertMsg; version++ } }) { Text("Enregistrer le message") }
 
         var advanced by remember { mutableStateOf(false) }
         HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -215,17 +218,22 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
         Field(recipient, { recipient = it }, "Clé publique (age1…)")
         Button(enabled = recipient.isNotBlank(), onClick = {
             runCatching { Age.parseRecipient(recipient) }
-                .onSuccess { gate.runIf(s.sensitive, "Ajouter une clé de chiffrement") { s.ageRecipients = (s.ageRecipients + recipient.trim()).distinct(); recipient = ""; keyMsg = "Clé ajoutée ✓"; onChanged() } }
+                .onSuccess { gate.runIf(s.sensitive, "Ajouter une clé de chiffrement") { val key = recipient.trim().lowercase(); s.ageRecipients = (s.ageRecipients + key).distinct(); recipient = ""; keyMsg = if (key in s.ageRecipients) "Clé ajoutée ✓" else "Clé non enregistrée"; onChanged() } }
                 .onFailure { keyMsg = it.message ?: "Clé invalide" }
         }) { Text("Ajouter") }
         if (keyMsg.isNotEmpty()) Text(keyMsg, color = Color.White, fontSize = 14.sp)
 
         Section("Découpage", "Des morceaux courts limitent la perte si le téléphone est arraché.")
         Text("Durée des morceaux : ${kotlin.math.round(seg).toInt()} s", color = Color.White)
-        Slider(seg, { seg = it }, onValueChangeFinished = { s.segmentSeconds = kotlin.math.round(seg).toInt() }, valueRange = 1f..6f, steps = 4)
+        Slider(seg, { seg = it }, onValueChangeFinished = {
+            val wanted = kotlin.math.round(seg).toInt(); seg = s.segmentSeconds.toFloat() // reprend l'ancienne valeur tant que ce n'est pas confirmé
+            gate.runIf(s.sensitive && wanted > s.segmentSeconds, "Allonger les morceaux") { s.segmentSeconds = wanted; seg = wanted.toFloat() }
+        }, valueRange = 1f..6f, steps = 4)
 
         Section("Horodatage certifié", "Autorité gratuite qui date les preuves à la fin de chaque prise.")
-        Field(tsa, { tsa = it; if (it.trim().startsWith("http")) s.tsaUrl = it }, "Adresse de l'autorité (RFC 3161)", KeyboardType.Uri)
+        Field(tsa, { tsa = it }, "Adresse de l'autorité (RFC 3161)", KeyboardType.Uri)
+        var tsaSaved by remember { mutableStateOf(s.tsaUrl) }
+        if (tsa.trim() != tsaSaved) Button(enabled = tsa.trim().startsWith("http"), onClick = { gate.runIf(s.sensitive, "Modifier l'autorité d'horodatage") { s.tsaUrl = tsa.trim(); tsaSaved = s.tsaUrl; tsa = tsaSaved } }) { Text("Enregistrer l'adresse") }
     }
 }
 

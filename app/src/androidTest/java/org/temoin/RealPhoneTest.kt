@@ -97,7 +97,7 @@ class RealPhoneTest : HandsOnTest() {
         find(By.descStartsWith("Arrêter l'enregistrement")).longClick()
         until("l'enregistrement s'arrête", 10) { !RecorderState.recording.value }
         say("ARRET ${RecorderState.segments.value} morceaux")
-        until("la vidéo complète est prête", 90) { RecorderState.finalizingSession.value == null }
+        until("la vidéo complète est prête", 90) { RecorderState.finalizing.value.isEmpty() }
         until("tout est envoyé", 240) { RecorderState.pending.value == 0 }
         say("ENVOYE ${RecorderState.uploaded.value} fichiers"); shot("tout-envoye")
         tap("Historique")
