@@ -39,6 +39,9 @@ object UploadPlan {
     private fun lightDir(s: File) = File(s, LIGHT_DIR).takeIf { it.exists() } ?: File(s, "light")
     /** morceaux/ (caméra principale) et morceaux-avant/ (double caméra) */
     private fun segDirs(s: File) = s.listFiles { f -> f.isDirectory && f.name.startsWith(SEG_DIR) }.orEmpty().sortedBy { it.name }
+    /** Gros fichier (morceau HD ou fichier complet), par opposition à la version légère et aux manifestes. */
+    fun big(root: File, f: File) = f.parentFile?.name.orEmpty().startsWith(SEG_DIR) || isComplete(root, f)
+
     fun isComplete(root: File, f: File) = f.parentFile?.parentFile == root && (f.name.endsWith(".mp4") || f.name.endsWith(".mp4.age"))
 
     fun pending(root: File, id: String, metered: Boolean, fullOnMobile: Boolean, encrypt: Boolean = false, live: String? = null, assembling: Boolean = false): List<File> {

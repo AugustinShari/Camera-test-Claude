@@ -1,9 +1,13 @@
 package org.temoin
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -31,7 +35,20 @@ class UploadLoop(private val root: File, private val env: Env) {
         fun hint(d: Destination): String = ""
     }
 
-    suspend fun run(id: String, wake: ReceiveChannel<Unit>) {
+    /**
+     * Deux voies en parallèle : les petits fichiers (version légère, manifestes) n'attendent jamais derrière un gros morceau HD.
+     * C'est la version légère qui sauve l'essentiel si le téléphone est arraché : chaque seconde gagnée compte.
+     */
+    suspend fun run(id: String, wake: ReceiveChannel<Unit>) = coroutineScope {
+        val wakes = List(2) { Channel<Unit>(Channel.CONFLATED) }
+        val notes = arrayOfNulls<String>(2)
+        val pump = launch { for (u in wake) wakes.forEach { it.trySend(Unit) } }
+        fun say(lane: Int, d: Destination, text: String?) = synchronized(notes) { notes[lane] = text; env.message(d, notes.filterNotNull().distinct().joinToString("\n").ifEmpty { null }) }
+        List(2) { i -> launch { lane(id, wakes[i], big = i == 1) { d, t -> say(i, d, t) } } }.joinAll()
+        pump.cancel()
+    }
+
+    private suspend fun lane(id: String, wake: ReceiveChannel<Unit>, big: Boolean, say: (Destination, String?) -> Unit) {
         var backoff = MIN_BACKOFF
         // Fichiers refusés définitivement par le serveur : mis de côté (1 min → 1 h) sans bloquer les autres.
         val skip = HashMap<String, Pair<Long, Long>>()
@@ -40,8 +57,8 @@ class UploadLoop(private val root: File, private val env: Env) {
             val d = env.destination(id) ?: return
             val now = System.currentTimeMillis()
             val pending = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles)
-                .filter { (skip[it.path]?.first ?: 0L) <= now }
-            if (pending.isEmpty()) { env.message(d, null); withTimeoutOrNull(5_000) { wake.receive() }; continue }
+                .filter { UploadPlan.big(root, it) == big && (skip[it.path]?.first ?: 0L) <= now }
+            if (pending.isEmpty()) { say(d, null); withTimeoutOrNull(5_000) { wake.receive() }; continue }
             var networkError: Throwable? = null
             var skipped: String? = null
             for (f in pending.take(5)) { // on refait le plan souvent : un nouveau segment léger passe devant
@@ -67,9 +84,9 @@ class UploadLoop(private val root: File, private val env: Env) {
             }
             if (networkError == null) {
                 backoff = MIN_BACKOFF
-                env.message(d, skipped)
+                say(d, skipped)
             } else {
-                env.message(d, "${d.label} : envoi en attente (${networkError.message ?: networkError.javaClass.simpleName}).${env.hint(d)} Nouvel essai automatique.")
+                say(d, "${d.label} : envoi en attente (${networkError.message ?: networkError.javaClass.simpleName}).${env.hint(d)} Nouvel essai automatique.")
                 // Réveillé (nouveau morceau, réseau revenu) : on réessaie tout de suite, sans allonger l'attente.
                 val woken = withTimeoutOrNull(backoff) { wake.receive() } != null
                 backoff = if (woken) MIN_BACKOFF else (backoff * 2).coerceAtMost(MAX_BACKOFF)

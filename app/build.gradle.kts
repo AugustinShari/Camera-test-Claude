@@ -81,3 +81,9 @@ dependencies {
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }
+
+// Banc d'essai réseau (outils/banc) : liste des classes du « téléphone » de test.
+tasks.register("cheminBanc") {
+    dependsOn("compileDebugUnitTestKotlin")
+    doLast { println((tasks.getByName("testDebugUnitTest") as Test).classpath.asPath) }
+}

@@ -46,7 +46,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     private val http = Tls.client(pin, timeoutS = 30, connectTimeoutS = if (bases.size > 1) 4 else 15)
     override fun networkChanged() { http.connectionPool.evictAll() } // connexions liées à l'ancien réseau
     override val host: String? get() = Tls.hostOf(baseUrl)
-    private val made = HashSet<String>()
+    private val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // deux voies d'envoi en parallèle
 
     private fun req(base: String, path: String) = Request.Builder().url("$base/$path").apply { auth?.let { header("Authorization", it) } }
 
@@ -71,6 +71,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
             else -> "application/octet-stream"
         }
         onBase { base -> http.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
+            if (r.code == 507) throw HttpException(507, "disque plein")
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
         }
     }

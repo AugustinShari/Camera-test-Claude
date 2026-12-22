@@ -5,8 +5,9 @@ import java.io.File
 
 /**
  * Récepteur sans fenêtre, pour un ordinateur sans écran (mini-serveur, vieux PC, Raspberry Pi) :
- *   Temoin --sans-fenetre [--reglages DOSSIER] [--dossier DOSSIER] [--port N] [--code] [--cle-fichier FICHIER]
+ *   Temoin --sans-fenetre [--reglages DOSSIER] [--dossier DOSSIER] [--port N] [--code] [--cle-fichier FICHIER] [--attente SECONDES]
  * --code affiche le code d'appairage à coller dans l'app (il contient le mot de passe de réception).
+ * --attente : silence au bout duquel un enregistrement interrompu est assemblé (120 secondes par défaut).
  */
 object Headless {
     fun run(args: List<String>) {
@@ -16,7 +17,7 @@ object Headless {
         val receiver = Receiver(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), { assembler.onReceived(it) }, ::say)
         opt("--dossier")?.let { receiver.folder = File(it).absoluteFile }
         opt("--port")?.toIntOrNull()?.let { receiver.port = it }
-        assembler = Assembler({ receiver.folder }, ::say)
+        assembler = Assembler({ receiver.folder }, ::say, idleMs = (opt("--attente")?.toLongOrNull() ?: 120) * 1000)
         opt("--cle-fichier")?.let { f -> assembler.identities = File(f).readLines().filter { it.trim().uppercase().startsWith("AGE-SECRET-KEY-") }.map { Age.parseIdentity(it) } }
         try { receiver.start() } catch (e: java.net.BindException) { say("Le port ${receiver.port} est déjà utilisé : Témoin est sans doute déjà ouvert."); kotlin.system.exitProcess(2) }
         assembler.start()

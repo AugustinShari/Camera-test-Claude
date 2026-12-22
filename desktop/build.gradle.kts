@@ -44,3 +44,10 @@ tasks.register<JavaExec>("captures") {
     mainClass.set("org.temoin.desktop.DesktopScreens")
     args(providers.gradleProperty("etat").getOrElse("sans-tailscale"))
 }
+
+// Banc d'essai réseau (outils/banc) : liste des classes du logiciel.
+tasks.register("cheminBanc") {
+    dependsOn("classes")
+    val cp = sourceSets["main"].runtimeClasspath
+    doLast { println(cp.asPath) }
+}
