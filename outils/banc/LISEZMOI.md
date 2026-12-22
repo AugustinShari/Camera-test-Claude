@@ -71,7 +71,7 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | Un manifeste refusé, ou trop lourd pour un réseau très lent, retenait toute la version légère | 0 morceau sur 20 envoyé | tous |
 | Service caméra du téléphone redémarré, sur Android 11 | la prise ne reprenait jamais | reprise avec des encodeurs neufs |
 | Service du son du téléphone mort, sur Android 11 | la prise ne se terminait jamais, vidéo marquée « interrompue » | arrêt en quelques secondes |
-| Son haché sur un téléphone très chargé (Android 16 virtuel, 12 à 15 images par seconde) | plus de 6 s de trous par minute | 0,6 s |
+| Son haché sur un téléphone très chargé (téléphone virtuel, 12 à 15 images par seconde) | plus de 6 s de trous par minute | à mesurer |
 | Au retour du réseau, d'anciennes vidéos passaient devant la prise en cours | 26 fichiers | 1 au plus |
 
 ## Sur un vrai Android

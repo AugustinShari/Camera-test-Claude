@@ -85,6 +85,7 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   - pendant un faux arrêt, l'historique montre la prise terminée (`SessionSummary.disguised`) ; aucun code n'efface la prise en cours ;
   - service caméra d'Android redémarré : l'entrée des encodeurs reste branchée sur l'ancien, il en faut des neufs (`renewEncoders`) ;
   - à l'arrêt, aucun appel à Android n'est attendu sans limite (`quickly`) : service du son mort, `AudioRecord.stop()` ne revient jamais ;
+  - son : 1 s de réserve pour le micro, heure de chaque bloc dans `SoundClock` (testée), et 1,3 s d'attente à la coupure d'un morceau. Les trois vont ensemble ;
   - le certificat de l'ordinateur n'est recréé que si son contenu est vraiment abîmé, jamais parce qu'il est bloqué un instant.
 - Une prise = une vidéo principale, celle qui montre le plus. Si la HD a des trous que la version légère n'a pas, la légère est la principale et
   les passages HD sont rangés à côté.

@@ -119,8 +119,8 @@ class SegmentMuxer(
         seg.samples++
         seg.lastUs = maxOf(seg.lastUs, pts)
         whole?.let { w -> runCatching { w.muxer.writeSampleData(w.v, buf, info); w.samples++; w.lastUs = pts }.onFailure { abandonWhole() } }
-        // Si le son n'arrive plus, ne pas garder l'ancien segment ouvert indéfiniment.
-        previous?.let { if (pts - seg.startUs > 500_000) { closeSeg(it); previous = null } }
+        // Si le son n'arrive plus, ne pas garder l'ancien segment ouvert indéfiniment. Un peu plus que la réserve du micro (1 s) : un son en retard n'est pas jeté.
+        previous?.let { if (pts - seg.startUs > 1_300_000) { closeSeg(it); previous = null } }
     }
 
     /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */

@@ -472,9 +472,11 @@ class CameraRecorder(
     private fun startAudio() {
         val rate = 48_000
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        fun mic(): AudioRecord? = runCatching {
-            AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 4)
+        fun open(bytes: Int): AudioRecord? = runCatching {
+            AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bytes)
         }.getOrNull()?.let { r -> if (r.state == AudioRecord.STATE_INITIALIZED) r else { r.release(); null } }
+        // Une seconde de réserve : un téléphone chargé peut figer l'app une demi-seconde sans qu'aucun mot ne soit perdu.
+        fun mic() = open(maxOf(minBuf * 4, rate * 2)) ?: open(minBuf * 4)
         val rec = mic() ?: run { noAudio(); return }
         val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -488,15 +490,12 @@ class CameraRecorder(
         val first = try { encoder() } catch (e: Exception) { rec.release(); noAudio(); return }
         audioRecord = rec; lastSoundUs = nowUs()
         runCatching { rec.startRecording() }
-        val bufferUs = minBuf * 4L / 2 * 1_000_000 / rate // ce que le micro peut garder d'avance quand le téléphone est chargé
+        fun clock(startUs: Long) = SoundClock(rate, (audioRecord?.bufferSizeInFrames ?: 0).coerceAtLeast(minBuf * 2) * 1_000_000L / rate, startUs)
         fun feed(aenc: MediaCodec) {
-            var startUs = nowUs()
-            var frames = 0L
+            var clock = clock(nowUs())
             val tmp = ByteArray(minBuf)
-            fun give(n: Int, waitUs: Long) {
-                // L'horodatage avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son.
-                val pts = startUs + frames * 1_000_000L / rate
-                frames += n / 2
+            fun give(n: Int, waitedUs: Long, waitUs: Long) {
+                val pts = clock.stamp(n / 2, nowUs(), waitedUs) // avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son
                 val idx = aenc.dequeueInputBuffer(waitUs) // échoue si l'encodeur du son a été perdu : il est alors remplacé
                 if (idx < 0) return
                 val ib = aenc.getInputBuffer(idx)
@@ -505,6 +504,7 @@ class CameraRecorder(
                 aenc.queueInputBuffer(idx, 0, len, pts, 0)
             }
             while (running) {
+                val asked = nowUs()
                 val n = audioRecord?.read(tmp, 0, tmp.size) ?: -1
                 if (n <= 0) {
                     // Micro perdu (repris par le système, périphérique débranché) : en rouvrir un, à l'heure juste. L'image, elle, continue.
@@ -512,21 +512,18 @@ class CameraRecorder(
                     runCatching { audioRecord?.release() }; audioRecord = null
                     Thread.sleep(500)
                     if (running) audioRecord = mic()?.also { r -> runCatching { r.startRecording() } }
-                    startUs = maxOf(nowUs(), startUs + frames * 1_000_000L / rate); frames = 0
+                    clock = clock(maxOf(nowUs(), clock.endUs))
                     continue
                 }
                 if (nowUs() - lastSoundUs > MUTE_US) onError(null)
                 lastSoundUs = nowUs()
-                // Le micro n'a rien donné pendant un moment (appel, oreillette, téléphone surchargé) : recaler le son sur l'heure réelle.
-                // Un trou plutôt qu'un décalage, qui finirait par priver tous les morceaux suivants de leur son.
-                val late = nowUs() - (startUs + (frames + n / 2) * 1_000_000L / rate)
-                if (late > bufferUs + 150_000) startUs += late - bufferUs / 2
-                give(n, 100_000) // le micro garde au moins autant en réserve : mieux vaut attendre un encodeur chargé que perdre du son
+                give(n, nowUs() - asked, 500_000) // le micro garde plus que cela en réserve : mieux vaut attendre un encodeur chargé que perdre du son
             }
-            // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une demi-seconde sur un téléphone chargé). Ils comptent aussi.
-            for (i in 1..16) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 200_000) }
+            // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une seconde sur un téléphone chargé). Ils comptent aussi.
+            val limit = nowUs() + 2_000_000
+            while (nowUs() < limit) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 0, 200_000) }
             val idx = aenc.dequeueInputBuffer(50_000)
-            if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+            if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, clock.endUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
         val muxers = allOuts.map { it.muxer } // son partagé par toutes les sorties (arrière, avant, légère)
         // Une panne du son ne doit jamais arrêter l'app : l'image compte plus. L'encodeur du son est remplacé s'il est perdu.
