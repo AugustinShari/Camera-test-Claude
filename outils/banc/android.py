@@ -35,6 +35,65 @@ def logiciel():
         time.sleep(0.1)
     raise RuntimeError('logiciel non démarré : ' + lire(log.name)[-600:])
 
+def plante(journal): return re.search(r'Process: org\.temoin,|ANR in org\.temoin', journal)
+
+def ecran_verrouille(constat):
+    """Filmer téléphone verrouillé, faux arrêt sous la contrainte, puis vrai arrêt (LockedPhoneTest.kt)."""
+    jl = f'{R}/logcat-verrou.txt'; adb('logcat', '-c', ok=False); f = open(jl, 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=f, stderr=subprocess.DEVNULL)
+    s = sh('adb', 'shell', 'am instrument -w -r -e verrou oui -e class org.temoin.LockedPhoneTest org.temoin.test/androidx.test.runner.AndroidJUnitRunner', timeout=600, ok=False)
+    time.sleep(1); lc.terminate(); f.close(); open(f'{R}/essai-verrou.txt', 'w').write(s); j = lire(jl)
+    for l in re.findall(r'TemoinEssai: (OK .*)', j): constat(l[3:], True)
+    constat("téléphone verrouillé et faux arrêt, du début à la fin", re.search(r'^OK \(1 test\)', s, re.M) and 'FIN VERROU' in j)
+    if 'FIN VERROU' not in j: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l)[:1200])
+    constat("aucun plantage de l'app pendant cet essai", not plante(j))
+    m = re.search(r'TemoinEssai: PRISE (\S+)', j)
+    if m: e = etat_final(m.group(1)); constat(f"la prise faite sous la contrainte est entière sur l'ordinateur ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)", e.get('etat') == 'COMPLETE' and e['dureeMs'] > 15000)
+
+def etat_final(prise, secondes=90, voulu='COMPLETE'):
+    e = {}; fin = time.time() + secondes
+    while time.time() < fin and e.get('etat') != voulu:
+        try: e = json.load(open(f'{R}/pc/reception/Videos/.temoin/{prise}.json'))
+        except (OSError, ValueError): pass
+        time.sleep(0.3)
+    return e
+
+def pannes(constat):
+    """On tue en pleine prise ce dont l'app dépend : l'encodeur vidéo, la caméra, le son, puis l'app elle-même, sans réseau."""
+    jl = f'{R}/logcat-pannes.txt'; adb('logcat', '-c', ok=False); f = open(jl, 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=f, stderr=subprocess.DEVNULL)
+    def tuer(nom):
+        p = adb('shell', f'pidof {nom}', ok=False).split()
+        if p: adb('shell', 'kill -9 ' + ' '.join(p), ok=False)
+        return bool(p)
+    def filmer():
+        base = f'{R}/pc/reception/Temoin'; avant = set(os.listdir(base)); adb('shell', 'am start -n org.temoin/.QuickRecordActivity')
+        for _ in range(300):
+            n = [x for x in set(os.listdir(base)) - avant if arrivees(x)]
+            if n: return n[0]
+            time.sleep(0.2)
+        raise RuntimeError("la prise n'a pas démarré")
+    def manifeste(prise, f='manifest.json'):
+        try: return json.load(open(f'{R}/pc/reception/Temoin/{prise}/{f}'))
+        except (OSError, ValueError): return {}
+    adb('shell', 'input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard', ok=False)
+    prise = filmer(); t0 = time.time(); faits = []
+    for nom, quoi in (('media.swcodec', 'encodeur vidéo'), ('cameraserver', 'caméra'), ('audioserver', 'son')):
+        time.sleep(11)
+        if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
+    time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
+    e = etat_final(prise); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000
+    trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]
+    constat(f"services d'Android tués en pleine prise ({', '.join(f'{q} à {t:.0f} s' for q, t in faits)}) : la prise continue ({len(segs)} morceaux, {vu:.0f} s filmées sur {film:.0f}, trous {trous} s)", len(faits) == 3 and vu > film - 25)
+    v = [x['fichier'] for x in e.get('videos', [])]
+    constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", e.get('etat') in ('COMPLETE', 'PARTIAL') and v and e['dureeMs'] / 1000 > film - 25)
+    # App tuée net, sans réseau, et jamais rouverte : Android relance l'envoi par la tâche de secours.
+    prise = filmer(); time.sleep(6); adb('shell', 'cmd connectivity airplane-mode enable'); time.sleep(7); tuer('org.temoin'); avant = len(arrivees(prise)); time.sleep(1)
+    adb('shell', 'cmd connectivity airplane-mode disable'); time.sleep(4); adb('shell', 'cmd jobscheduler run -f org.temoin 1', ok=False)
+    e = etat_final(prise); m = manifeste(prise)
+    constat(f"app tuée net, sans réseau, puis jamais rouverte : la suite part toute seule ({avant} fichiers avant, {len(arrivees(prise))} après) et la prise est refermée ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)",
+            e.get('etat') == 'COMPLETE' and m.get('interrupted') and len(arrivees(prise)) > avant)
+    time.sleep(1); lc.terminate(); f.close(); j = lire(jl); constat("aucun plantage de l'app pendant ces pannes", not plante(j))
+    for l in re.findall(r' Temoin *: (.*)', j)[:30]: print('      ' + l[:200])
+
 def empreinte(constat):
     """Code d'arrêt et empreinte : le doigt est posé sur le lecteur virtuel quand l'essai le demande."""
     adb('shell', 'locksettings set-pin 1234', ok=False); jl = f'{R}/logcat-empreinte.txt'; adb('logcat', '-c', ok=False)
@@ -47,12 +106,12 @@ def empreinte(constat):
             n = len(l); time.sleep(0.2)
     t = threading.Thread(target=doigt); t.start()
     s = sh('adb', 'shell', 'am instrument -w -r -e empreinte oui -e class org.temoin.FingerprintTest org.temoin.test/androidx.test.runner.AndroidJUnitRunner', timeout=600, ok=False)
-    fini.set(); t.join(); time.sleep(1); lc.terminate(); f.close(); adb('shell', 'locksettings clear --old 1234', ok=False)
+    fini.set(); t.join(); time.sleep(1); lc.terminate(); f.close()
     open(f'{R}/essai-empreinte.txt', 'w').write(s); j = lire(jl)
     for l in re.findall(r'TemoinEssai: (OK .*)', j): constat(l[3:], True)
     constat("code d'arrêt protégé par l'empreinte, du début à la fin", re.search(r'^OK \(1 test\)', s, re.M) and 'FIN EMPREINTE' in j)
     if 'FIN EMPREINTE' not in j: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l)[:1200])
-    constat("aucun plantage de l'app pendant cet essai", not re.search(r'Process: org\.temoin,', j))
+    constat("aucun plantage de l'app pendant cet essai", not plante(j))
 
 def arrivees(prise):
     """Heure d'arrivée de chaque vidéo sur l'ordinateur."""
@@ -112,7 +171,10 @@ def main():
             for c in bilan['coupures']:
                 r = c.pop('retour'); apres = [x for x in a if x >= r]; c['reprise_s'] = round(apres[0] - r, 1) if apres else None
                 constat(f"{c['nom']} de {c['duree_s']} s : l'envoi reprend {c['reprise_s']} s après le retour ({c['arrives_pendant']} fichier arrivé pendant)", apres and c['reprise_s'] < 25)
-        empreinte(constat); adb('pull', '/sdcard/Android/data/org.temoin/files/.', f'{R}/ecrans', ok=False)
+        for etape in (empreinte, ecran_verrouille, lambda c: adb('shell', 'locksettings clear --old 1234', ok=False), pannes):
+            try: etape(constat)
+            except Exception as x: constat(f"étape interrompue : {type(x).__name__} {str(x)[:300]}", False)
+        adb('pull', '/sdcard/Android/data/org.temoin/files/.', f'{R}/ecrans', ok=False)
     finally:
         pc.terminate(); bilan['constats'] = [{'ok': o, 'quoi': q} for o, q in constats]; bilan['ok'] = bool(constats) and all(o for o, _ in constats)
         json.dump(bilan, open(f'{R}/bilan.json', 'w'), ensure_ascii=False, indent=1)

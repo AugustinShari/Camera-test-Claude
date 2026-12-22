@@ -114,11 +114,21 @@ class AssemblerTest {
         later(3)
         val r = run()
         assertEquals(Assembler.State.PARTIAL, r.state)
-        assertEquals(listOf("$s - partie 2.mp4", "$s.mp4"), videos)
-        assertEquals(3 * SEG_FRAMES, images(File(box, "Videos/$s.mp4")).size); assertEquals(2 * SEG_FRAMES, images(File(box, "Videos/$s - partie 2.mp4")).size)
-        // Tout finit par arriver : une seule vidéo, la partie 2 disparaît.
+        // UNE vidéo montre tout ce qui est arrivé, d'un bout à l'autre ; les passages en haute qualité sont à côté.
+        assertEquals(listOf("$s - haute qualite, incomplete.mp4", "$s.mp4"), videos); assertEquals("$s.mp4", r.videos[0].name); assertEquals(5000.0, r.durationMs.toDouble(), 60.0)
+        assertEquals(original("leger").take(5 * SEG_FRAMES), images(r.videos[0])); assertEquals(original("hd").take(3 * SEG_FRAMES), images(r.videos[1]))
+        assertEquals(listOf("Regarder", "Haute qualité (incomplète)"), r.videos.indices.map { Assembler.title(r.videos, it) }); assertTrue(r.detail, "celle qui montre le plus" in r.detail)
+        // Tout finit par arriver : une seule vidéo, l'autre disparaît.
         put("leger", 1..N); put("hd", 1..N)
         assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
+    }
+
+    /** Quelques secondes manquent en haute qualité, et la version légère s'arrête plus tôt : la haute qualité reste la vidéo principale. */
+    @Test fun theVideoThatShowsMostIsTheMainOne() {
+        put("hd", listOf(1, 2, 4, 5, 6), listed = N, finished = false); put("leger", 1..3, listed = 3, finished = false); later(3)
+        val r = run(); assertEquals(listOf("$s.mp4", "$s - version legere.mp4"), r.videos.map { it.name }); assertEquals(5 * SEG_FRAMES, images(r.videos[0]).size); assertEquals(320, Mp4Join.probe(r.videos[0]).width)
+        assertTrue(r.detail, "1 passage(s) manquent en haute qualité" in r.detail)
+        put("hd", 1..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
     }
 
     @Test fun damagedOrForgedPieceIsLeftOutAndReported() {
@@ -248,8 +258,9 @@ class AssemblerTest {
 
     @Test fun hdRequestedEarlyIsNotUndoneByTheNextPiece() {
         put("leger", 1..N); put("hd", 1..2); assertEquals(Assembler.State.LIGHT, run().state)
-        assertEquals(Assembler.State.PARTIAL, run(force = true).state); assertEquals(320, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
-        put("hd", 3..3); assertEquals(Assembler.State.PARTIAL, run().state); assertEquals(320, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
+        val both = listOf("$s - haute qualite, incomplete.mp4", "$s.mp4") // la vidéo entière reste la principale, la HD déjà là s'ajoute
+        assertEquals(Assembler.State.PARTIAL, run(force = true).state); assertEquals(both, videos); assertEquals(N * SEG_FRAMES, images(File(box, "Videos/$s.mp4")).size)
+        put("hd", 3..3); assertEquals(Assembler.State.PARTIAL, run().state); assertEquals(both, videos)
         put("hd", 4..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
     }
 

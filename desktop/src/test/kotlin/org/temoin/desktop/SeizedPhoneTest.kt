@@ -127,8 +127,8 @@ class SeizedPhoneTest {
     @Test fun earlyEndOfHdKeepsTheLightContinuation() {
         send("leger", 1..6); put(manifest((1..6).map { name(it) to seg("leger", it) }, "light"), "version-legere/manifest.json")
         send("vrai", 1..3); put(manifest(hd(1..3))); assertEquals(204, put(manifest(hd(1..3), end = true)))
-        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertTrue(x.detail, "s'arrête avant la version légère" in x.detail); assertEquals(5.8, x.durationMs / 1000.0, 0.3)
-        assertEquals(genuine(1..3) + listOf("leger4", "leger5", "leger6"), x.videos.flatMap(::from))
+        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertTrue(x.detail, "ne montre pas toute la prise" in x.detail); assertEquals(5.8, x.durationMs / 1000.0, 0.3)
+        assertEquals((1..6).map { "leger$it" }, from(x.videos[0])); assertEquals(genuine(1..3), from(x.videos[1])); assertEquals(2, x.videos.size)
     }
 
     /** Prise terminée et complète : une caméra avant ou une version légère « retrouvée » le lendemain n'est pas mêlée à la vraie vidéo. */

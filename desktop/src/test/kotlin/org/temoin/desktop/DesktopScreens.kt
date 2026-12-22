@@ -33,7 +33,7 @@ object DesktopScreens {
             Assembler.Recording("2026-12-22_14-03-55", dir, Assembler.State.WORKING, v("a.mp4"), "Assemblage en cours…", 640_000, progress = 0.55f),
             Assembler.Recording("2026-12-21_22-10-05", dir, Assembler.State.COMPLETE, v("a.mp4"), "Vidéo complète, empreintes vérifiées.", 4_325_000),
             Assembler.Recording("2026-12-21_09-30-00", dir, Assembler.State.LIGHT, v("a.mp4"), "Vidéo complète en version légère ; la haute qualité la remplacera dès qu'elle sera arrivée en entier (35 morceaux sur 152).", 304_000),
-            Assembler.Recording("2026-12-20_17-12-44", dir, Assembler.State.PARTIAL, v("a.mp4", "a - partie 2.mp4", "a - camera avant.mp4"), "Enregistrement interrompu ou téléphone hors réseau : tout ce qui est arrivé est assemblé, la suite sera ajoutée si elle arrive. 4 passage(s) en version légère, faute de haute qualité.", 75_000),
+            Assembler.Recording("2026-12-20_17-12-44", dir, Assembler.State.PARTIAL, v("a.mp4", "a - haute qualite, incomplete.mp4", "a - camera avant.mp4"), "Enregistrement interrompu ou téléphone hors réseau : tout ce qui est arrivé est assemblé, la suite sera ajoutée si elle arrive. La vidéo est en version légère, celle qui montre le plus ; les passages arrivés en haute qualité sont à côté, dans « a - haute qualite, incomplete.mp4 ».", 75_000),
             Assembler.Recording("2026-12-19_08-00-12", dir, Assembler.State.LOCKED, detail = "Vidéo chiffrée : entrez votre clé de secours pour l'assembler.", durationMs = 60_000))
         shot("1-enregistrements") { RecordingsTab(app, list) }
         shot("2-aucun-enregistrement") { RecordingsTab(app, emptyList()) }

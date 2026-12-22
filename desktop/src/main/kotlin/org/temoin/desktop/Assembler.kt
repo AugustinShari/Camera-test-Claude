@@ -19,8 +19,9 @@ import java.util.concurrent.TimeUnit
  * (empreinte SHA-256 du manifeste, déchiffrement si nécessaire) puis recollés sans perte dans le dossier « Videos ».
  *
  * Rien n'est jamais perdu :
- *  - téléphone détruit en pleine prise : ce qui est arrivé est assemblé après deux minutes de silence, la version légère
- *    prenant le relais des morceaux HD qui manquent ; si la suite arrive plus tard, la vidéo est refaite toute seule ;
+ *  - téléphone détruit en pleine prise : ce qui est arrivé est assemblé après deux minutes de silence. La vidéo principale est
+ *    celle des deux versions (haute qualité ou légère) qui montre le plus de la prise, l'autre est rangée à côté si elle montre
+ *    autre chose ; si la suite arrive plus tard, la vidéo est refaite toute seule ;
  *  - un morceau abîmé ou modifié est écarté et signalé, jamais mélangé en silence ;
  *  - les morceaux d'origine et leurs preuves restent intacts dans le dossier de réception : la vidéo assemblée est une copie pratique ;
  *  - une vidéo réussie n'est jamais remplacée par une moins bonne, même si les morceaux d'origine sont effacés ou abîmés ensuite.
@@ -240,7 +241,7 @@ class Assembler(
     private class Plan(val mode: Mode, val hd: Track, val light: Track, val front: Track, val whole: List<Whole>?, val frontWhole: List<Whole>?, val encrypted: Boolean, val journal: Journal)
 
     /** [sealed] : morceaux chiffrés qu'aucune clé saisie n'ouvre ; [opened] : morceaux déchiffrés. */
-    private class Notes { var bad = 0; var unsigned = 0; var disputed = 0; var checked = 0; var fromLight = 0; var gaps = 0; var sealed = 0; var opened = 0; val late = ArrayList<String>() }
+    private class Notes { var bad = 0; var unsigned = 0; var disputed = 0; var checked = 0; var fromLight = 0; var gaps = 0; var sealed = 0; /** Vidéo rangée à côté de la principale. */ var aside: String? = null; var lightFirst = false; var opened = 0; val late = ArrayList<String>() }
 
     private fun assemble(name: String, plan: Plan, saved: Saved?, ready: Saved?, signature: String, rec: (State, String, List<File>, Long) -> Recording): Recording {
         val hd = plan.hd; val light = plan.light; val front = plan.front
@@ -257,7 +258,7 @@ class Assembler(
             rec(State.WORKING, "Assemblage en cours…", previous, saved?.durationMs ?: 0)
             var notes = Notes(); var step = 0; val steps = hd.pieces.size + front.pieces.size + 1
             fun tick() { step++; if (step % 10 == 0) known.computeIfPresent(name) { _, r -> r.copy(progress = (step.toFloat() / steps).coerceAtMost(1f) * 0.6f) } }
-            val results = ArrayList<Mp4Join.Output>()
+            val results = ArrayList<Mp4Join.Output>(); val aside = ArrayList<Mp4Join.Output>()
 
             /** Morceau prêt à être recollé : empreinte contrôlée, déchiffré si besoin, lisible. Sinon faux, et compté. */
             fun usable(p: Piece, tag: String): Boolean {
@@ -275,9 +276,9 @@ class Assembler(
                 if (sealed) notes.sealed++ else notes.bad++
                 return false
             }
-            fun join(pieces: List<Mp4Join.Piece>, file: String) {
+            fun join(pieces: List<Mp4Join.Piece>, file: String, into: ArrayList<Mp4Join.Output> = results) {
                 val base = known[name]?.progress ?: 0.6f
-                results += Mp4Join.join(pieces, File(work, file)) { i, n -> known.computeIfPresent(name) { _, r -> r.copy(progress = base + (1 - base) * i / n) } }
+                into += Mp4Join.join(pieces, File(work, file)) { i, n -> known.computeIfPresent(name) { _, r -> r.copy(progress = base + (1 - base) * i / n) } }
             }
             /** Ce qui manque du morceau léger [l] dans [hd], en microsecondes. */
             fun missing(l: Piece, hd: List<Piece>) = l.durationUs - hd.sumOf { (minOf(it.end, l.end) - maxOf(it.at, l.at)).coerceAtLeast(0) }
@@ -297,12 +298,21 @@ class Assembler(
                 val good = t.pieces.filter { usable(it, "hd") }
                 // Haute qualité annoncée comme terminée : la version légère, arrivée avant cette annonce, peut aller plus loin (fin annoncée trop tôt par un tiers).
                 val full = t.complete && good.size == t.pieces.size && good.all { it.verified }
-                val more = extra(good, if (full) lights.filter { !plan.journal.arrivedAfterEnd("${it.file.parentFile.name}/${it.file.name}") } else lights)
-                    .let { l -> if (full && l.sumOf { missing(it, good) } <= 1_000_000) emptyList() else l }.filter { usable(it, "leger") } // les deux versions ne s'arrêtent pas à l'image près
+                val allowed = if (full) lights.filter { !plan.journal.arrivedAfterEnd("${it.file.parentFile.name}/${it.file.name}") } else lights
+                val more = extra(good, allowed).let { l -> if (full && l.sumOf { missing(it, good) } <= 1_000_000) emptyList() else l } // les deux versions ne s'arrêtent pas à l'image près
+                    .filter { usable(it, "leger") }.toSet()
                 if (good.isEmpty() && more.isEmpty()) return null
+                fun ready(l: List<Piece>) = l.map { Mp4Join.Piece(it.plain!!, it.startUs) }
                 notes.fromLight += more.size
-                join((good + more).sortedBy { it.at }.map { Mp4Join.Piece(it.plain!!, it.startUs) }, file)
-                return if (full && more.isEmpty()) State.COMPLETE else State.PARTIAL
+                if (more.isEmpty()) { join(ready(good), file); return if (full) State.COMPLETE else State.PARTIAL }
+                // Deux définitions d'image ne tiennent pas dans une seule vidéo sans réencoder. Une seule vidéo principale, donc : la version qui montre
+                // le plus de la prise, d'un bout à l'autre. L'autre à côté, si elle existe : rien n'est perdu.
+                val light = allowed.filter { it in more || usable(it, "leger") }
+                if (good.isEmpty()) { join(ready(light), file); return State.PARTIAL }
+                notes.lightFirst = light.sumOf { it.durationUs } > good.sumOf { it.durationUs } + 1_000_000
+                val second = file.removeSuffix(".mp4") + if (notes.lightFirst) HD_ASIDE else LIGHT_ASIDE
+                join(ready(if (notes.lightFirst) light else good), file); join(ready(if (notes.lightFirst) good else light), second, aside); notes.aside = second
+                return State.PARTIAL
             }
             /** Morceaux inconnus arrivés après la fin annoncée : à part, pour ne rien perdre et ne rien mélanger. */
             fun leftovers(t: Track, fallback: Track?, file: String) {
@@ -318,7 +328,7 @@ class Assembler(
             val q = camera(hd, plan.whole, light, "$name.mp4", plan.mode)
             if (plan.encrypted && notes.opened == 0 && notes.sealed > 0) return rec(State.LOCKED, "Cette vidéo est chiffrée avec une autre clé de secours.", previous, saved?.durationMs ?: 0)
             if (q == null && front.pieces.isEmpty() && listOf(hd, light, front).all { it.late.isEmpty() }) throw IOException("aucun morceau utilisable")
-            val main = results.sumOf { it.durationMs }
+            val main = results.sumOf { it.durationMs }; results += aside
             val qf = if (front.pieces.isNotEmpty() || plan.frontWhole != null) camera(front, plan.frontWhole, null, "$name - camera avant.mp4", Mode.REST) ?: State.PARTIAL else null
             leftovers(hd, light, "$name - suite non verifiee.mp4"); leftovers(front, null, "$name - camera avant, suite non verifiee.mp4")
             notes.gaps = results.sumOf { it.gaps }
@@ -362,11 +372,14 @@ class Assembler(
         append(when (state) {
             State.COMPLETE -> "Vidéo complète, empreintes vérifiées."
             State.LIGHT -> lightText(hd)
-            else -> if (hd.complete && n.fromLight > 0) "La haute qualité, annoncée comme terminée, s'arrête avant la version légère : la suite vient de celle-ci."
+            else -> if (hd.complete && n.fromLight > 0) "La haute qualité, annoncée comme terminée, ne montre pas toute la prise."
                 else if (hd.finished) "Vidéo incomplète" + (if (hd.missing > 0) " : ${hd.missing} morceau(x) sur ${hd.expected} pas encore arrivé(s)." else ".")
                 else "Enregistrement interrompu ou téléphone hors réseau : tout ce qui est arrivé est assemblé, la suite sera ajoutée si elle arrive."
         })
-        if (state != State.LIGHT && n.fromLight > 0) append(" ${n.fromLight} passage(s) en version légère, faute de haute qualité.")
+        n.aside?.let {
+            append(if (n.lightFirst) " La vidéo est en version légère, celle qui montre le plus ; les passages arrivés en haute qualité sont à côté, dans « $it »."
+                else " ${n.fromLight} passage(s) manquent en haute qualité ; ils sont dans la version légère, à côté : « $it ».")
+        } ?: if (state != State.LIGHT && n.fromLight > 0) append(" Vidéo en version légère : la haute qualité n'est pas arrivée.") else Unit
         if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s) ou modifié(s), écarté(s).")
         if (n.sealed > 0) append(" ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
         if (n.disputed > 0) append(" Attention : ${n.disputed} morceau(x) contredit(s) par un manifeste arrivé après eux ; gardé(s), car inchangé(s) depuis leur arrivée ici.")
@@ -436,11 +449,27 @@ class Assembler(
         const val VIDEOS = "Videos"
         private const val STATE = ".temoin"
         private const val WORK = ".en-cours-"
+        /** Fins de nom des vidéos rangées à côté de la principale. */
+        const val HD_ASIDE = " - haute qualite, incomplete.mp4"
+        const val LIGHT_ASIDE = " - version legere.mp4"
         private const val FRAME_US = 33_333L
         /** Noms exacts écrits par l'app : « seg_4.mp4 » ne peut pas passer pour « seg_000004.mp4 ». */
         private val PIECE = Regex("seg_(\\d{6})\\.mp4(\\.age)?(${Regex.escape(Receiver.OTHER)}.*)?")
         /** Position ou durée la plus grande possible : une semaine. */
         private const val MAX_US = 604_800_000_000L
+
+        /** Texte du bouton qui ouvre la [i]e vidéo d'un enregistrement. */
+        fun title(videos: List<File>, i: Int): String {
+            fun kind(f: File) = when {
+                "suite non verifiee" in f.name -> "Suite non vérifiée"
+                "camera avant" in f.name -> "Caméra avant"
+                "haute qualite" in f.name -> "Haute qualité (incomplète)"
+                "version legere" in f.name -> "Version légère"
+                else -> "Regarder"
+            }
+            val k = kind(videos[i]); val same = videos.indices.filter { kind(videos[it]) == k }
+            return if (same.size == 1) k else if (k == "Regarder") "Regarder la partie ${same.indexOf(i) + 1}" else "$k, partie ${same.indexOf(i) + 1}"
+        }
 
         fun span(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d h %02d min".format(s / 3600, s / 60 % 60) else if (s >= 60) "%d min %02d s".format(s / 60, s % 60) else "$s s" }
     }

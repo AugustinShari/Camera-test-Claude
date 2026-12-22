@@ -179,12 +179,12 @@ private fun RecordingCard(r: Assembler.Recording, onNow: () -> Unit, onReport: (
         if (r.state == Assembler.State.WORKING) r.progress?.let { p -> LinearProgressIndicator({ p }, Modifier.fillMaxWidth()) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             r.videos.forEachIndexed { i, v ->
-                val text = if (v.name.contains("camera avant")) "Caméra avant" else if (r.videos.count { !it.name.contains("camera avant") } > 1) "Regarder la partie ${i + 1}" else "Regarder"
+                val text = Assembler.title(r.videos, i)
                 if (i == 0) Button(onClick = { if (!open(v)) note = "Vidéo : ${v.path}" }) { Text(text) } else OutlinedButton(onClick = { if (!open(v)) note = "Vidéo : ${v.path}" }) { Text(text) }
             }
             when (r.state) {
                 Assembler.State.RECEIVING -> OutlinedButton(onClick = onNow) { Text("Assembler ce qui est déjà arrivé") }
-                Assembler.State.LIGHT -> TextButton(onClick = onNow) { Text("Utiliser la HD déjà arrivée") }
+                Assembler.State.LIGHT -> TextButton(onClick = onNow) { Text("Voir aussi la HD déjà arrivée") }
                 Assembler.State.REMOVED -> OutlinedButton(onClick = onNow) { Text("Recréer la vidéo") }
                 Assembler.State.ERROR -> OutlinedButton(onClick = onNow) { Text("Réessayer") }
                 else -> {}
