@@ -105,7 +105,9 @@ class Uploader(private val context: Context, private val root: File, private val
     private fun updateCounts() {
         val dests = destinations(); val m = metered(); val live = RecorderState.currentSession.value
         fun left(d: Destination?, metered: Boolean, mobile: Boolean) =
-            UploadPlan.pending(root, d?.id ?: "none", metered, mobile, encrypt = false, live = live, assembling = d?.assembles == true).count { !it.name.endsWith(".json") }
+            UploadPlan.pending(root, d?.id ?: "none", metered, mobile, encrypt = false, live = live, assembling = d?.assembles == true).filter { !it.name.endsWith(".json") }
+                // Prises qu'on a fait semblant de retirer : elles partent toujours, mais l'accueil n'en parle plus. « 1 en attente » au moins, comme la notification.
+                .let { l -> val hidden = RecorderState.hidden.value; if (hidden.isEmpty() || l.isEmpty()) l.size else l.count { sessionOf(it).name !in hidden }.coerceAtLeast(1) }
         val counts = dests.map { d -> left(d, false, true) to left(d, m, settings.fullOnMobile) }.ifEmpty { listOf(left(null, false, true) to 0) }
         RecorderState.pending.value = counts.maxOf { it.first }
         RecorderState.waitingWifi.value = m && !settings.fullOnMobile && counts.any { (all, now) -> now < all }

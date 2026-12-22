@@ -38,12 +38,13 @@ object RecorderState {
 
     /**
      * Prise que l'historique montre comme terminée alors qu'elle continue : morceaux de [from] exclu à [to] inclus. Absente, elle trahirait le
-     * faux arrêt, puisqu'une vraie prise arrêtée est toujours en tête de liste. [removed] : « retirée du téléphone », pour l'écran seulement.
+     * faux arrêt, puisqu'une vraie prise arrêtée est toujours en tête de liste. [removed] : « retirée du téléphone », pour l'écran seulement,
+     * avec ce qui manquait alors à chaque destination : après un vrai retrait, ce nombre ne bouge plus.
      */
-    data class Fake(val startedAt: Long, val endedAt: Long, val from: Int, val to: Int, val removed: Boolean = false)
+    data class Fake(val startedAt: Long, val endedAt: Long, val from: Int, val to: Int, val removed: Map<String, Int>? = null)
     val fakes = MutableStateFlow<List<Fake>>(emptyList())
     /** Autres prises qu'on a fait semblant de retirer du téléphone avec le code de contrainte. Oublié au vrai code d'arrêt, ou à la fermeture de l'app. */
-    val hidden = MutableStateFlow<Set<String>>(emptySet())
+    val hidden = MutableStateFlow<Map<String, Map<String, Int>>>(emptyMap())
     /** Morceaux filmés avant le départ affiché (« Filmer » touché pendant un faux arrêt). */
     var counted = 0; private set
     /** Vrai départ, ou vrai arrêt : plus rien à cacher. */

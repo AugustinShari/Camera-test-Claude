@@ -28,8 +28,11 @@ class FakeStopTest {
         shown(live = true).let { l -> assertEquals(2, l.size); assertFalse(l[0].finished); assertEquals(2, l[0].segments); assertTrue(l[1].finished); assertEquals(5, l[1].segments) }
         RecorderState.beginDecoy(); assertEquals(listOf(2, 5), shown().map { it.segments })
         // « Effacée » sous la contrainte : l'écran le dit, les morceaux sont toujours là.
-        RecorderState.fakes.value = RecorderState.fakes.value.map { it.copy(removed = true) }
-        shown().forEach { assertEquals(0L, it.localBytes); assertNull(it.playable) }; assertEquals(11, File(s, "morceaux").list()!!.count { it.endsWith(".mp4") })
+        // Les morceaux 10 et 11 manquaient encore : ce nombre reste figé, comme après un vrai retrait, même quand ils arrivent.
+        val items = shown(); RecorderState.fakes.value = RecorderState.fakes.value.map { f -> f.copy(removed = items.first { it.fake == f }.missingIfRemoved()) }
+        fun check() = shown().let { l -> assertEquals(listOf(mapOf("pc" to 2), mapOf("pc" to 0)), l.map { it.lost }); l.forEach { assertEquals(0L, it.localBytes); assertNull(it.playable); assertEquals(mapOf("pc" to 0), it.pending) } }
+        check(); for (n in 10..11) UploadPlan.markDone(File(s, "morceaux/seg_%06d.mp4".format(n)), "pc", ""); check()
+       ; assertEquals(11, File(s, "morceaux").list()!!.count { it.endsWith(".mp4") })
     }
 
     /** Une prise dont la caméra n'a jamais démarré ne passe pas pour une prise à l'abri. */

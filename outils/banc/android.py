@@ -85,8 +85,12 @@ def pannes(constat):
     prise = filmer(); time.sleep(6); adb('shell', 'cmd connectivity airplane-mode enable'); time.sleep(7); tuer('org.temoin'); avant = len(arrivees(prise)); time.sleep(1)
     adb('shell', 'cmd connectivity airplane-mode disable'); retour = time.time(); time.sleep(4); adb('shell', 'cmd jobscheduler run -f org.temoin 1', ok=False)
     e = etat_final(prise); m = manifeste(prise)
-    constat(f"app tuée net, sans réseau, puis jamais rouverte : la suite part toute seule ({avant} fichiers avant, {len(arrivees(prise))} après) et la prise est refermée ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)",
-            e.get('etat') == 'COMPLETE' and m.get('interrupted') and len(arrivees(prise)) > avant)
+    # Tuée entre la fermeture du dernier morceau léger et celle du HD, l'app laisse un morceau de moins en HD : l'ordinateur dit alors « incomplète » et prend la version
+    # légère. Ce qui compte : les deux manifestes refermés, et tout ce qu'ils annoncent sur l'ordinateur.
+    ml = manifeste(prise, 'version-legere/manifest.json'); base = f'{R}/pc/reception/Temoin/{prise}'
+    manquants = [x['file'] for q in (m, ml) for x in q.get('segments', []) if not any(os.path.exists(f"{base}/{d}{x['file']}") for d in ('', 'version-legere/'))]
+    constat(f"app tuée net, sans réseau, puis jamais rouverte : la suite part toute seule ({avant} fichiers avant, {len(arrivees(prise))} après, manquants : {manquants or 'aucun'}) et la prise est refermée ({e.get('etat')}, {e.get('dureeMs', 0) / 1000:.0f} s)",
+            all(q.get('interrupted') and q.get('finishedAtMs') and len(q['segments']) >= 5 for q in (m, ml)) and not manquants and len(arrivees(prise)) > avant and e.get('dureeMs', 0) >= 10000)
     for g in sorted(glob.glob(f'{R}/pc/reception/Temoin/{prise}/**/*', recursive=True), key=os.path.getmtime):
         if os.path.isfile(g) and os.path.getmtime(g) > retour: print(f'      {os.path.getmtime(g) - retour:5.1f} s après le retour du réseau : {g.split(prise + "/")[1]}')
     if e.get('etat') != 'COMPLETE':
@@ -98,7 +102,7 @@ def pannes(constat):
         if tuer(nom): faits.append((quoi, round(time.time() - t0, 1)))
     time.sleep(12); adb('shell', 'am start-foreground-service -n org.temoin/.RecorderService -a org.temoin.service.STOP'); film = time.time() - t0
     e = etat_final(prise, 90, 'COMPLETE'); m = manifeste(prise); segs = m.get('segments', []); vu = sum(x['durationMs'] for x in segs) / 1000
-    trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]; voulu = film - 15
+    trous = [round((b['startUs'] - a['startUs']) / 1e6 - a['durationMs'] / 1000, 1) for a, b in zip(segs, segs[1:])]; trous = [x for x in trous if x > 0.5]; voulu = film - 9 # la caméra, tuée 12 s avant la fin, doit être revenue
     if vu <= voulu and ancien and not autre_app():
         voulu = faits[-1][1] - 12; print("      Sur ce téléphone virtuel, plus aucune app ne peut ouvrir la caméra une fois son service tué : la reprise de la caméra n'y est pas vérifiable (elle l'est sur Android 16).")
     constat(f"services d'Android tués en pleine prise ({', '.join(f'{q} à {t:.0f} s' for q, t in faits)}) : la prise continue ({len(segs)} morceaux, {vu:.0f} s filmées sur {film:.0f}, trous {trous} s)", len(faits) == 3 and vu > voulu)

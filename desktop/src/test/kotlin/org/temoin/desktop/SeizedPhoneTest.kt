@@ -266,13 +266,27 @@ class SeizedPhoneTest {
         asm.identities += id; val b = look(); assertFalse(b.detail, b.needsKey); assertEquals(genuine(1..6), from(b.videos.single()))
     }
 
-    /** Fichier complet copié à la main depuis le NAS à côté d'une réception partielle : utilisé si son empreinte est la bonne ; envoyé par le réseau, jamais. */
-    @Test fun aWholeFileCopiedByTheOwnerIsUsed() {
-        val whole = File(cfg, "entier.mp4"); val list = File(cfg, "liste").apply { writeText((1..6).joinToString("\n") { "file '${File(media, "vrai/${name(it)}").path}'" }) }
-        sh("ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", list.path, "-c", "copy", whole.path)
-        send("vrai", 1..2); assertEquals(201, put(manifest(hd(1..6), end = true).put("complete", org.json.JSONArray().put(JSONObject().put("file", "$s.mp4").put("sha256", hex(sha(whole.readBytes()))).put("bytes", whole.length()).put("durationMs", 6000)))))
-        assertEquals(genuine(1..2), from(look().videos.single()))
-        whole.copyTo(File(dir, "$s.mp4")); assertEquals(genuine(1..6), from(look().videos.single()))
+    /**
+     * Prise arrachée, manifeste pas terminé : le voleur l'allonge, annonce un faux fichier complet et l'envoie en jouant sur les majuscules (sous
+     * Windows et Mac, « Faux.mp4 » et « faux.mp4 » sont le même fichier). Absent du journal ne veut pas dire copié par le propriétaire.
+     */
+    @Test fun aFakeWholeFileNeverReplacesThePieces() {
+        send("vrai", 1..4); put(manifest(hd(1..4))); assertEquals(genuine(1..4), from(look().videos.single()))
+        val w = File(cfg, "entier.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "faux/${name(it)}")) }, w)
+        assertEquals(201, call("PUT", "/Temoin/$s/Faux.mp4", w.readBytes()))
+        java.nio.file.Files.createSymbolicLink(File(dir, "faux.mp4").toPath(), File(dir, "Faux.mp4").toPath()) // imite un disque qui ignore les majuscules
+        put(manifest(hd(1..4) + hd(5..6, "faux"), end = true).put("complete", JSONArray().put(JSONObject().put("file", "faux.mp4").put("sha256", hex(sha(w.readBytes()))).put("durationMs", 6000))))
+        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertEquals(genuine(1..4), from(x.videos.single()))
+    }
+
+    /** Clé entrée pendant que la vidéo incomplète est ouverte dans un lecteur (fichier verrouillé) : elle ressert dès la fermeture. */
+    @Test fun aKeyEnteredWhileTheVideoIsOpenIsNotForgotten() {
+        val id = Age.generate()
+        val files = (1..3).map { "morceaux/${name(it)}" to seg("vrai", it) } + (4..6).map { "morceaux/${name(it)}.age" to enc(seg("vrai", it), id) }
+        files.forEach { (n, b) -> assertEquals(201, call("PUT", "/Temoin/$s/$n", b)) }; assertEquals(201, put(manifest(files, end = true)))
+        val v = look().videos.single().path; assumeTrue(runCatching { sh("chattr", "+i", v) }.isSuccess); asm.identities = listOf(id)
+        try { runCatching { look() } } finally { sh("chattr", "-i", v) }
+        val b = look(); assertFalse(b.detail, b.needsKey); assertEquals(genuine(1..6), from(b.videos.single()))
     }
 
     /** Manifeste coupé en route : refusé, l'ancien reste, et le bon est accepté ensuite. */

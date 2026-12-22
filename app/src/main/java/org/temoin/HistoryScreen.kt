@@ -50,7 +50,7 @@ fun HistoryScreen(onBack: () -> Unit) {
                     // Faux arrêt (code de contrainte) : la prise en cours apparaît comme une prise terminée.
                     if (fakes.isNotEmpty() && i.name == RecorderState.currentSession.value)
                         SessionSummary.disguised(root, i, fakes, ids, asm, all.firstOrNull { it.finished }?.timestamped == true, RecorderState.startedAt.value.takeIf { !RecorderState.decoy.value }, RecorderState.counted)
-                    else listOf(if (i.name in hidden) i.asRemoved() else i)
+                    else listOf(hidden[i.name]?.let(i::asRemoved) ?: i)
                 }
             }
             delay(5_000) // l'état d'envoi évolue pendant que l'écran est ouvert
@@ -137,9 +137,9 @@ private fun DeleteDialog(item: SessionSummary, s: Settings, onDismiss: () -> Uni
             if (s.stopPin.isNotEmpty() && pin != s.stopPin && !forced) { err = "Code incorrect"; return@TextButton }
             when {
                 // La prise en cours n'est jamais effacée, quel que soit le code : on fait seulement semblant.
-                item.fake != null -> RecorderState.fakes.value = RecorderState.fakes.value.map { if (it == item.fake) it.copy(removed = true) else it }
+                item.fake != null -> RecorderState.fakes.value = RecorderState.fakes.value.map { if (it == item.fake) it.copy(removed = item.missingIfRemoved()) else it }
                 item.name == RecorderState.currentSession.value -> {}
-                forced -> RecorderState.hidden.value += item.name // code de contrainte : tout se passe pareil à l'écran, mais rien n'est effacé
+                forced -> RecorderState.hidden.value += item.name to item.missingIfRemoved() // code de contrainte : tout se passe pareil à l'écran, mais rien n'est effacé
                 else -> SessionSummary.deleteLocalVideos(item)
             }
             onDeleted()

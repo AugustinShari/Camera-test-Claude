@@ -194,8 +194,9 @@ class Assembler(
             Recording(name, dir, state, videos, detail, durationMs, hd.pieces.size, last, needsKey = state == State.LOCKED || (Saved.read(File(stateDir, "$name.json"))?.sealed ?: 0) > 0).also { known[name] = it }
 
         // Le fichier complet du téléphone sert pour un dossier copié d'un NAS. Reçu ici, seulement si aucun morceau n'est là : un faux pourrait remplacer ce qui est déjà arrivé.
-        // Absent du journal alors que des morceaux y sont : copié à la main sur cet ordinateur par son propriétaire, le téléphone n'y peut rien.
-        fun whole(t: Track) = t.whole?.takeIf { w -> !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() } || w.all { it.sha.length == 64 && journal.sha(it.file.name) == null }) }
+        // Ne pas chercher à deviner, d'après son absence du journal, qu'il a été copié à la main par le propriétaire : un voleur obtient la même chose
+        // en jouant sur les majuscules (Windows, Mac) ou sur l'instant où le journal est lu.
+        fun whole(t: Track) = t.whole?.takeIf { !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() }) }
         val hdReady = (hd.complete || whole(hd) != null) && (front.expected == 0 && front.pieces.isEmpty() || front.complete || whole(front) != null)
         val lightReady = light.complete && (hd.finished || hd.expected == 0)
         val wait = maxOf(idleMs, (slowdown[name] ?: 0) * 10)
@@ -251,7 +252,7 @@ class Assembler(
 
     private fun assemble(name: String, plan: Plan, saved: Saved?, ready: Saved?, signature: String, rec: (State, String, List<File>, Long) -> Recording): Recording {
         val hd = plan.hd; val light = plan.light; val front = plan.front
-        val t0 = System.nanoTime(); tried[name] = identities
+        val t0 = System.nanoTime(); val keys = identities
         val out = videosDir.apply { mkdirs() }
         val work = File(out, WORK + name).apply { deleteRecursively(); mkdirs() }
         try {
@@ -346,11 +347,15 @@ class Assembler(
             notes.gaps = results.sumOf { it.gaps }
             val state = if (q == null || q == State.COMPLETE && qf != null && qf != State.COMPLETE) State.PARTIAL else q
             // Des morceaux ont été abîmés depuis le dernier assemblage : la vidéo déjà faite reste la meilleure.
-            if (ready != null && (ready.state == State.COMPLETE && state != State.COMPLETE || main < ready.durationMs - 1000))
+            if (ready != null && (ready.state == State.COMPLETE && state != State.COMPLETE || main < ready.durationMs - 1000)) {
+                // Le noter : sinon ce travail inutile recommencerait à chaque passage.
+                Saved(signature, ready.state, ready.detail, ready.durationMs, ready.outputs, ready.counts, ready.late).write(File(stateDir, "$name.json"), notes); tried[name] = keys
                 return rec(ready.state, ready.detail, previous, ready.durationMs)
+            }
             val detail = describe(state, notes, hd, light, results)
             val published = publish(name, results.map { it.file }, saved)
             Saved(signature, state, detail, main, published.map { Saved.Out(it.name, it.length()) }, listOf(hd, light, front).map { it.pieces.size }, listOf(hd, light, front).sumOf { it.late.size }).write(File(stateDir.apply { mkdirs() }, "$name.json"), notes)
+            tried[name] = keys // seulement une fois la vidéo faite : ouverte dans un lecteur, ou disque plein, la même clé doit resservir
             slowdown[name] = (System.nanoTime() - t0) / 1_000_000
             log("$name : ${published.size.let { if (it == 1) "vidéo assemblée" else "$it vidéos assemblées" }} (${span(main)}). $detail")
             return rec(state, detail, published, main)

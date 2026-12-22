@@ -29,10 +29,13 @@ class UploadJob : JobService() {
             var empty = false
             try {
                 val settings = Settings(this@UploadJob); val root = RecorderService.sessionsRoot(this@UploadJob)
-                Upkeep.run(root, settings, Destination.configured(settings))
                 val up = Uploader(this@UploadJob, root, settings, work); up.start()
-                // En même temps que l'envoi, jamais avant : une autorité d'horodatage lente à répondre retiendrait la fin de la prise sur le téléphone.
-                val stamping = work.launch { if (runCatching { Upkeep.stampMissing(root, settings.tsaUrl) }.getOrDefault(0) > 0) up.poke() }
+                // En même temps que l'envoi, jamais avant : chiffrer d'anciennes vidéos, ou une autorité d'horodatage lente à répondre, retiendrait la
+                // fin de la prise sur le téléphone.
+                val upkeep = work.launch {
+                    runCatching { Upkeep.run(root, settings, Destination.configured(settings)) }; up.poke()
+                    if (runCatching { Upkeep.stampMissing(root, settings.tsaUrl) }.getOrDefault(0) > 0) up.poke()
+                }
                 val cm = getSystemService(ConnectivityManager::class.java)
                 var best = Int.MAX_VALUE; var moved = 0L; var progressAt = System.nanoTime()
                 while (RecorderService.instance == null) {
@@ -41,7 +44,7 @@ class UploadJob : JobService() {
                     val m = FileBody.moved.get()
                     if (left < best || m - moved > 500_000) { best = minOf(best, left); moved = m; progressAt = System.nanoTime() }
                     // Plus rien à envoyer sur ce réseau, ou destination éteinte : ne pas vider la batterie, on réessaiera au prochain passage.
-                    if (left == 0 && !stamping.isActive || System.nanoTime() - progressAt > 90_000_000_000L) break
+                    if (!upkeep.isActive && (left == 0 || System.nanoTime() - progressAt > 90_000_000_000L)) break
                     delay(2_000)
                 }
                 up.stop()

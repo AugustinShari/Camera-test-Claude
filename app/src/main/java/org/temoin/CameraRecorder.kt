@@ -245,7 +245,7 @@ class CameraRecorder(
                 if (outs.isEmpty() || (u.device == null && !u.opening)) continue // déjà en cours de réparation
                 if (now - outs.maxOf { it.lastImageNs } < QUIET_NS) {
                     val busy = outs.filter { now - it.imageNs < 1_000_000_000L }
-                    if (busy.isNotEmpty()) u.quiet = 0
+                    if (busy.isNotEmpty()) { u.quiet = 0; if (now - previewLostNs > 60_000_000_000L) previewLosses = 0 }
                     // Un écran noir ferait croire que rien n'est filmé. Trois fois au plus : si c'est bien l'aperçu que le téléphone refuse, la prise passe avant.
                     if (busy.isNotEmpty() && u.hasPreview && previewLosses <= 3 && now - previewLostNs > 5_000_000_000L) lostPreview?.let { if (it.isValid) setPreview(it) else lostPreview = null }
                     busy.forEach { if (now - it.bornNs > 10_000_000_000L) it.failures = 0 }
@@ -267,7 +267,7 @@ class CameraRecorder(
         o.lastImageNs = System.nanoTime(); o.bornNs = o.lastImageNs
         o.drainer = thread(name = "drain-${o.name}") {
             drain(codec, o, listOf(o.muxer))
-            if (running && o in allOuts && o.codec === codec) {
+            if (running && o in allOuts && o.codec === codec && o.alive) { // pas [alive] : la surveillance l'a déjà remplacé et compte cet échec
                 if (System.nanoTime() - o.bornNs > 10_000_000_000L) o.failures = 0
                 camHandler.postDelayed({ encoderLost(o, codec) }, if (o.failures == 0) 0 else 2_000)
             }

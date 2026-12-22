@@ -57,11 +57,12 @@ object Upkeep {
         val waiting = dests.flatMap { UploadPlan.pending(root, it.id, metered = false, fullOnMobile = true, encrypt = false, assembling = it.assembles) }
         val others = sessions(root).flatMap { s -> s.walkTopDown().filter { it.isFile && !it.name.startsWith(".") } }
         var error: String? = null
+        val unsent = waiting.toHashSet(); fun state(f: File) = "elle reste lisible sur ce téléphone" + if (f in unsent) " et n'est pas envoyée." else "."
         for (f in (waiting + others).filter { it.name.endsWith(".mp4") }.distinct()) {
             val session = generateSequence(f) { it.parentFile }.first { it.parentFile == root }
             if (session.name in RecorderState.busy || !f.exists() || f.parentFile == session && RecorderState.currentSession.value != null) continue
-            if (root.usableSpace < f.length() + 700L * 1024 * 1024) { error = "Une vidéo n'a pas pu être chiffrée (téléphone presque plein) : elle reste lisible sur ce téléphone et n'est pas envoyée. Libérez de la place."; continue }
-            runCatching { seal(f, keys) }.onFailure { error = "Une vidéo n'a pas pu être chiffrée (${it.message}) : elle reste sur ce téléphone et n'est pas envoyée." }
+            if (root.usableSpace < f.length() + 700L * 1024 * 1024) { error = "Une vidéo n'a pas pu être chiffrée (téléphone presque plein) : ${state(f)} Libérez de la place."; continue }
+            runCatching { seal(f, keys) }.onFailure { error = "Une vidéo n'a pas pu être chiffrée (${it.message}) : ${state(f)}" }
         }
         return error
     }

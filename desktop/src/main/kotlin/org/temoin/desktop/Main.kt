@@ -77,7 +77,13 @@ internal class AppState(config: File = File(System.getProperty("user.home"), ".t
         log(if (it is java.net.BindException) "Impossible de démarrer : le port ${receiver.port} est déjà utilisé. Témoin est peut-être déjà ouvert (point rouge près de l'horloge)." else "Impossible de démarrer : ${it.message}")
     }
     // Ouvrir le logiciel suffit pour recevoir : la réception démarre toute seule (désactivable).
-    fun start() { if (receiver.autoStart) startReceiver(); assembler.start() }
+    fun start() {
+        // Certificat bloqué au démarrage de l'ordinateur (antivirus) : réessayer tout seul, sinon plus rien n'arriverait jusqu'à ce que quelqu'un regarde l'écran.
+        if (receiver.autoStart && startReceiver().exceptionOrNull().let { it != null && it !is java.net.BindException }) kotlin.concurrent.thread(name = "demarrage", isDaemon = true) {
+            for (i in 1..40) { Thread.sleep(15_000); if (receiver.running || startReceiver().isSuccess) break }
+        }
+        assembler.start()
+    }
     fun stop() { receiver.stop(); assembler.stop() }
 }
 
@@ -214,12 +220,17 @@ internal fun ReceiveTab(app: AppState) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(if (running) "Prêt à recevoir : les vidéos arrivent toutes seules tant que cet ordinateur est allumé et hors veille." else "La réception est arrêtée : les vidéos attendent sur le téléphone.")
         val n = net
-        val pairing = remember(n?.addresses, code) { n?.let { receiver.pairingCode(it.addresses) } }
-        if (n == null || pairing == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        // Le certificat peut être bloqué un instant par un antivirus : réessayer, sans figer ni fermer la fenêtre.
+        val pairing by produceState<Result<String>?>(null, n?.addresses, code) { if (n != null) while (true) {
+            value = withContext(Dispatchers.IO) { runCatching { receiver.pairingCode(n.addresses) } }; if (value!!.isSuccess) break; kotlinx.coroutines.delay(3000)
+        } }
+        val qr = pairing?.getOrNull()
+        pairing?.exceptionOrNull()?.let { Text("Code d'appairage indisponible pour l'instant : ${it.message}. Nouvel essai en cours…", color = Rec) }
+        if (n == null || qr == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else if (n.addresses.isEmpty()) Card { Text("Aucun réseau trouvé : reliez cet ordinateur au Wi-Fi ou à la box.", Modifier.padding(16.dp)) }
         else Card { Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.background(Color.White).padding(10.dp)) {
-                Image(remember(pairing) { qrImage(pairing) }, contentDescription = "QR code d'appairage", modifier = Modifier.size(240.dp))
+                Image(remember(qr) { qrImage(qr) }, contentDescription = "QR code d'appairage", modifier = Modifier.size(240.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Relier un téléphone", fontWeight = FontWeight.Bold, fontSize = 20.sp)
@@ -234,9 +245,9 @@ internal fun ReceiveTab(app: AppState) {
         }
         var details by remember { mutableStateOf(false) }
         TextButton(onClick = { details = !details }) { Text(if (details) "Masquer les détails" else "Le téléphone ne peut pas scanner ? Autres options") }
-        if (details && n != null && pairing != null) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (details && n != null && qr != null) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Code à copier dans l'app (Assistant › Mon ordinateur › Coller le code) :", fontWeight = FontWeight.SemiBold)
-            SelectionContainer { Text(pairing, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+            SelectionContainer { Text(qr, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
             Text("Adresses : " + n.addresses.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" }, fontSize = 13.sp)
             Text("Si le pare-feu demande l'autorisation, acceptez (port ${receiver.port}), y compris pour le réseau Tailscale.", fontSize = 13.sp)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

@@ -225,7 +225,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
         onDismiss = { askPin = false },
         onPin = { pin ->
             when {
-                pin == settings.stopPin -> { askPin = false; RecorderState.hidden.value = emptySet(); if (recording) act.stopRecording(); null }
+                pin == settings.stopPin -> { askPin = false; RecorderState.hidden.value = emptyMap(); if (recording) act.stopRecording(); null }
                 settings.duressPin.isNotEmpty() && pin == settings.duressPin -> {
                     // Code de contrainte (Q10D) : l'écran affiche « arrêté », l'enregistrement et l'envoi continuent.
                     askPin = false; if (showRecording) { RecorderState.beginDecoy(); act.showFilming(false) }; null

@@ -61,6 +61,8 @@ class UploadLoop(private val root: File, private val env: Env) {
         // Fichiers qui viennent d'échouer (coupure, erreur du serveur) : ils laissent passer les autres un moment (15 s → 5 min). Sinon, un
         // manifeste trop gros pour un réseau très lent, ou que le serveur refuse, bloquerait toute la version légère derrière lui.
         val last = HashMap<String, Pair<Long, Long>>()
+        val streak = HashSet<String>() // échecs depuis le dernier envoi réussi
+        val retried = HashSet<String>() // déjà remis à leur place après une coupure : un nouvel échec vient d'eux, plus du réseau
         var rate = 0.0 // débit des derniers gros envois, en octets par seconde
         val job = currentCoroutineContext()[kotlinx.coroutines.Job]
         var refused: String? = null // dernier refus, affiché tant qu'un fichier est de côté
@@ -74,7 +76,7 @@ class UploadLoop(private val root: File, private val env: Env) {
             val live = env.live(); val current = live?.let { File(root, it).path + File.separator }
             val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, live, d.assembles, big, 50 + skip.size + last.size)
                 .filter { UploadPlan.big(root, it) == big && (current == null || !UploadPlan.isComplete(root, it) && (!big || it.path.startsWith(current) || it.length() <= rate * 2)) }
-            if (plan.isEmpty()) { skip.clear(); last.clear() }
+            if (plan.isEmpty()) { skip.clear(); last.clear(); retried.clear() }
             val pending = plan.filter { (skip[it.path]?.first ?: 0L) <= now }.sortedBy { (last[it.path]?.first ?: 0L) > now }
             if (pending.isEmpty()) { say(d, memoryFull ?: refused.takeIf { plan.isNotEmpty() }); withTimeoutOrNull(5_000) { wake.receive() }; continue }
             var networkError: Throwable? = null
@@ -87,23 +89,27 @@ class UploadLoop(private val root: File, private val env: Env) {
                     val before = UploadPlan.stamp(f) // le manifeste peut être réécrit pendant l'envoi
                     val whole = UploadPlan.isComplete(root, f); val t0 = System.nanoTime(); val size = f.length()
                     // Abandonné aussi quand cette file s'arrête : une autre prend le relais, le fichier partirait deux fois.
-                    d.put("${WebDavClient.ROOT}/$rel", f) { job?.isActive == false || whole && env.live() != null }
+                    FileBody.counted { d.put("${WebDavClient.ROOT}/$rel", f) { job?.isActive == false || whole && env.live() != null } }
                     if (env.destination(id) !== d) break // destination changée pendant l'envoi : c'est l'ancienne qui a reçu ce fichier
                     UploadPlan.markDone(f, id, before)
                     if (big) (size * 1e9 / (System.nanoTime() - t0 + 1)).let { rate = if (rate == 0.0) it else (rate + it) / 2 }
                     skip.remove(f.path); last.remove(f.path)
                     env.sent(f, d)
+                    // Plusieurs fichiers différents avaient échoué de suite : c'était le réseau, pas eux. Reprendre l'ordre normal, la prise en cours d'abord.
+                    retried -= f.path; val outage = streak.size > 1
+                    if (outage) { last.keys.removeAll(streak); retried += streak }
+                    streak.clear(); if (outage) break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Yielded) {
                     break // une prise commence : ses morceaux d'abord, ce fichier repartira ensuite
                 } catch (e: HttpException) {
-                    if (!e.permanent) { networkError = e; later(last, f, now); break }
+                    if (!e.permanent) { networkError = e; later(last, f, now); if (f.path !in retried) streak += f.path; break }
                     val delayMs = ((skip[f.path]?.second ?: 30_000L) * 2).coerceAtMost(3_600_000L)
                     skip[f.path] = (now + delayMs) to delayMs
                     skipped = "${d.label} : ${f.name} refusé (HTTP ${e.code}) ; nouvel essai dans ${delayMs / 60_000} min, les autres fichiers continuent."
                 } catch (e: Throwable) { // réseau, ou même OutOfMemoryError : jamais de plantage de toute la file
-                    networkError = e; later(last, f, now); break
+                    networkError = e; later(last, f, now); if (f.path !in retried) streak += f.path; break
                 }
             }
             if (networkError == null) {

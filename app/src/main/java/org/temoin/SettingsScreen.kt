@@ -161,12 +161,13 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
         if (newHost && pass.isEmpty()) { result = "Nouvelle adresse : saisissez le mot de passe de ce serveur."; return }
         gate.runIf(s.sensitive, "Modifier l'adresse du NAS") {
             result = "Vérification du serveur…"
-            scope.launch {
+            val name = user; val secret = pass
+            scope.launch(kotlinx.coroutines.NonCancellable) { // l'empreinte est donnée : quitter l'écran ne doit pas annuler l'enregistrement
                 // Même certificat à la nouvelle adresse : c'est le même NAS (autre adresse de la box, ou Tailscale). Il garde la confiance donnée, et
                 // l'app se souvient de ce qu'il a déjà reçu. Sinon, autre serveur : l'ancienne confiance ne vaut plus.
                 val known = s.webdavPin
                 if (newHost && known.isNotEmpty() && withContext(Dispatchers.IO) { Tls.probe(u) }?.first?.equals(known, true) != true) s.webdavPin = ""
-                s.webdavUrl = u; s.webdavUser = user; if (pass.isNotEmpty()) s.webdavPassword = pass
+                s.webdavUrl = u; s.webdavUser = name; if (secret.isNotEmpty()) s.webdavPassword = secret
                 pass = ""; onChanged(); then()
             }
         }

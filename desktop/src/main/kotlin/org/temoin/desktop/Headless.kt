@@ -19,7 +19,9 @@ object Headless {
         opt("--port")?.toIntOrNull()?.let { receiver.port = it }
         assembler = Assembler({ receiver.folder }, ::say, idleMs = (opt("--attente")?.toLongOrNull() ?: 120) * 1000)
         opt("--cle-fichier")?.let { f -> assembler.identities = File(f).readLines().filter { it.trim().uppercase().startsWith("AGE-SECRET-KEY-") }.map { Age.parseIdentity(it) } }
-        try { receiver.start() } catch (e: java.net.BindException) { say("Le port ${receiver.port} est déjà utilisé : Témoin est sans doute déjà ouvert."); kotlin.system.exitProcess(2) }
+        while (true) try { receiver.start(); break }
+            catch (e: java.net.BindException) { say("Le port ${receiver.port} est déjà utilisé : Témoin est sans doute déjà ouvert."); kotlin.system.exitProcess(2) }
+            catch (e: java.io.IOException) { say("Démarrage impossible : ${e.message}. Nouvel essai dans 15 s."); Thread.sleep(15_000) }
         assembler.start()
         val a = receiver.addresses()
         say(if (a.isEmpty()) "Aucun réseau trouvé." else "Adresses : " + a.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" })

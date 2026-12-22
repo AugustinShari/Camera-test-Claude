@@ -111,9 +111,9 @@ class UploadLoopTest {
 
     /** Un manifeste que le serveur refuse (erreur 500), ou trop gros pour un réseau très lent, ne retient pas la version légère derrière lui. */
     @Test fun aFailingManifestDoesNotHoldBackTheLightVersion() {
-        recording(*(1..12).map { "version-legere/seg_%06d.mp4".format(it) }.toTypedArray(), "manifest.json")
-        run({ if ("manifest" in it) throw HttpException(500, "erreur") }, live = { S }) { sent.size == 12 }
-        assertEquals(12, sent.toSet().size)
+        recording(*(1..12).map { "version-legere/seg_%06d.mp4".format(it) }.toTypedArray(), "manifest.json", "version-legere/manifest.json")
+        val t0 = System.nanoTime(); run({ if ("manifest" in it) throw HttpException(500, "erreur") }, live = { S }) { sent.size == 12 }
+        assertEquals(12, sent.toSet().size); val s = (System.nanoTime() - t0) / 1e9; assertTrue("$s s pour 12 morceaux", s < 14)
     }
 
     /** Réseau à peine plus rapide que la vidéo : les gros morceaux d'hier ne passent pas devant ceux de la prise en cours. */
@@ -147,5 +147,27 @@ class UploadLoopTest {
         for (d in 10..19) for (i in 1..30) File(root, "2026-12-${d}_09-00-00/morceaux/seg_%06d.mp4".format(i)).apply { parentFile!!.mkdirs(); writeText("x") }
         recording("morceaux/seg_000001.mp4"); val l = UploadPlan.pending(root, "pc", false, true, live = S, big = true, enough = 50)
         assertEquals(61, l.size); assertTrue(S in l[0].path); assertEquals(301, UploadPlan.pending(root, "pc", false, true, live = S).size)
+    }
+
+    /** Coupure pendant une prise, d'anciennes vidéos encore en attente : au retour du réseau, la prise en cours part d'abord. */
+    @Test fun afterAnOutageTheLiveRecordingGoesFirst() {
+        for (i in 1..40) File(root, "2026-12-20_09-00-00/version-legere/seg_%06d.mp4".format(i)).apply { parentFile!!.mkdirs(); writeText("x") }
+        recording(*(1..6).map { "version-legere/seg_%06d.mp4".format(it) }.toTypedArray())
+        val back = System.nanoTime() + 9_000_000_000L; val all = Collections.synchronizedList(ArrayList<String>())
+        val d = object : Destination { override val id = "pc"; override val label = "Ordinateur"; override fun test() = ""
+            override fun put(remotePath: String, file: File) { if (System.nanoTime() < back) throw IOException("coupé"); Thread.sleep(50); all += remotePath } }
+        runBlocking(Dispatchers.IO) {
+            val job = launch { UploadLoop(root, env({ d }) { S }).run("pc", Channel(Channel.CONFLATED)) }
+            withTimeout(30_000) { while (all.count { S in it } < 6) delay(20) }; job.cancel()
+        }
+        val before = all.toList().let { l -> l.take(l.indexOfLast { S in it }).count { S !in it } }; assertTrue("$before anciens fichiers passés avant", before <= 1)
+    }
+
+    /** Un serveur qui reçoit tout puis refuse (disque plein) n'est pas un envoi qui avance. */
+    @Test fun refusedBytesAreNotProgress() {
+        val f = File(root, "seg_000001.mp4").apply { writeBytes(ByteArray(300_000)) }; val before = FileBody.moved.get()
+        val body = FileBody(f, "video/mp4") { false }
+        runCatching { FileBody.counted { body.writeTo(okio.Buffer()); throw HttpException(507, "plein") } }; assertEquals(before, FileBody.moved.get())
+        FileBody.counted { body.writeTo(okio.Buffer()) }; assertEquals(before + 300_000, FileBody.moved.get())
     }
 }

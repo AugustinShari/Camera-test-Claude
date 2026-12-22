@@ -60,6 +60,11 @@ object UploadPlan {
     }
     fun marked(f: File, id: String) = done(f, id)
 
+    /** Morceaux en pleine qualité que [id] n'aurait jamais si les vidéos de la prise étaient retirées maintenant (ce que [lost] dirait ensuite). */
+    fun wouldLose(session: File, id: String, among: (File) -> Boolean = { true }): Int = listOf("morceaux" to false, "morceaux-avant" to true).sumOf { (sub, front) ->
+        if (covered(session, id, front)) 0 else media(File(session, sub), false).count { among(it) && !done(it, id) }
+    }
+
     /**
      * Manifeste à (re)envoyer ; pendant la prise en cours ([throttle]), au plus toutes les 30 s, puis de moins en moins souvent
      * quand il grossit (2 Ko/s en moyenne) : sinon une prise de 3 h coûterait autant de données en manifestes qu'en vidéo légère.

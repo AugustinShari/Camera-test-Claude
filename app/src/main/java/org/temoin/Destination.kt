@@ -33,9 +33,13 @@ class FileBody(private val file: File, private val type: String, private val sto
     override fun contentLength() = length
     override fun writeTo(sink: BufferedSink) = (if (bytes != null) Buffer().write(bytes) else file.source()).use { s ->
         val b = Buffer()
-        while (true) { if (stop()) throw Yielded(); val n = s.read(b, 65_536); if (n < 0) break; sink.write(b, n); moved.addAndGet(n) }
+        while (true) { if (stop()) throw Yielded(); val n = s.read(b, 65_536); if (n < 0) break; sink.write(b, n); moved.addAndGet(n); mine.set((mine.get() ?: 0) + n) }
     }
-    companion object { /** Octets partis depuis le lancement de l'app : dit si un envoi avance, même quand un seul gros fichier prend plusieurs minutes. */ val moved = java.util.concurrent.atomic.AtomicLong() }
+    companion object { /** Octets partis depuis le lancement de l'app : dit si un envoi avance, même quand un seul gros fichier prend plusieurs minutes. */ val moved = java.util.concurrent.atomic.AtomicLong()
+        private val mine = ThreadLocal<Long>()
+        /** Envoi raté : ses octets ne comptent pas. Sinon un serveur qui reçoit tout puis refuse (disque plein) passerait pour un envoi qui avance, sans fin. */
+        fun <T> counted(put: () -> T): T { mine.set(0); try { return put() } catch (e: Throwable) { moved.addAndGet(-(mine.get() ?: 0)); throw e } }
+    }
 }
 
 /** Une destination d'envoi. L'app n'a besoin que d'écrire : jamais de suppression côté serveur (Q10C). */

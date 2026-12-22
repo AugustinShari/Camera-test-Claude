@@ -382,7 +382,7 @@ private fun TriggersStep(onBack: () -> Unit) {
                 Text("Dites « Ok Google, ouvre Témoin », puis touchez le bouton rouge. La commande « filme » arrive dans une prochaine version.", color = Mute, fontSize = 14.sp)
             }
         }
-        Text("Téléphone verrouillé : la tuile « Filmer » démarre l'enregistrement sans déverrouiller ; les réglages et l'historique restent protégés.", color = Mute, fontSize = 13.sp)
+        Text("Téléphone verrouillé : la tuile « Filmer » démarre l'enregistrement sans déverrouiller (sur certains téléphones sous Android 14, Android demande d'abord le code) ; les réglages et l'historique restent protégés.", color = Mute, fontSize = 13.sp)
     }
 }
 

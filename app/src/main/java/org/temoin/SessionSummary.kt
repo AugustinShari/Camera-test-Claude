@@ -36,7 +36,10 @@ data class SessionSummary(
     val safeEverywhere get() = !empty && pending.isNotEmpty() && pending.values.all { it == 0 } && lost.values.all { it == 0 }
 
     /** Comme si ses vidéos venaient d'être retirées du téléphone (écran seulement : rien n'est effacé). */
-    fun asRemoved() = copy(localBytes = 0, playable = null, lost = pending, pending = pending.mapValues { 0 })
+    fun asRemoved(missing: Map<String, Int>) = copy(localBytes = 0, playable = null, lost = missing, pending = pending.mapValues { 0 })
+
+    /** Ce que chaque destination n'aurait jamais reçu si les vidéos de cette ligne étaient retirées maintenant. */
+    fun missingIfRemoved() = pending.keys.associateWith { UploadPlan.wouldLose(dir, it) { f -> fake == null || number(f) in fake.from + 1..fake.to } }
 
     companion object {
         /** Copies de lecture (dossier temporaire de l'app). */
@@ -61,7 +64,7 @@ data class SessionSummary(
                     localBytes = hd.sumOf { it.length() } * (if (live) 1 else 2) + light.sumOf { it.length() },
                     playable = if (!live && clear && hd.size == to - from) File(real.dir, real.name + ".mp4") else null, playPieces = hd)
             }
-            val done = fakes.map { f -> part(f.from, f.to, f.startedAt, f.endedAt - f.startedAt, live = false).let { if (f.removed) it.asRemoved() else it }.copy(fake = f) }.reversed()
+            val done = fakes.map { f -> part(f.from, f.to, f.startedAt, f.endedAt - f.startedAt, live = false).let { if (f.removed != null) it.asRemoved(f.removed) else it }.copy(fake = f) }.reversed()
             return if (liveSince == null) done else listOf(part(counted, Int.MAX_VALUE, liveSince, System.currentTimeMillis() - liveSince, live = true)) + done
         }
 
@@ -104,7 +107,7 @@ data class SessionSummary(
             }
             val lost = plans.keys.associateWith { UploadPlan.lost(dir, it, listed, it in assembling) }
             // En cours de finalisation : fichier complet ou chiffrement pas encore terminé.
-            val finalizing = dir.listFiles().orEmpty().any { it.name.startsWith(".video-complete") || it.name.endsWith(".age.part") }
+            val finalizing = dir.listFiles().orEmpty().any { it.name.startsWith(".video-complete") }
             return SessionSummary(
                 dir = dir,
                 startedAt = runCatching { NAME_FORMAT.parse(dir.name) }.getOrNull(),
