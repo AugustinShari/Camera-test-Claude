@@ -61,6 +61,15 @@ class HardeningTest {
         CodeGuard.succeeded(ctx); assertNull(CodeGuard.attempt(ctx, "4826", right)); assertEquals("Code incorrect", CodeGuard.attempt(ctx, "0000", right))
     }
 
+    /** L'attente est comptée depuis le dernier essai, même si l'app a été fermée : trois jours plus tard, le bon code (ou celui de contrainte) passe du premier coup. */
+    @Test fun anOldWaitIsNotServedAgain() {
+        val now = android.os.SystemClock.elapsedRealtime(); repeat(9) { CodeGuard.failed(ctx, now) }
+        CodeGuard.forget(); assertEquals(200, CodeGuard.waitS(ctx, now + 100_000)); CodeGuard.forget(); assertEquals(0, CodeGuard.waitS(ctx, now + 3 * 86_400_000L))
+        // Téléphone redémarré : l'attente repart du démarrage, sans pouvoir être sautée ni durer davantage.
+        android.provider.Settings.Global.putInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 42)
+        CodeGuard.forget(); assertEquals(290, CodeGuard.waitS(ctx, 10_000)); CodeGuard.forget(); assertEquals(0, CodeGuard.waitS(ctx, 300_000))
+    }
+
     /** Vidéos « effacées » sous la contrainte : fermer l'app ne doit pas les faire revenir. Le vrai code d'arrêt, si. */
     @Test fun whatWasRemovedUnderDuressStaysHidden() {
         RecorderState.hide(ctx, "2026-12-22_10-00-00", mapOf("pc" to 2), now = true); RecorderState.hide(ctx, "2026-12-22_11-00-00", mapOf("pc" to 0), now = false)

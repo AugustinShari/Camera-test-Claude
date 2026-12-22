@@ -188,7 +188,7 @@ private fun AdvancedSettings(s: Settings, onChanged: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Un autre appareil se fait peut-être passer pour votre NAS. Rien ne lui a été envoyé : les vidéos attendent sur ce téléphone.", color = Color(0xFFFFC36B))
                     Text("Si vous n'avez rien changé sur le NAS, ne faites rien et réessayez sur un autre réseau.")
-                    Text("Si vous avez vous-même renouvelé son certificat, reliez-le à nouveau : Assistant › Mon NAS, depuis le Wi-Fi de la maison.")
+                    Text("Si vous avez vous-même renouvelé son certificat, reliez-le à nouveau : Assistant › Mon NAS, depuis le Wi-Fi de la maison. S'il n'est pas chez vous : « Retirer » dans « Où vont vos vidéos », puis saisissez à nouveau son adresse.")
                     SelectionContainer { Text("Empreinte approuvée :\n${s.webdavPin}\n\nEmpreinte présentée :\n$fp", fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
                 }
             },

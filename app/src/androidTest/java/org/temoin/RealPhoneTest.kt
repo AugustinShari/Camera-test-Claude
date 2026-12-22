@@ -76,7 +76,7 @@ class RealPhoneTest : HandsOnTest() {
         tap("Mon ordinateur")
         tap("Pas de caméra ? Coller le code")
         find(By.clazz("android.widget.EditText")).text = code
-        tap("Relier")
+        tap("Relier"); find(By.text(PairingCode.parse(code!!)!!.control)); shot("numero-de-controle"); tap("Oui, c'est le même")
         find(By.textStartsWith("Ordinateur relié")); shot("ordinateur-relie")
         d.pressBack(); find(By.text("Assistant")); d.pressBack()
 

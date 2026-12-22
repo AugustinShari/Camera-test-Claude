@@ -20,7 +20,8 @@ Tout se trouve sur la page [Dernière version de test](https://github.com/August
 | Mac (puce Apple) | `Temoin-ordinateur-macOS.dmg` |
 | Ordinateur Linux (Debian, Ubuntu) | `Temoin-ordinateur-Linux.deb` |
 
-L'application Android est signée avec une clé privée : Android refuse toute mise à jour qui ne vient pas d'elle. Pour la toute première
+À partir de la version 0.9.1, l'application Android est signée avec une clé privée : Android refuse toute mise à jour qui ne vient pas d'elle. Si la page
+n'affiche pas d'empreinte, la version proposée est encore signée avec l'ancienne clé de test, que tout le monde connaît. Pour la toute première
 installation, comparez l'empreinte affichée sur la page avec celle de votre APK ([comment vérifier](outils/signature/LISEZMOI.md#vérifier-ce-que-lon-installe)).
 Les logiciels d'ordinateur ne sont pas signés (ces certificats sont payants) : Windows et Mac demandent une confirmation.
 
@@ -57,7 +58,7 @@ Sur un ordinateur sans écran : `Temoin --sans-fenetre --code` affiche le code �
 |---|---|
 | Téléphone volé, saisi ou détruit | Ce qui est arrivé ne peut plus être lu, modifié ni effacé depuis le téléphone, même avec le mot de passe. Un faux envoi est refusé ou rangé à part. |
 | Quelqu'un écoute le réseau | Tout est chiffré (HTTPS, et Tailscale en plus). L'application n'envoie rien à un serveur dont elle ne reconnaît pas le certificat. |
-| Un appareil se fait passer pour votre ordinateur ou votre NAS | Seul le certificat approuvé est accepté. L'application vous prévient que l'identité a changé, et n'envoie rien. |
+| Un appareil se fait passer pour votre ordinateur ou votre NAS | Seul le certificat approuvé est accepté (ou, pour un NAS joint par son nom public, un certificat officiel à ce nom exact). L'application vous prévient que l'identité a changé, et n'envoie rien. |
 | Appareil pirate sur le Wi-Fi de l'ordinateur | Il ne peut rien lire. S'il inonde l'ordinateur de connexions, l'envoi ralentit un peu mais continue, même si l'ordinateur vient de redémarrer. |
 | Fausse mise à jour de Témoin | Refusée par Android, sauf si elle est signée avec votre clé privée. Un téléphone resté en version 0.9.0 n'est protégé qu'après sa mise à jour. |
 | Autre application malveillante sur le téléphone | Elle ne peut ni lancer une prise, ni lire les vidéos, ni recouvrir l'écran de Témoin (à partir d'Android 12). |
@@ -81,7 +82,8 @@ journal de l'ordinateur montre l'heure de chaque arrivée.
 
 Chaque morceau porte une empreinte SHA-256 enchaînée à la précédente, et l'ensemble est daté par une autorité d'horodatage (RFC 3161).
 L'onglet « Vérifier et déchiffrer » produit un rapport lisible par un tiers : il nomme chaque morceau que le téléphone n'a pas garanti, et ce qui
-manque, au lieu de dire seulement « intact » ou « suspect ».
+manque, au lieu de dire seulement « intact » ou « suspect ». Tant que l'autorité d'horodatage n'est pas reconnue par l'ordinateur, il dit que la date
+n'est pas prouvée.
 
 ## Essais du pair à pair
 

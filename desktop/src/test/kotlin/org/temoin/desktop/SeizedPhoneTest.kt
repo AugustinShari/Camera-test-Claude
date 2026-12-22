@@ -148,6 +148,58 @@ class SeizedPhoneTest {
         val report = Verifier(null).verify(dir); assertTrue(report.lines.joinToString(), report.ok); assertEquals(2, report.lines.count { it.ok == null && "arrivé après la fin de la prise" in it.detail })
     }
 
+    /** L'inverse : une vraie caméra avant, envoyée en dernier après une coupure. Le téléphone l'avait annoncée dès le premier morceau, elle compte. */
+    @Test fun anAnnouncedFrontCameraCountsWheneverItArrives() {
+        fun all(vararg t: String) = manifest(hd(1..5), end = true).put("tracks", JSONArray(t.toList()))
+        send("vrai", 1..5); put(all("avant")); call("MKCOL", "/Temoin/$s/morceaux-avant/"); send("faux", 1..5, "morceaux-avant")
+        put(manifest((1..5).map { "morceaux-avant/${name(it)}" to seg("faux", it) }, "avant", end = true), "manifest-avant.json")
+        assertEquals(Assembler.State.COMPLETE, look().state); assertEquals(listOf("$s - camera avant.mp4", "$s.mp4"), videos)
+        val report = Verifier(null).verify(dir); assertTrue(report.lines.joinToString("\n"), report.ok); assertTrue(report.lines.any { it.ok == true && "caméra avant" in it.what })
+    }
+
+    /** Prise à une seule caméra : personne ne peut en annoncer une seconde en cours de route. */
+    @Test fun aFrontCameraCannotBeAnnouncedLater() {
+        send("vrai", 1..3); put(manifest(hd(1..3)).put("tracks", JSONArray())); send("vrai", 4..5)
+        assertEquals(201, put(manifest(hd(1..5)).put("tracks", JSONArray(listOf("avant"))))) // mis à part
+        call("MKCOL", "/Temoin/$s/morceaux-avant/"); send("faux", 1..5, "morceaux-avant"); put(manifest((1..5).map { "morceaux-avant/${name(it)}" to seg("faux", it) }, "avant", end = true), "manifest-avant.json")
+        assertEquals(204, put(manifest(hd(1..5), end = true).put("tracks", JSONArray())))
+        assertEquals(Assembler.State.COMPLETE, look().state); assertEquals(listOf("$s - camera avant, suite non verifiee.mp4", "$s.mp4"), videos); assertTrue(Verifier(null).verify(dir).ok)
+    }
+
+    /** Coupure de courant : la dernière ligne du journal manque. Une vraie prise ne doit pas passer pour modifiée, une retouche doit rester visible. */
+    @Test fun aLostJournalLineIsNotAnAnomaly() {
+        val log = File(dir, Receiver.JOURNAL); fun lose() = log.writeText(log.readLines().dropLast(1).joinToString("") { it + "\n" })
+        send("vrai", 1..3); put(manifest(hd(1..3))); send("vrai", 4..5); val last = manifest(hd(1..5), end = true); put(last); assertTrue(Verifier(null).verify(dir).ok)
+        lose(); val r1 = Verifier(null).verify(dir); assertEquals(r1.lines.joinToString("\n"), Verifier.Verdict.PARTIAL, r1.verdict); assertTrue(r1.lines.any { "coupure de courant" in it.detail })
+        assertEquals(204, put(last)); assertTrue("remise au renvoi du téléphone", Verifier(null).verify(dir).ok); val n = log.readLines().size; put(last); assertEquals(n, log.readLines().size)
+        // Raccourci à la main, ou prolongé d'un morceau changé ici : anomalie.
+        val m = File(dir, "manifest.json"); m.writeText(manifest(hd(1..4), end = true).toString()); assertEquals(Verifier.Verdict.ANOMALY, Verifier(null).verify(dir).verdict)
+        lose(); File(dir, "morceaux/${name(5)}").writeBytes(seg("faux", 5)); m.writeText(manifest(hd(1..4) + hd(5..5, "faux"), end = true).toString())
+        assertEquals(Verifier.Verdict.ANOMALY, Verifier(null).verify(dir).verdict)
+    }
+
+    /** Rapport demandé pendant que le téléphone envoie encore : un manifeste qui s'allonge entre-temps n'est pas une retouche. */
+    @Test fun aReportMadeWhileReceivingIsNotAnAnomaly() {
+        fun light(r: IntRange) = manifest(r.map { name(it) to seg("leger", it) }, "light")
+        send("leger", 1..3); put(light(1..3), "version-legere/manifest.json"); send("vrai", 1..3); put(manifest(hd(1..3)))
+        var once = false
+        val report = Verifier(null).verify(dir) { if (!once) { once = true; send("leger", 4..6); assertEquals(204, put(light(1..6), "version-legere/manifest.json")) } }
+        assertEquals(report.lines.joinToString("\n"), Verifier.Verdict.PARTIAL, report.verdict); assertTrue(report.lines.none { it.ok == false })
+    }
+
+    /** Journal bloqué par un autre programme (Windows) : la vidéo est reçue quand même, et rien ne se perd du journal. */
+    @Test fun aLockedJournalIsCompletedLater() {
+        send("vrai", 1..2); val log = File(dir, Receiver.JOURNAL); val kept = log.readText(); log.delete(); log.mkdirs()
+        send("vrai", 3..4); assertEquals(201, put(manifest(hd(1..4)))); log.delete(); log.writeText(kept); send("vrai", 5..5); assertEquals(204, put(manifest(hd(1..5), end = true)))
+        val lines = log.readLines().filter { it.isNotBlank() }; assertEquals(7, lines.size); assertTrue(Verifier(null).verify(dir).lines.joinToString("\n"), Verifier(null).verify(dir).ok)
+    }
+
+    /** Version légère sans marque de fin (0.8.0), ou en partie absente : la haute qualité entière suffit. */
+    @Test fun reservationsAboutTheLightVersionDoNotLowerTheVerdict() {
+        send("leger", 1..4); put(manifest((1..5).map { name(it) to seg("leger", it) }, "light"), "version-legere/manifest.json"); send("vrai", 1..5); put(manifest(hd(1..5), end = true))
+        val report = Verifier(null).verify(dir); assertTrue(report.reasons.joinToString(), report.ok); assertTrue(report.lines.any { it.what == "Version légère" && "sans conséquence" in it.detail })
+    }
+
     /** Aucun fichier envoyé après coup ne peut faire passer une vraie prise pour suspecte, ni bloquer son rapport. */
     @Test fun nothingSentAfterwardsSpoilsAGenuineReport() {
         send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertEquals(Assembler.State.COMPLETE, look().state)
@@ -240,6 +292,17 @@ class SeizedPhoneTest {
     @Test fun aPieceThatClaimsToLastForHoursIsLeftOut() {
         send("vrai", 1..3); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(4)}", stretched("faux", 4, 7200)))
         val x = look(); assertEquals(genuine(1..3), from(x.videos.single())); assertTrue(x.detail, "1 morceau(x) abîmé(s)" in x.detail)
+        // Même annoncé par un manifeste : ce fichier est bien trop léger pour deux heures de vidéo.
+        val trap = stretched("faux", 4, 7200); put(manifest(hd(1..3) + ("morceaux/${name(4)}" to trap)).also { it.getJSONArray("segments").getJSONObject(3).put("durationMs", Mp4Join.probe(File(dir, "morceaux/${name(4)}")).durationMs) })
+        val y = look(); assertEquals(genuine(1..3), from(y.videos.single())); assertTrue(y.detail, "1 morceau(x) abîmé(s)" in y.detail)
+    }
+
+    /** Certains téléphones ne savent pas couper : un vrai morceau de deux minutes et demie, annoncé comme tel, fait une vraie vidéo. */
+    @Test fun aLongPieceTheManifestVouchesForIsKept() {
+        val f = File(cfg, "long.mp4"); sh("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10", "-t", "150", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", f.path)
+        assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(1)}", f.readBytes()))
+        put(manifest(listOf("morceaux/${name(1)}" to f.readBytes()), end = true).also { it.getJSONArray("segments").getJSONObject(0).put("durationMs", 150_000) })
+        val x = look(); assertEquals(x.detail, Assembler.State.COMPLETE, x.state); assertEquals(150.0, x.durationMs / 1000.0, 1.0)
     }
 
     /** Morceaux corrects un par un, mais dont l'ensemble ne peut pas faire une vidéo : quelques pièges sont écartés, une foule arrête la vidéo juste avant elle. */

@@ -26,9 +26,8 @@ object Age {
     private val b64d = Base64.getDecoder()
     private const val CHUNK = 64 * 1024
     private const val TAG = 16
-    /** Un en-tête réel fait quelques lignes de moins de 80 caractères, une par clé de secours. */
-    private const val MAX_HEADER_LINE = 1024
-    private const val MAX_HEADER_LINES = 256
+    /** Taille totale permise. Un en-tête réel fait quelques lignes, une par clé de secours ; un faux, sans fin, remplirait la mémoire. */
+    private const val MAX_HEADER = 64 * 1024
 
     /** Le fichier est chiffré pour une autre clé. */
     class WrongKeyException : IllegalStateException("Aucune clé ne correspond à ce fichier")
@@ -93,14 +92,14 @@ object Age {
 
     /** Déchiffrement (utilisé par les tests et, plus tard, par l'outil de bureau). */
     fun decrypt(input: InputStream, output: OutputStream, id: Identity) {
-        val lines = mutableListOf<String>()
+        val lines = mutableListOf<String>(); var left = MAX_HEADER
         while (true) {
-            val l = readLine(input)
-            lines += l
+            val l = readLine(input, if (lines.isEmpty()) 64 else left)
+            lines += l; left -= l.length + 1
             // Vérifié avant de lire la suite : un faux fichier sans retour à la ligne remplirait la mémoire.
             require(lines[0] == "age-encryption.org/v1") { "Pas un fichier age" }
             if (l.startsWith("---")) break
-            require(lines.size < MAX_HEADER_LINES) { "En-tête trop long" }
+            require(left > 0) { "En-tête trop long" }
         }
         var fileKey: ByteArray? = null
         var i = 1
@@ -174,9 +173,9 @@ object Age {
         return off
     }
 
-    private fun readLine(s: InputStream): String {
+    private fun readLine(s: InputStream, max: Int): String {
         val o = ByteArrayOutputStream()
-        while (true) { val c = s.read(); require(c >= 0) { "En-tête tronqué" }; if (c == '\n'.code) break; o.write(c); require(o.size() <= MAX_HEADER_LINE) { "En-tête trop long" } }
+        while (true) { val c = s.read(); require(c >= 0) { "En-tête tronqué" }; if (c == '\n'.code) break; o.write(c); require(o.size() <= max) { "En-tête trop long" } }
         return o.toString(Charsets.US_ASCII.name())
     }
 }

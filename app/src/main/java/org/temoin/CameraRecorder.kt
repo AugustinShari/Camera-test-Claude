@@ -597,6 +597,8 @@ class CameraRecorder(
                 idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
                     target.forEach { m -> if (video != null) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat) }
                 idx >= 0 -> {
+                    // Mémoire saturée : une image ou un instant de son en moins, mais ce fil continue. Rien ne le remplacerait pour le son, qui se perdrait jusqu'à la fin.
+                    try {
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         if (video != null) { video.lastImageNs = System.nanoTime(); video.imageNs = video.lastImageNs; info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
@@ -617,6 +619,7 @@ class CameraRecorder(
                             runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
                         }
                     }
+                    } catch (e: OutOfMemoryError) { Log.w("Temoin", "mémoire saturée") }
                     codec.releaseOutputBuffer(idx, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }

@@ -107,8 +107,13 @@ leurs traces. Règles à ne pas défaire :
 - nom d'une prise : date + `_` + 8 caractères au hasard (dossier impossible à deviner). L'ordinateur n'accepte que ce format et l'ancien ;
 - aucune autorisation propre à l'app dans le manifeste (elle bloquerait la mise à jour vers la clé privée) ;
 - filmer depuis l'extérieur : seul `QuickRecordActivity` (non exporté) y mène, avec un jeton (`Settings.triggerToken`) ;
-- certificat approuvé = le seul accepté, même face à un certificat reconnu par Android ; identité changée = aucun bouton pour accepter d'un geste ;
+- identité d'un serveur changée = aucun bouton pour l'accepter d'un geste ;
 - `CodeGuard` : le code de contrainte ne remet pas le compteur à zéro ; prises « retirées » sous la contrainte gardées cachées (`RecorderState.hide`) ;
+- certificat épinglé : exclusif pour l'ordinateur ; pour le NAS, aussi un certificat public à ce nom exact (il se renouvelle tous les 60 à 90 jours) ;
+- journal de l'ordinateur : écrit et forcé sur le disque AVANT que le fichier ne prenne son nom ; une ligne perdue est une réserve, pas une anomalie ;
+- `manifest.json` annonce dès le premier morceau les autres vidéos de la prise (`tracks`) : l'ordinateur ne se fie plus à l'ordre d'arrivée ;
+- changement de réseau : les adresses sont remises en course, puis essayées une à une avec toute la patience (4G saturée) ;
+- signature : la publication refuse une autre clé que celle de la version en ligne ; le secret est dans l'environnement `publication` ;
 - un `.tsr` n'est gardé que si sa signature est juste (il n'est jamais redemandé) ; réponses des serveurs lues avec une limite de taille ;
 - `Gate` : la place d'un inconnu qui traîne est donnée au nouveau venu ; IPv6 publique refusée, un réseau IPv6 = un appareil ;
 - QR code : adresse Tailscale 100.x, le nom seulement à défaut (il peut être redonné à une autre machine, et le chercher le révèle au Wi-Fi) ;

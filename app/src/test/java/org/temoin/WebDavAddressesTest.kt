@@ -28,10 +28,19 @@ class WebDavAddressesTest {
     }
     /** Adresse muette : la connexion s'ouvre, puis plus rien (réseau coupé sans prévenir). */
     private fun silent() = "https://127.0.0.1:${ServerSocket(0, 50, here).also { opened += it }.localPort}"
-    /** Prend une adresse qui vient d'être quittée ; le système met parfois un instant à la rendre. */
-    private fun mute(port: Int): ServerSocket {
-        for (i in 1..50) { val s = ServerSocket().apply { reuseAddress = true }; try { s.bind(java.net.InetSocketAddress(here, port), 50); return s } catch (e: java.net.BindException) { s.close(); Thread.sleep(100) } }
-        throw AssertionError("port $port toujours occupé")
+    /** Adresse qui mène au serveur [to] ; après [mute], elle accepte toujours les connexions mais se tait, comme un inconnu qui l'aurait prise. */
+    private inner class Door(to: MockWebServer) {
+        private val door = ServerSocket(0, 50, here); private val links = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>(); @Volatile private var muted = false
+        val address = "https://127.0.0.1:${door.localPort}"
+        init {
+            opened += AutoCloseable { door.close(); links.forEach { it.close() } }
+            kotlin.concurrent.thread(isDaemon = true) { runCatching { while (true) {
+                val a = door.accept(); links += a; if (muted) continue
+                val b = java.net.Socket(here, to.port); links += b
+                for ((x, y) in listOf(a to b, b to a)) kotlin.concurrent.thread(isDaemon = true) { runCatching { x.getInputStream().copyTo(y.getOutputStream()) }; runCatching { y.close() } }
+            } } }
+        }
+        fun mute() { muted = true; links.forEach { runCatching { it.close() } } }
     }
     private fun MockWebServer.address() = "https://127.0.0.1:$port"
     private fun MockWebServer.puts() = generateSequence { takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS) }.filter { it.method == "PUT" }.map { it.path!!.substringAfterLast('/') }.toList()
@@ -87,19 +96,26 @@ class WebDavAddressesTest {
 
     /** Nouveau Wi-Fi, où un appareil inconnu a pris l'ancienne adresse de l'ordinateur, accepte la connexion et se tait : l'envoi continue ailleurs. */
     @Test fun aSilentDeviceAtTheOldAddressDoesNotBlockSending() {
-        val home = server(); val far = server(); val d = pc(home.address(), far.address()); val port = home.port
-        d.put("Temoin/a.mp4", video("a.mp4")); assertEquals(listOf("a.mp4"), home.puts()); home.shutdown()
-        opened += mute(port)
+        val home = server(); val door = Door(home); val far = server(); val d = pc(door.address, far.address())
+        d.put("Temoin/a.mp4", video("a.mp4")); assertEquals(listOf("a.mp4"), home.puts()); door.mute()
         d.networkChanged(); val t = seconds { d.put("Temoin/b.mp4", video("b.mp4")) }
         assertTrue("reprise en $t s", t < 3); assertEquals(listOf("b.mp4"), far.puts())
+    }
+
+    /** Antenne saturée juste après avoir quitté le Wi-Fi : aucune adresse ne répond en 4 s, mais la 4G passe, lentement. L'envoi doit finir par partir. */
+    @Test fun aVerySlowNetworkStillGetsVideosThrough() {
+        val home = server(); val far = server { MockResponse().setResponseCode(201).setHeadersDelay(4500, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        val d = pc(home.address(), far.address()); d.put("Temoin/a.mp4", video("a.mp4")); home.shutdown(); d.networkChanged()
+        val tries = (1..3).indexOfFirst { runCatching { d.put("Temoin/b.mp4", video("b.mp4")) }.isSuccess }; assertTrue("jamais parti", tries in 0..1)
+        d.put("Temoin/c.mp4", video("c.mp4")); assertEquals("l'adresse trouvée est gardée", listOf("b.mp4", "c.mp4"), far.puts().distinct())
     }
 
     /** Le même, sans changement de réseau : la présentation des certificats n'attend pas 90 s. */
     @Test fun aSilentHandshakeIsShort() {
         val before = Tls.HANDSHAKE_MS; Tls.HANDSHAKE_MS = 700
         try {
-            val home = server(); val far = server(); val d = pc(home.address(), far.address()); val port = home.port
-            d.put("Temoin/a.mp4", video("a.mp4")); home.shutdown(); opened += mute(port)
+            val home = server(); val door = Door(home); val far = server(); val d = pc(door.address, far.address())
+            d.put("Temoin/a.mp4", video("a.mp4")); assertEquals(listOf("a.mp4"), home.puts()); door.mute()
             val t = seconds { d.put("Temoin/b.mp4", video("b.mp4")) }; assertTrue("reprise en $t s", t < 6); assertEquals(listOf("b.mp4"), far.puts())
             // Une réponse lente, elle, garde l'attente normale.
             val slow = server { MockResponse().setResponseCode(201).setHeadersDelay(1500, java.util.concurrent.TimeUnit.MILLISECONDS) }; pc(slow.address()).put("Temoin/c.mp4", video("c.mp4"))

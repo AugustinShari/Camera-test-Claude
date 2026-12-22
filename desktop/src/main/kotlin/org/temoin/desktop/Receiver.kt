@@ -264,7 +264,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             val now = System.nanoTime()
             for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > silenceS * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
             if (now - checked > checkEveryMs * 1_000_000L) {
-                checked = System.nanoTime()
+                checked = System.nanoTime(); synchronized(publishLock) { flushJournals() }
                 if (answers()) failures = 0 else if (++failures >= 2) { Thread({ restart() }, "relance").apply { isDaemon = true; start() }; return }
             }
         }
@@ -434,36 +434,41 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     private fun publish(f: File, tmp: File, sha: ByteArray, bytes: Long, from: String): Int {
         val test = f.name == "test-connexion.txt"
         val manifest = f.name.startsWith("manifest") && f.name.endsWith(".json")
-        var code = 201; var note = ""; var dst = f
+        var code = 201; var why = ""; var dst = f
         fun aside() = File(f.parentFile, "${f.name}$OTHER${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())}")
         val new = if (manifest) Manifests.read(tmp) ?: return 400 else null
         val session = generateSequence(f.parentFile) { it.parentFile }.firstOrNull { it.parentFile?.name == ROOT }
+        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        fun rel(x: File) = x.relativeTo(session!!).invariantSeparatorsPath
+        /** Ce que le manifeste reçu annonce : relu plus tard pour départager ce qui se contredit. */
+        fun said() = runCatching { Manifests.read(if (tmp.isFile) tmp else f)!!.let { j -> "  (${j.getJSONArray("segments").length()} morceaux inscrits${if (j.has("finishedAtMs")) ", $END_MARK" else ""})" } }.getOrDefault("")
+        fun note(x: File) = runCatching {
+            write(File(session!!, JOURNAL), "%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(java.util.Locale.ROOT,
+                java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), rel(x), bytes, hex(sha), from, if (manifest && x == f) said() else why))
+        }
         if (new != null && !(Manifests.sound(new, Manifests.prefix(f.parentFile.name, f.name) ?: return 403) && new.optString("session", session?.name) == session?.name)) {
             // Jamais écrit par l'app. Gardé pour ne rien perdre, mais il ne compte pas : il rendrait suspecte une vidéo intacte.
-            dst = aside(); note = "  (manifeste incohérent, mis à part)"; log("Attention : manifeste incohérent reçu pour ${f.parentFile.name}, gardé à part")
+            dst = aside(); why = "  (manifeste incohérent, mis à part)"; log("Attention : manifeste incohérent reçu pour ${f.parentFile.name}, gardé à part")
         } else if (f.exists()) {
-            if (f.length() == bytes && sha256(f).contentEquals(sha)) return 204 // simple renvoi identique (confirmation perdue en route)
+            if (f.length() == bytes && sha256(f).contentEquals(sha)) {
+                // Simple renvoi identique (confirmation perdue en route). Le journal a pu perdre sa ligne dans une coupure de courant : la remettre.
+                if (!test && session != null && Journal(session).let { !it.empty && hex(sha) !in it.noted(rel(f)) }) note(f)
+                return 204
+            }
             if (test || manifest && continues(f, tmp)) code = 204
             else {
                 dst = aside()
-                note = "  (contenu différent de l'original, qui reste intact)"
+                why = "  (contenu différent de l'original, qui reste intact)"
                 log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${dst.name} (l'original est intact)")
             }
         }
-        if (manifest && dst == f) runCatching {
-            val j = Manifests.read(tmp)!!
-            note = "  (${j.getJSONArray("segments").length()} morceaux inscrits${if (j.has("finishedAtMs")) ", $END_MARK" else ""})"
-        }
+        // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier. Écrit avant que
+        // le fichier ne prenne son nom : après une coupure, un manifeste absent du journal passerait pour modifié sur cet ordinateur.
+        if (!test) note(dst)
         runCatching { java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
             .onFailure { return 500 }
         // Le nom aussi doit être sur le disque avant de confirmer (coupure de courant). Windows s'en charge lui-même.
         runCatching { java.nio.channels.FileChannel.open(f.parentFile.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } }
-        // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier.
-        if (!test) runCatching {
-            File(session!!, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(java.util.Locale.ROOT,
-                java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), dst.relativeTo(session).invariantSeparatorsPath, bytes,
-                sha.joinToString("") { "%02x".format(it) }, from, note))
-        }
         onReceived(dst)
         return code
     }
@@ -475,8 +480,19 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             val x = a.optJSONArray(key) ?: return true; val y = b.optJSONArray(key) ?: return false
             return y.length() >= x.length() && (0 until x.length()).all { x.getJSONObject(it).similar(y.getJSONObject(it)) }
         }
-        !a.has("finishedAtMs") && a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") && prefix("segments") && prefix("complete")
+        !a.has("finishedAtMs") && (!a.has("tracks") || a.getJSONArray("tracks").similar(b.opt("tracks"))) && a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") && prefix("segments") && prefix("complete")
     }.getOrDefault(false)
+
+    /** Lignes de journal pas encore écrites : disque plein un instant, ou journal ouvert dans un programme qui le bloque (Windows). Elles partent avec la suivante. */
+    private val unwritten = LinkedHashMap<File, StringBuilder>()
+    private fun write(journal: File, line: String) {
+        unwritten.getOrPut(journal) { StringBuilder() }.append(line); flushJournals()
+    }
+    private fun flushJournals() = unwritten.entries.removeIf { (f, text) ->
+        val done = runCatching { java.io.FileOutputStream(f, true).use { it.write(text.toString().toByteArray()); it.fd.sync() } }.isSuccess
+        if (!done && !text.startsWith("\n")) text.insert(0, "\n") // une ligne coupée en route ne doit pas se mêler à la suivante
+        done || f.parentFile?.isDirectory != true
+    }
 
     private val publishLock = Any()
     private val rng = SecureRandom()

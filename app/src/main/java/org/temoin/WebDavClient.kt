@@ -35,17 +35,21 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     /**
      * Exécute [block] sur l'adresse qui marchait. Si elle ne répond plus (ou au tout premier envoi), toutes les adresses de
      * l'ordinateur sont essayées presque en même temps et la première qui répond est gardée : Wi-Fi de la maison, 4G par
-     * Tailscale… sans jamais attendre l'une après l'autre des adresses injoignables.
+     * Tailscale… sans jamais attendre l'une après l'autre des adresses injoignables. Aucune n'a répondu à temps (antenne saturée) : l'envoi est
+     * tenté directement, avec toute la patience habituelle, vers une adresse à chaque essai en commençant par la dernière qui marchait.
      */
     private fun <T> onBase(block: (String) -> T): T {
-        var failure: IOException? = null
-        if (bases.size == 1 || lastGood[bases] != null) {
+        var failure: IOException? = null; var slow = false
+        if (bases.size == 1 || lastGood[bases] != null && bases !in moved) {
             try { return done(block(baseUrl)) }
             catch (e: IOException) { if (bases.size == 1 || e is HttpException || e is Yielded) throw e; failure = e } // HttpException : le serveur a répondu, inutile d'essayer ailleurs
         }
-        val found = race { if (failure == null || it is javax.net.ssl.SSLException) failure = it } ?: throw failure ?: IOException("aucune adresse ne répond")
-        lastGood[bases] = found
-        return done(block(bases[found]))
+        val found = race { if (failure == null || it is javax.net.ssl.SSLException) failure = it; if (it is java.io.InterruptedIOException) slow = true }
+        if (found == null && !slow) throw failure ?: IOException("aucune adresse ne répond")
+        val i = found ?: ((lastGood[bases] ?: 0) + turn.merge(bases, 1, Int::plus)!! - 1) % bases.size
+        val r = try { block(bases[i]) } catch (e: IOException) { throw if (found == null && e !is HttpException && failure is javax.net.ssl.SSLException) failure!! else e }
+        lastGood[bases] = i; moved -= bases; turn.remove(bases)
+        return done(r)
     }
 
     private fun <T> done(r: T): T { (r as? okhttp3.Response)?.header("X-Temoin-Assemble")?.let { assembles = it == "1" }; return r }
@@ -69,12 +73,12 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
     }
 
     private val auth = if (user.isNotEmpty()) Credentials.basic(user, pass, Charsets.UTF_8) else null
-    private val http = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 6)
+    private val http = Tls.client(pin, renewable = id == "webdav", connectTimeoutS = if (bases.size > 1) 4 else 6)
     /** Gros fichiers : plus de patience, car un envoi abandonné repart de zéro. */
-    private val big = Tls.client(pin, connectTimeoutS = if (bases.size > 1) 4 else 6, deadMs = 25_000)
+    private val big = Tls.client(pin, renewable = id == "webdav", connectTimeoutS = if (bases.size > 1) 4 else 6, deadMs = 25_000)
     private val asker = http.newBuilder().readTimeout(4, TimeUnit.SECONDS).callTimeout(7, TimeUnit.SECONDS).build()
     // Autre réseau : l'adresse qui marchait peut y être celle d'un inconnu, qui laisserait attendre. Toutes sont essayées à nouveau.
-    override fun networkChanged() { lastGood.remove(bases); http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
+    override fun networkChanged() { moved += bases; http.connectionPool.evictAll(); big.connectionPool.evictAll() } // connexions liées à l'ancien réseau
     override val host: String? get() = Tls.hostOf(baseUrl)
     private val made: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // deux voies d'envoi en parallèle
 
@@ -155,7 +159,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         // Plusieurs adresses (ordinateur) : une seule qui répond suffit.
         var last = "Échec : aucune adresse configurée"
         for (i in bases.indices) {
-            lastGood[bases] = i
+            lastGood[bases] = i; moved -= bases
             last = testCurrent()
             if (!last.startsWith("Échec")) return last
         }
@@ -201,6 +205,9 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         const val ROOT = "Temoin"
         private const val BIG = 2_000_000L
         private val lastGood = java.util.concurrent.ConcurrentHashMap<List<String>, Int>()
+        /** Ordinateurs dont l'adresse est à revérifier depuis un changement de réseau. */
+        private val moved: MutableSet<List<String>> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+        private val turn = java.util.concurrent.ConcurrentHashMap<List<String>, Int>()
         private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "adresses").apply { isDaemon = true } }
     }
 }

@@ -20,6 +20,8 @@ class ProofChain(
     private val encrypted: Boolean,
     private val variant: String,
     manifestName: String = "manifest.json",
+    /** Autres vidéos de la même prise (« avant », « light »), annoncées dès le premier morceau : arrivées plus tard, elles sont reconnues, et une fausse ne l'est pas. */
+    private var tracks: List<String>? = null,
 ) {
     private val manifest = File(manifestDir, manifestName)
     private val segments = JSONArray()
@@ -76,6 +78,7 @@ class ProofChain(
             put("variant", variant) // "full" (pleine qualité) ou "light" (version légère)
             put("encrypted", if (encrypted) "age v1 (X25519) — les empreintes portent sur la vidéo déchiffrée" else "non")
             put("algorithm", "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls")
+            tracks?.let { put("tracks", JSONArray(it)) }
             put("segments", segments)
             if (complete.length() > 0) put("complete", complete)
             if (interrupted) put("interrupted", true) // coupée net : terminée après coup, au lancement suivant de l'app
@@ -93,6 +96,7 @@ class ProofChain(
     private fun resume(): Boolean {
         val old = runCatching { JSONObject(manifest.readText()) }.getOrNull()
         if (old?.has("finishedAtMs") == true) return false
+        tracks = old?.optJSONArray("tracks")?.let { a -> (0 until a.length()).map { a.getString(it) } }
         val seen = HashSet<String>()
         fun take(e: JSONObject) { if (seen.add(e.getString("file"))) segments.put(e) }
         old?.optJSONArray("segments")?.let { a -> for (i in 0 until a.length()) take(a.getJSONObject(i)) }
@@ -133,6 +137,7 @@ class ProofChain(
             f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
             return md.digest()
         }
+        fun digest(b: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(b)
         fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
     }
 }

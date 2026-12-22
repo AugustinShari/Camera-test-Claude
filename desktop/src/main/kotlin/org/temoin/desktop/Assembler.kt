@@ -182,11 +182,12 @@ class Assembler(
         if (!dir.isDirectory || name.startsWith(".")) { known.remove(name); return null }
         val journal = Journal(dir)
         val lightDir = Manifests.lightDir(dir)
+        val head = Manifests.read(File(dir, "manifest.json"))
         val hd = track(dir, "manifest.json", "morceaux", journal, wholes = true)
         val light = track(dir, "$lightDir/manifest.json", lightDir, journal, wholes = false)
-            .let { if (journal.unknownAtTheEnd("$lightDir/")) it.foreign() else it }
+            .let { if (Manifests.foreign(head, journal, "light", "$lightDir/")) it.foreign() else it }
         val front = track(dir, "manifest-avant.json", "morceaux-avant", journal, wholes = true)
-            .let { if (journal.unknownAtTheEnd("morceaux-avant/", "manifest-avant.")) it.foreign() else it }
+            .let { if (Manifests.foreign(head, journal, "avant", "morceaux-avant/", "manifest-avant.")) it.foreign() else it }
         val tracks = listOf(hd, light, front)
         val files = tracks.flatMap { t -> (t.pieces + t.late).flatMap { it.files } + t.whole.orEmpty().map { it.file } }
         if (files.isEmpty()) { known.remove(name); return null }
@@ -278,7 +279,7 @@ class Assembler(
                     val match = p.sha == null || p.sha == sha
                     // Contredit par un manifeste arrivé après lui : c'est le manifeste qui est suspect, si le morceau n'a pas changé depuis son arrivée.
                     val kept = !match && i == 0 && p.trusted != null && p.trusted == (if (p.locked) sha256(f) else sha)
-                    if (!match && !kept || !playable(plain)) continue
+                    if (!match && !kept || !playable(plain, p.durationUs.takeIf { match && p.sha != null })) continue
                     if (kept) p.rival = p.files.drop(1).filter { (".mp4.age" in it.name) == p.locked }.withIndex().firstNotNullOfOrNull { (k, o) ->
                         open(o, File(work, "$tag-${p.index}-rival-$k.mp4")) {}?.takeIf { it.second == p.sha && playable(it.first) }?.first
                     }?.also { notes.rivals++ }
@@ -396,8 +397,13 @@ class Assembler(
         return null
     }
 
-    /** Lisible, et d'une durée possible : l'app coupe toutes les quelques secondes, un morceau qui annonce des heures est un piège. */
-    private fun playable(f: File) = runCatching { Mp4Join.probe(f).durationMs }.getOrNull()?.let { it <= MAX_PIECE_MS } == true
+    /**
+     * Lisible, et d'une durée possible : l'app coupe toutes les quelques secondes, un morceau qui annonce des heures est un piège. Certains téléphones
+     * ne savent pourtant pas couper : un morceau long est gardé si le manifeste lui donne bien cette durée ([announcedUs]) et s'il pèse assez pour elle.
+     */
+    private fun playable(f: File, announcedUs: Long? = null) = runCatching { Mp4Join.probe(f).durationMs }.getOrNull()?.let { ms ->
+        ms <= MAX_PIECE_MS || announcedUs != null && Math.abs(ms - announcedUs / 1000) < 2_000 && f.length() >= ms * 5
+    } == true
 
     private fun hex(md: MessageDigest) = md.digest().joinToString("") { "%02x".format(it) }
     private fun sha256(f: File): String {
@@ -421,7 +427,7 @@ class Assembler(
         // À dire toujours : une vidéo qui saute des secondes sans prévenir ne vaudrait rien comme preuve.
         val holes = outs.filter { it.gaps > 0 && n.late.none { l -> it.file.name == l } }
         if (holes.isNotEmpty()) append(" La vidéo saute ${holes.sumOf { it.gaps }} passage(s), ${span(holes.sumOf { it.gapMs })} en tout : ${if (state == State.COMPLETE) "le téléphone n'a rien filmé à ces moments-là." else "non filmé(s), ou pas arrivé(s)."}")
-        if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s) ou modifié(s), écarté(s).")
+        if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s), modifié(s) ou d'une durée impossible, écarté(s).")
         if (n.sealed > 0) append(if (identities.isEmpty()) " ${n.sealed} morceau(x) chiffré(s) : entrez votre clé de secours pour les ajouter." else " ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
         if (n.disputed > 0) append(" Attention : ${n.disputed} morceau(x) contredit(s) par un manifeste arrivé après eux ; gardé(s), car inchangé(s) depuis leur arrivée ici.")
         if (n.contested.isNotEmpty()) append(" ${n.rivals} de ces morceaux existent en deux versions : rien ne dit d'ici laquelle est vraie ; l'autre, celle que le manifeste annonce, est dans « ${n.contested.joinToString(" » et « ")} ».")

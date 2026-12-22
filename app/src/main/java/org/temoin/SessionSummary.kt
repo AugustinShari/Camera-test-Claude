@@ -68,10 +68,17 @@ data class SessionSummary(
             return if (liveSince == null) done else listOf(part(counted, Int.MAX_VALUE, liveSince, System.currentTimeMillis() - liveSince, live = true)) + done
         }
 
+        /** Beaucoup de lecteurs affichent le nom du fichier : sous un faux arrêt, il doit avoir la même forme que celui d'une prise vraiment terminée. */
+        internal fun nameToPlay(s: SessionSummary): String {
+            val date = NAME_FORMAT.format(s.startedAt!!); val a = RecorderService.NAME_END
+            val end = ProofChain.digest("${s.name}|$date".toByteArray()).take(8).map { a[(it.toInt() and 255) % a.length] }.joinToString("")
+            return (if (s.name.startsWith(date)) s.name else "${date}_$end") + ".mp4"
+        }
+
         /** Vidéo à lire : le fichier complet, ou, pour une prise encore en cours sous un faux arrêt, ses morceaux recollés dans le dossier temporaire. */
         fun videoToPlay(s: SessionSummary, cache: File): File? {
             if (s.fake == null) return s.playable
-            val out = File(File(cache, PLAY_DIR).apply { mkdirs() }, "${NAME_FORMAT.format(s.startedAt!!)}.mp4")
+            val out = File(File(cache, PLAY_DIR).apply { mkdirs() }, nameToPlay(s))
             if (out.isFile) return out
             if (cache.usableSpace < s.localBytes + 700L * 1024 * 1024) return null
             return Mp4Join.join(s.playPieces.map { Mp4Join.Piece(it) }, out).firstOrNull()?.file

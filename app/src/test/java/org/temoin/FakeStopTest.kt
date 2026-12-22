@@ -36,6 +36,14 @@ class FakeStopTest {
     }
 
     /** Une prise dont la caméra n'a jamais démarré ne passe pas pour une prise à l'abri. */
+    /** Le lecteur vidéo affiche souvent le nom du fichier : celui d'un faux arrêt a la même forme que les autres, et ne change pas d'une fois à l'autre. */
+    @Test fun theFileToPlayIsNamedLikeAnyOther() {
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.ROOT); val dir = File(root, "2026-12-21_10-00-00_abcd2345").apply { mkdirs() }; film(1..1)
+        fun play(at: String): String { val x = SessionSummary.of(root, s, listOf("pc")).copy(dir = dir, startedAt = date.parse(at)); val names = (1..2).map { SessionSummary.nameToPlay(x) }.distinct(); return names.single() }
+        assertEquals("2026-12-21_10-00-00_abcd2345.mp4", play("2026-12-21_10-00-00"))
+        assertTrue(Regex("2026-12-21_10-04-07_[${RecorderService.NAME_END}]{8}\\.mp4").matches(play("2026-12-21_10-04-07"))); assertFalse(play("2026-12-21_10-04-07").takeLast(12) == play("2026-12-21_10-05-07").takeLast(12))
+    }
+
     @Test fun nothingFilmedIsNotSafe() {
         File(s, "morceaux").mkdirs(); val r = SessionSummary.of(root, s, listOf("pc")); assertTrue(r.empty); assertFalse(r.safeEverywhere)
     }

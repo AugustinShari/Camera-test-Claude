@@ -6,7 +6,8 @@ import android.os.SystemClock
 /**
  * Essais du code d'arrêt : cinq libres, puis une attente qui double, de 30 s à 5 min. Sans elle, un code à quatre chiffres se trouve
  * en essayant tout (clavier USB, service d'accessibilité). La prise continue pendant l'attente : bloquer ne profite jamais à celui qui essaie.
- * Le nombre d'essais est gardé quand l'app est fermée, sinon la fermer suffirait pour recommencer.
+ * Le nombre d'essais et l'heure du dernier sont gardés quand l'app est fermée : la fermer ne raccourcit pas l'attente, et ne la recommence pas non plus.
+ * L'heure est comptée depuis le démarrage du téléphone, car sa date se change à la main ; après un redémarrage, l'attente repart de là.
  */
 object CodeGuard {
     private const val FREE = 5
@@ -16,16 +17,21 @@ object CodeGuard {
     private fun prefs(c: Context) = c.getSharedPreferences("essais", Context.MODE_PRIVATE)
     internal fun pause(failures: Int): Long = if (failures < FREE) 0 else (30_000L shl (failures - FREE).coerceAtMost(4)).coerceAtMost(300_000)
 
+    private fun boot(c: Context) = android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+
     /** Secondes à attendre avant le prochain essai ; 0 : essai permis. */
     @Synchronized
     fun waitS(c: Context, now: Long = SystemClock.elapsedRealtime()): Long {
-        if (!loaded) { loaded = true; until = now + pause(prefs(c).getInt("n", 0)) }
+        if (!loaded) {
+            loaded = true; val p = prefs(c); val pause = pause(p.getInt("n", 0))
+            until = minOf(now, if (p.getInt("demarrage", -1) == boot(c)) p.getLong("a", 0) else 0) + pause
+        }
         return maxOf(0, (until - now + 999) / 1000)
     }
     @Synchronized
     fun failed(c: Context, now: Long = SystemClock.elapsedRealtime()) {
         val n = prefs(c).getInt("n", 0) + 1; loaded = true; until = now + pause(n)
-        prefs(c).edit().putInt("n", n).commit() // écrit tout de suite : l'app peut être fermée aussitôt après
+        prefs(c).edit().putInt("n", n).putLong("a", now).putInt("demarrage", boot(c)).commit() // écrit tout de suite : l'app peut être fermée aussitôt après
     }
     /** Vrai code d'arrêt saisi. Le code de contrainte, lui, ne remet rien à zéro : il permettrait de reprendre les essais sans fin. */
     @Synchronized

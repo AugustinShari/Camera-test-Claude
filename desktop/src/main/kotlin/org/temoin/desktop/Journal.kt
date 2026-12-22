@@ -11,13 +11,13 @@ internal class Journal(dir: File) {
     private val arrived = HashMap<String, Pair<Int, String>>()
     private val listed = HashMap<String, ArrayList<Pair<Int, Int>>>()
     private val ends = HashMap<String, Int>()
-    private val latest = HashMap<String, String>()
+    private val all = HashMap<String, HashSet<String>>()
     private val times = HashMap<String, String>()
     init {
         var n = 0
         runCatching { File(dir, Receiver.JOURNAL).takeIf { it.isFile }?.forEachLine { line ->
             val c = line.split('\t'); if (c.size < 5) return@forEachLine
-            n++; val sha = c[3].removePrefix("sha256="); arrived.putIfAbsent(c[1], n to sha); times.putIfAbsent(c[1], c[0]); latest[c[1]] = sha
+            n++; val sha = c[3].removePrefix("sha256="); arrived.putIfAbsent(c[1], n to sha); times.putIfAbsent(c[1], c[0]); all.getOrPut(c[1]) { HashSet() } += sha
             COUNT.find(c[4])?.let { listed.getOrPut(c[1]) { ArrayList() } += n to it.groupValues[1].toInt() }
             if (c[4].contains(Receiver.END_MARK)) ends.putIfAbsent(c[1], n)
         } }
@@ -26,8 +26,10 @@ internal class Journal(dir: File) {
     /** Ordre d'arrivée du fichier [path] ; les fichiers copiés à la main passent après. */
     fun rank(path: String): Int = arrived[path]?.first ?: Int.MAX_VALUE
     fun sha(path: String): String? = arrived[path]?.second
-    /** Empreinte de la dernière version acceptée sous ce nom (un manifeste s'allonge pendant la prise). */
-    fun latestSha(path: String): String? = latest[path]
+    /** Empreintes de toutes les versions acceptées sous ce nom (un manifeste s'allonge pendant la prise). */
+    fun noted(path: String): Set<String> = all[path].orEmpty()
+    /** Vrai si un manifeste de [count] morceaux, terminé ou non, va plus loin que tout ce qui a été noté : sa ligne a pu se perdre, il n'a pas été raccourci. */
+    fun beyond(path: String, count: Int, ended: Boolean) = count > (listed[path]?.maxOf { it.second } ?: 0) || count == listed[path]?.maxOf { it.second } && ended && path !in ends
     /** Heure d'arrivée, notée par cet ordinateur. */
     fun span(): Pair<java.time.OffsetDateTime, java.time.OffsetDateTime>? = times.keys.mapNotNull(::time).let { l -> if (l.isEmpty()) null else l.min() to l.max() }
     fun time(path: String): java.time.OffsetDateTime? = times[path]?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
@@ -86,6 +88,12 @@ internal class Manifests {
 
         /** Dossier des morceaux annoncés par ce manifeste, tel qu'il doit y être écrit ; null si l'app n'écrit jamais ce nom-là. */
         fun isPiece(rel: String, prefix: String) = rel.startsWith(prefix) && PIECE.matches(rel.substring(prefix.length))
+        /**
+         * Vidéo ajoutée ([track] : « avant » ou « light ») dont rien ne dit qu'elle fait partie de la prise. Le téléphone annonce les siennes dès le
+         * premier morceau. Versions de l'app avant la 0.9.1 : seul l'ordre d'arrivée renseigne.
+         */
+        fun foreign(main: JSONObject?, journal: Journal, track: String, vararg prefixes: String): Boolean =
+            main?.optJSONArray("tracks")?.let { t -> (0 until t.length()).none { t.optString(it) == track } } ?: journal.unknownAtTheEnd(*prefixes)
         fun lightDir(session: File) = if (File(session, "version-legere").isDirectory || !File(session, "light").isDirectory) "version-legere" else "light"
         fun prefix(dir: String, name: String): String? = when {
             dir == "version-legere" || dir == "light" -> if (name == "manifest.json") "" else null
@@ -98,5 +106,7 @@ internal class Manifests {
             val m = Manifests(); f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; if (!m.accept(b, n)) return null } }
             JSONObject(f.readText())
         }.getOrNull()
+        /** Le même, déjà lu : l'empreinte contrôlée est alors exactement celle de ce qui est analysé. */
+        fun parse(b: ByteArray): JSONObject? = runCatching { if (Manifests().accept(b, b.size)) JSONObject(b.decodeToString()) else null }.getOrNull()
     }
 }

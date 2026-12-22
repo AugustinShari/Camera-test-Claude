@@ -88,7 +88,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
 
     /** Demande de filmer venue de Témoin lui-même (tuile, widget, raccourci). L'écran principal est ouvert à toutes les apps : aucune autre ne doit pouvoir faire filmer. */
-    private fun isRecord(i: Intent?) = i?.action == ACTION_RECORD && i.getStringExtra(TOKEN) == Settings(this).triggerToken
+    private fun isRecord(i: Intent?) = i?.action == ACTION_RECORD &&
+        runCatching { i.getStringExtra(TOKEN) }.getOrNull() == Settings(this).triggerToken // contenu illisible (Android 11 et 12) : une demande étrangère, et surtout pas une panne pendant une prise
 
     private fun handle(i: Intent?) {
         if (isRecord(i)) {

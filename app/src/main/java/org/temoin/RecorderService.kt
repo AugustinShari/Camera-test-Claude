@@ -103,12 +103,12 @@ class RecorderService : Service() {
 
         // Fin de nom tirée au sort : quelqu'un d'autre, relié au même ordinateur, ne peut pas deviner le dossier d'une prise en cours et y déposer de faux morceaux avant les vrais.
         val rng = java.security.SecureRandom()
-        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date()) + "_" + (1..8).map { "abcdefghjkmnpqrstuvwxyz23456789".let { a -> a[rng.nextInt(a.length)] } }.joinToString("")
+        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date()) + "_" + (1..8).map { NAME_END[rng.nextInt(NAME_END.length)] }.joinToString("")
         val dir = File(sessionsRoot(this), name).apply { mkdirs() }
         val segDir = File(dir, SEG_DIR).apply { mkdirs() }
         val lightDir = File(dir, LIGHT_DIR)
         val enc = settings.encrypt
-        val chain = ProofChain(dir, name, enc, "full")
+        val chain = ProofChain(dir, name, enc, "full", tracks = listOfNotNull("avant".takeIf { settings.dualCamera }, "light".takeIf { settings.lightFirst }))
         val frontChain = if (settings.dualCamera) ProofChain(dir, name, enc, "avant", "manifest-avant.json") else null
         val exec = Executors.newSingleThreadExecutor()
         session = Session(dir, name, chain, frontChain, null, exec, keepAwake())
@@ -332,6 +332,8 @@ class RecorderService : Service() {
         private const val NOTIF_ID = 1
         private const val NOTIF_FAILED = 2
         const val SEG_DIR = "morceaux"
+        /** Lettres et chiffres de la fin du nom des prises, sans ceux qui se confondent. */
+        const val NAME_END = "abcdefghjkmnpqrstuvwxyz23456789"
         const val LIGHT_DIR = "version-legere"
         const val WHOLE_PART = ".video-complete.part"
         const val SEG_FRONT_DIR = "morceaux-avant"

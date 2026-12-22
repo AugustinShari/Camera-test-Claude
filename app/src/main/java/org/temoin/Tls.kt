@@ -28,8 +28,9 @@ object Tls {
     fun fingerprint(c: X509Certificate) = MessageDigest.getInstance("SHA-256").digest(c.encoded)
         .joinToString(":") { "%02X".format(it) }
 
-    private fun systemTrust(): X509TrustManager = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        .apply { init(null as KeyStore?) }.trustManagers.filterIsInstance<X509TrustManager>().first()
+    /** Autorités reconnues par Android (remplacées sur le banc d'essai). */
+    @Volatile internal var systemTrust: () -> X509TrustManager = { TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        .apply { init(null as KeyStore?) }.trustManagers.filterIsInstance<X509TrustManager>().first() }
 
     /**
      * Connexions surveillées par le système : sans AUCUN accusé de réception pendant [deadMs], la connexion est déclarée morte
@@ -78,8 +79,11 @@ object Tls {
     }
     @Volatile internal var HANDSHAKE_MS = 15_000
 
-    /** Client HTTP : certificats reconnus par Android, ou, si un certificat a été approuvé ([pin]), celui-là et aucun autre. */
-    fun client(pin: String, timeoutS: Long = 90, connectTimeoutS: Long = 6, deadMs: Int = 7_000): OkHttpClient {
+    /**
+     * Client HTTP : certificats reconnus par Android, ou, si un certificat a été approuvé ([pin]), celui-là et aucun autre. [renewable] (NAS) :
+     * aussi un certificat qu'Android reconnaît pour ce nom exact. Un NAS joint par son nom public en change seul tous les deux ou trois mois.
+     */
+    fun client(pin: String, renewable: Boolean = false, timeoutS: Long = 90, connectTimeoutS: Long = 6, deadMs: Int = 7_000): OkHttpClient {
         val b = OkHttpClient.Builder().connectTimeout(connectTimeoutS, TimeUnit.SECONDS).socketFactory(WatchedSockets(deadMs))
             .writeTimeout(timeoutS, TimeUnit.SECONDS).readTimeout(timeoutS, TimeUnit.SECONDS).retryOnConnectionFailure(true)
             // Jamais de redirection : un envoi redirigé devient une simple lecture de page web, dont la réponse « 200 » passerait pour une vidéo bien reçue.
@@ -90,16 +94,18 @@ object Tls {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = sys.checkClientTrusted(chain, authType)
             override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
                 if (chain.isNotEmpty() && fingerprint(chain[0]).equals(pin, true)) return
+                if (renewable && runCatching { sys.checkServerTrusted(chain, authType) }.isSuccess) return // et le nom est contrôlé plus bas
                 throw CertificateException("autre certificat que celui approuvé")
             }
             override fun getAcceptedIssuers(): Array<X509Certificate> = sys.acceptedIssuers
         }
         val ctx = SSLContext.getInstance("TLS").apply { init(null, arrayOf<TrustManager>(tm), null) }
+        val names = okhttp3.internal.tls.OkHostnameVerifier
         return b.sslSocketFactory(HurriedHandshake(ctx.socketFactory), tm)
-            .hostnameVerifier { _, session ->
+            .hostnameVerifier { host, session ->
                 // Un certificat auto-signé ne porte pas l'adresse IP du NAS : on accepte s'il s'agit du certificat épinglé.
                 val leaf = session.peerCertificates.firstOrNull() as? X509Certificate
-                leaf != null && fingerprint(leaf).equals(pin, true)
+                leaf != null && (fingerprint(leaf).equals(pin, true) || renewable && names.verify(host, leaf))
             }.build()
     }
 

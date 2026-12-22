@@ -70,7 +70,9 @@ class Gate(port: Int, private val target: Int, private val strangers: Int = OTHE
                 .maxWithOrNull(compareBy({ (x, _) -> now - x.since > LINGERS_NS }, { it.second }, { (x, _) -> now - x.since }))?.let { (old, _) -> leave(old); cut(old.socket) }
             if (seat.known || others < strangers) { d.seats += seat; d.credit--; if (!seat.known) others++; return seat }
         }
-        if (now - d.warned > 60_000_000_000L || d.warned == 0L) { d.warned = now; log("Attention : l'appareil $ip ouvre beaucoup trop de connexions, il est limité. Les autres ne sont pas gênés.") }
+        if (now - d.warned > 60_000_000_000L || d.warned == 0L) { d.warned = now; 
+            log(if (d.seats.size >= PER_DEVICE || d.credit < 1) "Attention : l'appareil $ip ouvre beaucoup trop de connexions, il est limité. Les autres ne sont pas gênés."
+                else "Attention : trop d'appareils inconnus se connectent en même temps, $ip doit attendre. Vos téléphones déjà reconnus ne sont pas gênés.") }
         null
     }
     private fun leave(seat: Seat) = synchronized(devices) { if (devices[seat.ip]?.seats?.remove(seat) == true && !seat.known) others-- }

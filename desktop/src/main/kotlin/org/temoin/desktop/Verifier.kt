@@ -30,8 +30,8 @@ class Verifier(private val identities: List<Age.Identity>) {
         /** Aucune vidéo n'a pu être contrôlée. */ UNCHECKED,
         ANOMALY,
     }
-    /** [sealed] : des vidéos chiffrées n'ont pas pu être contrôlées, faute de la bonne clé de secours. [stamped] : daté par une autorité, signature valable. */
-    data class Report(val session: File, val lines: List<Line>, val verdict: Verdict, val reasons: List<String>, /** Doutes sur la date annoncée par le téléphone. */ val dates: List<String>, val sealed: Boolean, val stamped: Boolean) {
+    /** [sealed] : des vidéos chiffrées n'ont pas pu être contrôlées, faute de la bonne clé de secours. [stamped] : daté par une autorité reconnue ici ; [dubious] : horodatage d'une autorité inconnue, que n'importe qui peut fabriquer. */
+    data class Report(val session: File, val lines: List<Line>, val verdict: Verdict, val reasons: List<String>, /** Doutes sur la date annoncée par le téléphone. */ val dates: List<String>, val sealed: Boolean, val stamped: Boolean, val dubious: Boolean) {
         val ok get() = verdict == Verdict.COMPLETE
         val title get() = when (verdict) {
             Verdict.COMPLETE -> "Prise complète, aucune modification détectée"
@@ -83,38 +83,43 @@ class Verifier(private val identities: List<Age.Identity>) {
     /** Ce qui a été constaté pour une suite de morceaux (haute qualité, version légère ou caméra avant). */
     private class Track(val label: String) {
         var total = 0; var good = 0; var missing = 0; var bad = 0; var sealed = 0; var uncovered = 0
-        var doubt: String? = null; var clear = 0; var wholes = 0; var wholesGood = 0; var finished = false; var endUs = 0L; var stamp: Date? = null
+        var doubt: String? = null; var clear = 0; var wholes = 0; var wholesGood = 0; var finished = false; var endUs = 0L; var stamp: Date? = null; var recognised = false
         val entire get() = finished && bad == 0 && uncovered == 0 && total + wholes > 0 && (total > 0 && good == total || wholeCounts && wholes > 0 && wholesGood == wholes)
         val checked get() = good > 0 || wholeCounts && wholesGood > 0
         /** La vidéo est ce fichier complet (dossier copié d'un NAS). Reçu ici avec des morceaux, il n'en est qu'un ajout : la vidéo est faite des morceaux. */
         var wholeCounts = true
+        val why = LinkedHashSet<String>()
     }
 
     fun verify(session: File, decryptDir: File? = null, onProgress: (String) -> Unit = {}): Report {
         val lines = ArrayList<Line>(); val reasons = LinkedHashSet<String>(); val doubts = ArrayList<String>(); twice = 0
-        val journal = Journal(session); val lightDir = Manifests.lightDir(session)
-        fun one(path: String, folder: String, label: String, vararg traces: String): Track? {
+        val lightDir = Manifests.lightDir(session); val head = Manifests.read(File(session, Journal.MAIN)); var main: Track? = null
+        fun one(path: String, folder: String, label: String, track: String, vararg traces: String): Track? {
+            // Manifeste d'abord, journal ensuite : sur une prise qui arrive encore, le journal connaît alors tout ce que le manifeste annonce.
+            val raw = File(session, path).takeIf { it.isFile && it.length() <= Manifests.MAX_BYTES }?.readBytes(); val journal = Journal(session)
             // Ajoutée après coup, une « caméra avant » ou une version légère peut contenir n'importe quoi : elle ne prouve rien, et ne retire rien à la vraie prise.
-            val foreign = traces.isNotEmpty() && journal.unknownAtTheEnd(*traces)
-            val own = ArrayList<Line>(); val why = LinkedHashSet<String>()
-            val t = runCatching { track(session, path, folder, label, journal, decryptDir, own, why, onProgress) }
+            val foreign = traces.isNotEmpty() && Manifests.foreign(head, journal, track, *traces)
+            val own = ArrayList<Line>()
+            val t = runCatching { track(session, path, raw, folder, label, journal, decryptDir, own, main?.let { it.wholes > 0 && track == "light" } == true, onProgress) }
                 .getOrElse { own += Line(false, path, "contrôle impossible : ${it.message ?: it.javaClass.simpleName}"); Track(label).apply { bad++ } } ?: return null
-            if (foreign) { lines += Line(null, path, "$label : arrivé après la fin de la prise, sans que le téléphone l'ait annoncé pendant ; ne pas considérer comme une preuve"); return null }
-            lines += own; reasons += why; return t
+            if (foreign) { lines += Line(null, path, "$label : arrivé après la fin de la prise, sans que rien ne l'ait annoncé avant : impossible de dire si elle en fait partie, elle n'est donc pas comptée"); return null }
+            lines += own; return t
         }
-        val main = one(Journal.MAIN, "morceaux", "haute qualité")
-        val light = one("$lightDir/manifest.json", lightDir, "version légère", "$lightDir/")
-        val front = one("manifest-avant.json", "morceaux-avant", "caméra avant", "morceaux-avant/", "manifest-avant.", "${session.name}-avant")
+        main = one(Journal.MAIN, "morceaux", "haute qualité", "full")
+        val light = one("$lightDir/manifest.json", lightDir, "version légère", "light", "$lightDir/")
+        val front = one("manifest-avant.json", "morceaux-avant", "caméra avant", "avant", "morceaux-avant/", "manifest-avant.", "${session.name}-avant")
         val tracks = listOfNotNull(main, light, front)
         if (tracks.isEmpty() && lines.isEmpty()) lines += Line(false, "Manifeste", "aucun manifest.json dans ce dossier : choisissez le dossier d'une prise")
 
+        // La haute qualité est entière : une réserve sur la version légère, qui n'est qu'une copie réduite, ne lui retire rien.
+        for (t in tracks) if (t === light && main?.entire == true) t.why.forEach { lines += Line(null, "Version légère", "$it ; sans conséquence, la haute qualité est entière") } else reasons += t.why
         val hd = main?.takeIf { it.checked }
         if (main != null && light != null && light.checked) {
             if (!main.entire && light.entire) reasons += "la version légère est entière et inchangée ; c'est la haute qualité qui ne l'est pas"
             // La fin a pu être annoncée trop tôt par quelqu'un d'autre : la version légère, arrivée avant, le montre.
             if (hd != null && light.endUs > hd.endUs + 1_500_000) reasons += "la version légère montre ${(light.endUs - hd.endUs) / 1_000_000} s de plus que la haute qualité"
         }
-        tracks.mapNotNullTo(doubts) { it.doubt }; dates(session, journal, tracks, lines, doubts)
+        tracks.mapNotNullTo(doubts) { it.doubt }; dates(session, Journal(session), tracks, lines, doubts)
         val others = session.walkTopDown().maxDepth(2).count { it.isFile && Receiver.OTHER in it.name }
         if (others > 0) lines += Line(null, Receiver.JOURNAL, "$others fichier(s) reçu(s) ensuite avec un contenu différent, gardé(s) à part (« autre-version ») ; seuls les premiers arrivés sont contrôlés ici")
         if (twice > 0) lines += Line(null, Receiver.JOURNAL, "$twice fichier(s) présent(s) à la fois chiffré(s) et en clair : seul le premier arrivé est contrôlé ici")
@@ -125,22 +130,22 @@ class Verifier(private val identities: List<Age.Identity>) {
             reasons.isEmpty() && main?.entire == true && front?.entire != false -> Verdict.COMPLETE
             else -> Verdict.PARTIAL
         }
-        return Report(session, lines, verdict, reasons.toList(), doubts, tracks.any { it.sealed > 0 }, tracks.any { it.stamp != null })
+        return Report(session, lines, verdict, reasons.toList(), doubts, tracks.any { it.sealed > 0 }, tracks.any { it.recognised }, tracks.any { it.stamp != null && !it.recognised })
     }
 
     /** Contrôle le manifeste [path] et TOUS les morceaux du dossier [folder], y compris ceux que le manifeste n'annonce pas. Null s'il n'y a rien. */
-    private fun track(session: File, path: String, folder: String, label: String, journal: Journal, decryptDir: File?, lines: MutableList<Line>, reasons: MutableSet<String>, onProgress: (String) -> Unit): Track? {
-        val base = session.canonicalFile; val m = File(session, path); val dir = m.parentFile; val t = Track(label)
+    private fun track(session: File, path: String, raw: ByteArray?, folder: String, label: String, journal: Journal, decryptDir: File?, lines: MutableList<Line>, /** Fin déjà dite par le manifeste principal (version 0.8.0). */ over: Boolean, onProgress: (String) -> Unit): Track? {
+        val base = session.canonicalFile; val m = File(session, path); val dir = m.parentFile; val t = Track(label); val reasons = t.why
         val present = File(session, folder).listFiles().orEmpty().mapNotNull { f -> Assembler.PIECE.matchEntire(f.name)?.let { f.takeIf { f.isFile } } }.map { "seg_" + it.name.substringAfter("seg_").substringBefore('.') + ".mp4" }.toSortedSet()
         if (!m.isFile && present.isEmpty()) return null
-        val j = if (m.isFile) Manifests.read(m) else null
+        val j = raw?.let(Manifests::parse)
         if (m.isFile && j == null) { lines += Line(false, path, "illisible"); t.bad++ }
-        if (j != null) journal.latestSha(path)?.let { if (it != hex(plainSha(m, null))) { lines += Line(false, path, "ce manifeste a été modifié sur cet ordinateur depuis son arrivée"); t.bad++ } }
+        val noted = journal.noted(path); val unnoted = j != null && noted.isNotEmpty() && hex(MessageDigest.getInstance("SHA-256").digest(raw)) !in noted
 
         // Un seul dossier permis, celui dont les morceaux forment la vidéo. À plat : prises des toutes premières versions de l'app.
         val prefix = Manifests.prefix(dir.name, m.name)!!.let { if (it.isNotEmpty() && !File(session, folder).isDirectory) "" else it }
         val secret = j?.optString("encrypted")?.startsWith("age") == true
-        val listed = HashSet<String>(); val segs = j?.optJSONArray("segments"); var chain = ByteArray(32); t.total = segs?.length() ?: 0
+        val listed = HashSet<String>(); val segs = j?.optJSONArray("segments"); var chain = ByteArray(32); var strange = 0; t.total = segs?.length() ?: 0
         for (i in 0 until t.total) {
             val s = segs!!.getJSONObject(i); val rel = s.getString("file"); val expected = s.getString("sha256")
             if (!Manifests.isPiece(rel, prefix) || !listed.add(rel.removePrefix(prefix))) { t.bad++; lines += Line(false, rel, "entrée inattendue dans ce manifeste : fichier ou dossier que l'app n'utilise pas"); continue }
@@ -152,8 +157,14 @@ class Verifier(private val identities: List<Age.Identity>) {
             val f = find(base, dir, rel, journal) ?: run { t.missing++; null } ?: continue
             if (secret && !f.name.endsWith(".age")) t.clear++
             val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; continue }; lines += Line(false, rel, it.message ?: "erreur"); t.bad++; continue }
-            if (got == expected) { t.good++; continue }
+            if (got == expected) { t.good++; if (unnoted && journal.sha(f.relativeTo(base).invariantSeparatorsPath) != hex(raw(f))) strange++; continue }
             t.bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu" + if (rival(f, expected)) " ; une autre version, arrivée ensuite et gardée à part, correspond, elle, au manifeste" else "")
+        }
+        if (unnoted) {
+            // Il prolonge ce qui a été noté, et tout ce qu'il annonce est arrivé tel quel : c'est une ligne de journal perdue, pas une retouche.
+            if (t.bad == 0 && strange == 0 && journal.beyond(path, t.total, j!!.has("finishedAtMs"))) {
+                lines += Line(null, path, "la dernière version de ce manifeste n'est pas dans le journal de cet ordinateur (coupure de courant à ce moment-là ?)"); reasons += "$label : l'arrivée de la dernière version du manifeste n'a pas été notée"
+            } else { lines += Line(false, path, "ce manifeste a été modifié sur cet ordinateur depuis son arrivée"); t.bad++ }
         }
         t.wholeCounts = journal.empty || present.isEmpty()
         val complete = j?.optJSONArray("complete"); t.wholes = complete?.length() ?: 0; var absent = 0
@@ -189,14 +200,14 @@ class Verifier(private val identities: List<Age.Identity>) {
         if (t.missing > 0 && t.wholesGood < maxOf(1, t.wholes)) reasons += "$label : ${t.missing} morceau(x) annoncé(s) sur ${t.total} manque(nt)"
         if (t.clear > 0) reasons += "$label : ${t.clear} morceau(x) en clair, alors que le téléphone annonce une prise chiffrée"
         if (t.sealed > 0) reasons += "$label : ${t.sealed} fichier(s) chiffré(s) non contrôlé(s), il faut la bonne clé de secours"
-        if (j != null && !t.finished) reasons += "$label : la fin de la prise n'a pas été annoncée par le téléphone (coupure, ou envoi interrompu)"
+        if (j != null && !t.finished && !over) reasons += "$label : la fin de la prise n'a pas été annoncée par le téléphone (coupure, ou envoi interrompu)"
         if (j?.optBoolean("interrupted") == true) lines += Line(null, "$path ($label)", "le téléphone s'est arrêté en pleine prise ; ce manifeste a été terminé au lancement suivant de l'app")
         if (j != null) {
             val said = j.optString("session")
             if (said.isNotEmpty() && said != session.name) { lines += Line(null, path, "ce manifeste est celui de la prise « $said », mais le dossier s'appelle « ${session.name} »"); reasons += "le nom du dossier n'est pas celui de la prise" }
-            val (line, date) = stamp(m, journal.latestSha(path) != null && t.bad == 0); lines += line; t.stamp = date
+            val (line, date) = stamp(m, noted.isNotEmpty() && !unnoted && t.bad == 0); lines += line; t.stamp = date; t.recognised = date != null && line.ok == true
             val end = j.optLong("finishedAtMs").takeIf { it > 0 }
-            if (date != null && end != null && Math.abs(date.time - end) > DAY) t.doubt = "$label : fin annoncée le ${fmt(Date(end))}, mais certifiée le ${fmt(date)} seulement ; la date de la prise n'est donc pas prouvée"
+            if (date != null && end != null && Math.abs(date.time - end) > DAY) t.doubt = "$label : fin annoncée le ${fmt(Date(end))}, mais horodatée le ${fmt(date)} seulement ; la date de la prise n'est donc pas prouvée"
         }
         return t
     }
@@ -255,7 +266,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             token.validate(JcaSimpleSignerInfoVerifierBuilder().build(cert))
             val date = fmt(token.timeStampInfo.genTime)
             if (trustedChain(cert, certs, token.timeStampInfo.genTime)) Line(true, tsr.name, "daté du $date par « ${cert.subject} », autorité reconnue") to token.timeStampInfo.genTime
-            else Line(null, tsr.name, "daté du $date par « ${cert.subject} » ; signature valide, mais l'autorité n'est pas reconnue sur cet ordinateur. " +
+            else Line(null, tsr.name, "daté du $date par « ${cert.subject} », autorité inconnue de cet ordinateur : date non prouvée, car n'importe qui peut fabriquer un tel horodatage. " +
                 "Ajoutez son certificat racine (fichier .pem, par ex. cacert.pem de freetsa.org) dans ${tsaDir().path} pour la reconnaître.") to token.timeStampInfo.genTime
         }.getOrElse { Line(false, tsr.name, "horodatage invalide : ${it.message}") to null }
     }
@@ -311,9 +322,9 @@ class Verifier(private val identities: List<Age.Identity>) {
 ${if ((r.reasons + r.dates).isEmpty()) "" else "<p>À savoir :</p><ul>" + (r.reasons + r.dates).joinToString("") { "<li>${esc(it)}</li>" } + "</ul>"}
 <table>$rows</table>
 <p>Méthode : chaque morceau et le fichier complet portent une empreinte SHA-256, enchaînées dans manifest.json (chain_n = SHA-256(chain_{n-1} || empreinte_n)) ;
-${if (r.stamped) "le manifeste est daté par une autorité d'horodatage RFC 3161." else "ce manifeste n'est PAS daté par une autorité d'horodatage : les dates ci-dessus sont celles du téléphone et de cet ordinateur."}
+${if (r.stamped) "le manifeste est daté par une autorité d'horodatage RFC 3161." else if (r.dubious) "le manifeste porte un horodatage RFC 3161, mais d'une autorité que cet ordinateur ne connaît pas : cette date n'est PAS prouvée ici." else "ce manifeste n'est PAS daté par une autorité d'horodatage : les dates ci-dessus sont celles du téléphone et de cet ordinateur."}
 Ce contrôle dit si les fichiers ont changé depuis que le téléphone les a annoncés ; il ne dit ni qui tenait le téléphone, ni ce qui s'est passé devant l'objectif.
-Vérification indépendante possible avec <code>sha256sum</code>${if (r.stamped) " et <code>openssl ts -verify</code>" else ""}.</p></body></html>"""
+Vérification indépendante possible avec <code>sha256sum</code>${if (r.stamped || r.dubious) " et <code>openssl ts -verify</code>" else ""}.</p></body></html>"""
         }
     }
 }

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Signe l'APK distribué avec la clé privée de Témoin. usage : CLE_SIGNATURE=… signer.sh ENTRÉE.apk SORTIE.apk
+# Signe l'APK distribué avec la clé privée de Témoin. usage : CLE_SIGNATURE=… signer.sh ENTRÉE.apk SORTIE.apk [DÉJÀ_PUBLIÉ.apk]
+# DÉJÀ_PUBLIÉ : version en ligne. Signer avec une autre clé qu'elle bloquerait la mise à jour de tous les téléphones : refusé.
 #
 # L'ancienne clé (keystore/debug.keystore) est publique. Elle ne sert plus qu'à prouver aux téléphones déjà équipés que la nouvelle clé
 # prend la suite (« lignée ») : la mise à jour s'installe donc par-dessus, sans rien effacer. Tous ses autres droits lui sont retirés :
@@ -7,7 +8,7 @@
 #  - permission, shared-uid, auth : une autre app signée avec elle n'obtient rien de Témoin.
 # --rotation-min-sdk-version 30 est indispensable : sans lui, Android 11 et 12 continueraient de se fier à l'ancienne clé.
 set -euo pipefail; umask 077; set +x
-ENTREE=${1:?usage : signer.sh ENTRÉE.apk SORTIE.apk}; SORTIE=${2:?usage : signer.sh ENTRÉE.apk SORTIE.apk}
+ENTREE=${1:?usage : signer.sh ENTRÉE.apk SORTIE.apk}; SORTIE=${2:?usage : signer.sh ENTRÉE.apk SORTIE.apk}; PUBLIE=${3:-}
 ICI=$(cd "$(dirname "$0")" && pwd); RACINE=$ICI/../..
 SDK=${ANDROID_HOME:-/opt/android-sdk}; SIGNATURE=$(ls -d "$SDK"/build-tools/*/apksigner | sort -V | tail -1)
 non() { echo "Signature impossible : $1" >&2; exit 1; }
@@ -26,7 +27,14 @@ ANCIENNE=(--ks "$RACINE/keystore/debug.keystore" --ks-pass pass:android --ks-key
 PUBLIQUE=$(keytool -exportcert -keystore "$RACINE/keystore/debug.keystore" -storepass android -alias androiddebugkey 2>/dev/null | sha256sum | cut -c1-64)
 [ "$EMPREINTE" != "$PUBLIQUE" ] || non "c'est la clé de test, que tout le monde connaît."
 # Une fois l'empreinte inscrite dans le dépôt, aucune autre clé n'est acceptée : un secret remplacé en douce ne passe pas.
-if [ -f "$ICI/empreinte.txt" ]; then ATTENDUE=$(tr -d ': \r\n' < "$ICI/empreinte.txt" | tr A-F a-f); [ "$EMPREINTE" = "$ATTENDUE" ] || non "ce n'est pas la clé habituelle de Témoin (empreinte.txt)."; fi
+if [ -f "$ICI/empreinte.txt" ]; then
+  ATTENDUE=$(grep -oiE '([0-9a-f]{2}:){31}[0-9a-f]{2}|[0-9a-f]{64}' "$ICI/empreinte.txt" | head -1 | tr -d ':' | tr A-F a-f) || non "empreinte.txt est illisible : il doit contenir seulement l'empreinte de la clé."
+  [ "$EMPREINTE" = "$ATTENDUE" ] || non "ce n'est pas la clé habituelle de Témoin (empreinte.txt). N'en créez pas d'autre : reprenez votre copie de secours."
+fi
+if [ -n "$PUBLIE" ]; then
+  AVANT=$("$SIGNATURE" verify --min-sdk-version 33 --max-sdk-version 33 --print-certs "$PUBLIE" | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u) || non "la version en ligne est illisible."
+  [ "$AVANT" = "$PUBLIQUE" ] || [ "$AVANT" = "$EMPREINTE" ] || non "la version en ligne est signée avec une autre clé ($AVANT). Les téléphones refuseraient cette mise à jour : reprenez votre première copie de secours."
+fi
 
 "$SIGNATURE" rotate --out "$T/lignee" --old-signer "${ANCIENNE[@]}" --set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false \
   --new-signer --key "$T/cle.pk8" --cert "$T/cert.pem"

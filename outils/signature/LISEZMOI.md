@@ -6,19 +6,26 @@ privée, que **vous seul** possédez.
 
 ## Créer la clé (une seule fois, sur votre ordinateur)
 
-1. Ouvrez `creer-la-cle.html` avec Chrome, Edge ou Firefox. La page fonctionne sans Internet et ne peut rien envoyer.
-2. Créez la clé, puis enregistrez la copie de secours dans un gestionnaire de mots de passe ou sur une clé USB.
-3. Collez la clé dans le secret `CLE_SIGNATURE` du dépôt (*Settings › Secrets and variables › Actions*).
-4. *Actions › Compilation › Run workflow* : l'application signée arrive sur la page de téléchargement.
-5. Recopiez l'empreinte, qui n'est pas secrète, dans `empreinte.txt` à côté de ce fichier : plus aucune autre clé ne sera acceptée.
+1. Sur la page de [`creer-la-cle.html`](creer-la-cle.html), cliquez sur « Download raw file », puis ouvrez le fichier téléchargé avec Chrome,
+   Edge ou Firefox. La page fonctionne sans Internet et ne peut rien envoyer.
+2. Suivez ses quatre étapes : créer la clé, enregistrer une copie de secours et la vérifier, coller la clé dans GitHub, inscrire l'empreinte.
+3. L'application signée arrive sur la page de téléchargement une vingtaine de minutes plus tard. Rien d'autre à lancer.
+
+La clé est un secret de l'**environnement `publication`**, limité à la branche `main` (*Settings › Environments*), et non un secret de tout le
+dépôt : une autre branche ne peut ni l'utiliser ni la lire. L'empreinte va dans `empreinte.txt`, à côté de ce fichier : plus aucune autre clé
+n'est alors acceptée. Les majuscules et les deux-points n'ont pas d'importance.
 
 Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**.
 
 | Si… | Alors |
 |---|---|
-| la clé est perdue | Témoin ne peut plus être mis à jour. Il faudrait le désinstaller, donc perdre ce qui est encore sur le téléphone. |
-| la clé est volée | Le voleur peut fabriquer de fausses mises à jour. Prévenez les utilisateurs, retirez le secret, publiez avec une nouvelle clé. |
-| la clé est mal copiée | La compilation s'arrête et le dit. Rien n'est publié. |
+| vous n'avez plus la copie de secours, mais le secret est toujours dans GitHub | Les mises à jour continuent. **Ne créez pas d'autre clé.** Ne supprimez ni le secret ni l'environnement : GitHub ne permet pas de relire un secret. |
+| la copie de secours **et** le secret sont perdus | Il faut une nouvelle clé, et chaque téléphone doit désinstaller Témoin puis le réinstaller. D'abord, attendre que toutes ses vidéos soient envoyées. |
+| la clé est volée | Même procédure. Prévenez aussi les utilisateurs : le voleur peut fabriquer de fausses mises à jour. |
+| la clé est mal copiée, ou ce n'est pas la bonne | La compilation s'arrête et le dit. Rien n'est publié. |
+
+Changer de clé après une perte ou un vol : supprimez la page de téléchargement (*Releases › Dernière version de test › Delete*) et
+`empreinte.txt`, puis créez la nouvelle clé. Sans ces deux gestes, la compilation refuse toute autre clé que la première.
 
 Le compte GitHub vaut autant que la clé : activez la double authentification. Pour approuver chaque signature d'un clic, ajoutez-vous
 comme « Required reviewer » dans *Settings › Environments › publication*.

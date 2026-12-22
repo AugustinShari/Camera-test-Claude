@@ -51,6 +51,21 @@ class TlsTest {
         val e = runCatching { tm.checkServerTrusted(arrayOf(other), "ECDHE_ECDSA") }.exceptionOrNull()!!
         assertEquals("autre certificat que celui approuvé", e.message); assertTrue(Tls.isCertError(e.message!!))
     }
+
+    /** NAS joint par son nom public : son certificat se renouvelle tout seul, et l'envoi continue. À une autre adresse, ou pour l'ordinateur relié, il reste refusé. */
+    @Test fun aRenewedPublicCertificateIsAcceptedForItsOwnNameOnly() {
+        val authority = HeldCertificate.Builder().certificateAuthority(0).commonName("Autorité d'essai").build(); val before = Tls.systemTrust
+        val renewed = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").signedBy(authority).build()
+        Tls.systemTrust = { HandshakeCertificates.Builder().addTrustedCertificate(authority.certificate).build().trustManager }
+        val srv = MockWebServer().apply { useHttps(HandshakeCertificates.Builder().heldCertificate(renewed).build().sslSocketFactory(), false); repeat(4) { enqueue(MockResponse().setResponseCode(201)) }; start(InetAddress.getByName("localhost"), 0) }
+        try {
+            val old = Tls.fingerprint(HeldCertificate.Builder().build().certificate)
+            fun get(host: String, renewable: Boolean) = runCatching { Tls.client(old, renewable).newCall(Request.Builder().url("https://$host:${srv.port}/").build()).execute().use { it.code } }
+            assertEquals(201, get("localhost", true).getOrThrow())
+            assertTrue(Tls.isCertError(get("127.0.0.1", true).exceptionOrNull().toString())); assertTrue(Tls.isCertError(get("localhost", false).exceptionOrNull().toString()))
+            Tls.systemTrust = before; assertTrue("autorité inconnue", get("localhost", true).isFailure)
+        } finally { Tls.systemTrust = before; srv.shutdown() }
+    }
 }
 
 class WebDavDiagnoseTest {

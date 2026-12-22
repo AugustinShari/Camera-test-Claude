@@ -300,7 +300,8 @@ class VerifierTest {
         assertEquals(null, v.checkTimestamp(m).ok)                                        // aucun horodatage : ce n'est pas une anomalie
         File(s, "manifest.tsr").writeText("faux"); assertEquals(false, v.checkTimestamp(m).ok)
         File(s, "manifest.tsr${Receiver.OTHER}20261221-100000-000").writeBytes(stamp(m)) // le vrai, arrivé ensuite, est rangé à côté
-        assertTrue(v.checkTimestamp(m).detail, "signature valide" in v.checkTimestamp(m).detail)
+        assertTrue(v.checkTimestamp(m).detail, "autorité inconnue" in v.checkTimestamp(m).detail)
+        v.verify(s).let { assertFalse(it.stamped); assertTrue(it.dubious); assertTrue("cette date n'est PAS prouvée ici" in Verifier.html(it)) } // n'importe qui peut fabriquer un tel horodatage
         m.appendText(" "); assertEquals(false, v.checkTimestamp(m).ok)                   // vrai horodatage, mais d'un autre manifeste
     }
 

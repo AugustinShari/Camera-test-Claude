@@ -25,14 +25,14 @@ class UpkeepTest {
 
     /** Batterie vide ou app tuée en pleine prise : le manifeste écrit par intervalles est en retard, les derniers morceaux n'y sont pas. */
     @Test fun aRecordingCutShortIsClosedAtTheNextStart() {
-        val c = ProofChain(s.apply { mkdirs() }, S, false, "full")
+        val c = ProofChain(s.apply { mkdirs() }, S, false, "full", tracks = listOf("avant"))
         for (i in 1..5) c.add(piece(i), (i - 1) * 2_000_000L, 2_000_000L)
         piece(6) // fermé juste avant la coupure, jamais inscrit
         File(s, "morceaux/seg_000007.mp4").writeText(""); File(s, ".video-complete.part").writeText("illisible"); File(s, ".manifest.json.carnet").appendText("""{"file":"mor""") // ligne coupée
         assertFalse(manifest().has("finishedAtMs"))
 
         assertEquals(null, Upkeep.run(root, emptyList(), listOf(pc)) { if (it.length() > 0) 2_000L else 0L })
-        val m = manifest(); assertTrue(m.has("finishedAtMs")); assertTrue(m.getBoolean("interrupted"))
+        val m = manifest(); assertTrue(m.has("finishedAtMs")); assertTrue(m.getBoolean("interrupted")); assertEquals("""["avant"]""", m.getJSONArray("tracks").toString())
         assertEquals((1..6).map { "morceaux/seg_%06d.mp4".format(it) }, files(m))
         assertEquals(10_000_000L, m.getJSONArray("segments").getJSONObject(5).getLong("startUs"))
         // La chaîne d'empreintes reste celle que vérifie l'ordinateur.

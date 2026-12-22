@@ -15,6 +15,7 @@
   .doux { color: var(--doux) } section { background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; padding: 20px; margin-top: 16px }
   section[aria-disabled=true] { opacity: .45; pointer-events: none } h2 { font-size: 19px; margin: 0 0 8px }
   button, a.bouton { display: inline-block; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 10px; background: var(--rouge); color: var(--carte); font: 600 17px/24px system-ui, sans-serif; cursor: pointer; text-decoration: none }
+  .second { background: transparent; color: var(--texte); border: 1px solid var(--trait) }
   button:disabled { opacity: .5; cursor: default } :focus-visible { outline: 3px solid var(--texte); outline-offset: 2px }
   code { background: var(--fond); border: 1px solid var(--trait); border-radius: 6px; padding: 2px 6px; font-size: 15px; overflow-wrap: anywhere; user-select: all } ol { margin: 0; padding-left: 22px } li { margin-bottom: 8px }
   .etat { margin: 12px 0 0; font-weight: 600; color: var(--vert) } .etat.non { color: var(--rouge) }
@@ -27,15 +28,15 @@
 
   <section>
     <h2>1. Créer la clé</h2>
-    <p>Une seule fois. Si vous en avez déjà une, gardez-la : ouvrez votre copie de secours au lieu d'en créer une autre.</p>
-    <button id="creer">Créer ma clé</button>
+    <p>Une seule fois. <strong>Si vous en avez déjà une, ne recommencez pas</strong> : les téléphones refuseraient toutes les mises à jour suivantes. Ouvrez votre copie de secours.</p>
+    <button id="creer">Créer ma clé</button> <button id="reprendre" class="second">J'ai déjà une copie de secours</button>
     <p class="etat" id="e1" role="status"></p>
   </section>
 
   <section id="s2" aria-disabled="true">
     <h2>2. Garder une copie de secours</h2>
-    <p>Rangez ce fichier dans un gestionnaire de mots de passe ou sur une clé USB. <strong>Si vous le perdez, Témoin ne pourra plus jamais être mis à jour. Si on vous le vole, on peut se faire passer pour vous.</strong> Ne l'envoyez à personne, même pas dans une conversation avec une IA.</p>
-    <button id="garder" disabled>Enregistrer la copie de secours</button>
+    <p>Rangez ce fichier dans un gestionnaire de mots de passe ou sur une clé USB. <strong>Si on vous le vole, on peut se faire passer pour vous.</strong> Ne l'envoyez à personne, même pas dans une conversation avec une IA.</p>
+    <button id="garder" disabled>Enregistrer la copie de secours</button> <button id="controler" class="second" disabled>Vérifier le fichier enregistré</button>
     <p class="etat" id="e2" role="status"></p>
   </section>
 
@@ -43,17 +44,20 @@
     <h2>3. Donner la clé à GitHub</h2>
     <ol>
       <li><button id="copier" disabled>Copier la clé</button> <span class="etat" id="e3" role="status"></span></li>
-      <li>Ouvrez <a href="https://github.com/AugustinShari/Camera-test-Claude/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">la page des secrets de votre dépôt</a>.</li>
-      <li>Dans « Name », écrivez <code>CLE_SIGNATURE</code>. Dans « Secret », collez la clé. Cliquez sur « Add secret ».</li>
-      <li>Ouvrez <a href="https://github.com/AugustinShari/Camera-test-Claude/actions/workflows/compilation.yml" target="_blank" rel="noopener noreferrer">la page de compilation</a>, puis « Run workflow ». L'application signée avec votre clé arrive sur la page de téléchargement environ vingt minutes plus tard.</li>
+      <li>Ouvrez <a href="https://github.com/AugustinShari/Camera-test-Claude/settings/environments" target="_blank" rel="noopener noreferrer">les environnements de votre dépôt</a> et cliquez sur <code>publication</code>. S'il n'y est pas : « New environment », avec ce nom.</li>
+      <li>« Deployment branches and tags » : choisissez « Selected branches and tags », puis ajoutez la règle <code>main</code>. Ainsi, aucune autre version du code ne peut utiliser la clé.</li>
+      <li>« Environment secrets » : cliquez sur « Add environment secret ». Nom : <code>CLE_SIGNATURE</code>. Valeur : collez la clé. Puis « Add secret ».</li>
     </ol>
   </section>
 
   <section id="s4" aria-disabled="true">
-    <h2>4. Noter l'empreinte</h2>
-    <p>Elle n’est pas secrète. Elle permet de vérifier qu'une application vient bien de vous.</p>
-    <code id="empreinte">…</code>
+    <h2>4. Inscrire l'empreinte et publier</h2>
+    <p>L'empreinte n'est pas secrète. Une fois inscrite dans le dépôt, plus aucune autre clé n'est acceptée.</p>
+    <p><code id="empreinte">…</code></p>
+    <a id="inscrire" class="bouton" target="_blank" rel="noopener noreferrer">Inscrire l'empreinte</a>
+    <p style="margin-top:12px">Sur la page qui s'ouvre, cliquez sur « Commit changes », deux fois. L'application signée avec votre clé arrive ensuite toute seule sur la page de téléchargement, en vingt minutes environ.</p>
   </section>
+  <input id="fichier" type="file" accept=".txt,text/plain" hidden>
 </main>
 <script>
 'use strict'
@@ -81,26 +85,48 @@ async function creer() {
   return { ligne: texte + '.' + hex(await sha(enc.encode(texte))).slice(0, 16), empreinte: hex(await sha(certificat)).toUpperCase().match(/../g).join(':') }
 }
 
+// Relit une copie de secours, comme le fait la compilation : la clé, sa somme de contrôle, puis l'empreinte de son certificat.
+async function relire(texte) {
+  const m = texte.replace(/\s/g, '').match(/(TEMOIN1\.[A-Za-z0-9+/=]+\.([A-Za-z0-9+/=]+))\.([0-9a-f]{16})/)
+  if (!m || hex(await sha(enc.encode(m[1]))).slice(0, 16) !== m[3]) throw new Error("ce fichier ne contient pas de clé intacte.")
+  return { ligne: m[0], empreinte: hex(await sha(Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)))).toUpperCase().match(/../g).join(':') }
+}
+
 let cle = null, gardee = false
 window.addEventListener('beforeunload', e => { if (cle && !gardee) e.preventDefault() })
-const ouvrir = (s, b) => { $(s).setAttribute('aria-disabled', 'false'); if (b) $(b).disabled = false }
-if (!window.crypto || !crypto.subtle) { $('creer').disabled = true; $('e1').className = 'etat non'; $('e1').textContent = 'Ce navigateur ne sait pas créer de clé depuis un fichier. Ouvrez cette page avec Chrome, Edge ou Firefox.' }
-$('creer').onclick = async () => {
-  $('creer').disabled = true; $('e1').className = 'etat'; $('e1').textContent = 'Création… quelques secondes.'
-  try { cle = await creer(); $('e1').textContent = 'Clé créée.'; $('empreinte').textContent = cle.empreinte; ouvrir('s2', 'garder'); ouvrir('s4'); $('garder').focus() }
-  catch (e) { $('creer').disabled = false; $('e1').className = 'etat non'; $('e1').textContent = 'Impossible : ' + e.message }
+const ouvrir = (s, ...b) => { $(s).setAttribute('aria-disabled', 'false'); for (const x of b) $(x).disabled = false }
+const dire = (e, texte, ok = true) => { $(e).className = ok ? 'etat' : 'etat non'; $(e).textContent = texte }
+/** La copie de secours est relue et bonne : la clé peut servir. */
+const prete = () => {
+  gardee = true; $('empreinte').textContent = cle.empreinte
+  $('inscrire').href = 'https://github.com/AugustinShari/Camera-test-Claude/new/main/outils/signature?filename=empreinte.txt&value=' + encodeURIComponent(cle.empreinte + '\n')
+  ouvrir('s3', 'copier'); ouvrir('s4')
 }
+const choisir = suite => { const f = $('fichier'); f.value = ''; f.onchange = async () => { if (f.files[0]) suite(await f.files[0].text()) }; f.click() }
+
+if (!window.crypto || !crypto.subtle) { $('creer').disabled = $('reprendre').disabled = true; dire('e1', 'Ce navigateur ne sait pas créer de clé depuis un fichier. Ouvrez cette page avec Chrome, Edge ou Firefox.', false) }
+$('creer').onclick = async () => {
+  $('creer').disabled = $('reprendre').disabled = true; dire('e1', 'Création… quelques secondes.')
+  try { cle = await creer(); dire('e1', 'Clé créée.'); ouvrir('s2', 'garder'); $('garder').focus() }
+  catch (e) { $('creer').disabled = $('reprendre').disabled = false; dire('e1', 'Impossible : ' + e.message, false) }
+}
+$('reprendre').onclick = () => choisir(async t => {
+  try { cle = await relire(t); $('creer').disabled = true; dire('e1', 'Copie de secours intacte. Passez à l’étape 3.'); prete() } catch (e) { dire('e1', 'Impossible : ' + e.message, false) }
+})
 $('garder').onclick = () => {
   const t = ['CLÉ DE SIGNATURE DE TÉMOIN : SECRÈTE', '', 'Ne la donnez à personne. Rangez ce fichier dans un gestionnaire de mots de passe ou sur une clé USB.',
-    'Perdue, Témoin ne pourra plus être mis à jour. Volée, on peut fabriquer de fausses mises à jour.', '',
-    'Elle va dans le secret CLE_SIGNATURE du dépôt GitHub (Settings, Secrets and variables, Actions).', 'Copiez la ligne suivante en entier :', '', cle.ligne, '', 'Empreinte (non secrète) : ' + cle.empreinte, ''].join('\r\n')
+    'Volée, elle permet de fabriquer de fausses mises à jour. Pour la réutiliser : page creer-la-cle.html, « J\'ai déjà une copie de secours ».', '',
+    'Elle va dans le secret CLE_SIGNATURE, dépôt GitHub, Settings, Environments, publication.', 'Copiez la ligne suivante en entier :', '', cle.ligne, '', 'Empreinte (non secrète) : ' + cle.empreinte, ''].join('\r\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = 'temoin-cle-de-signature-SECRETE.txt'; a.click()
-  gardee = true; $('e2').textContent = 'Vérifiez que le fichier est bien dans vos téléchargements, puis mettez-le en lieu sûr.'; ouvrir('s3', 'copier')
+  $('controler').disabled = false; dire('e2', 'Rangez le fichier, puis vérifiez-le : la suite s’ouvre quand il est relu.')
 }
+$('controler').onclick = () => choisir(async t => {
+  try { if ((await relire(t)).ligne !== cle.ligne) throw new Error("c'est une autre clé."); dire('e2', 'Copie de secours relue et intacte.'); prete() } catch (e) { dire('e2', 'À refaire : ' + e.message, false) }
+})
 $('copier').onclick = async () => {
   try { await navigator.clipboard.writeText(cle.ligne) }
   catch (_) { const z = document.createElement('textarea'); z.value = cle.ligne; document.body.append(z); z.select(); document.execCommand('copy'); z.remove() }
-  $('e3').textContent = 'Copiée.'
+  $('e3').textContent = 'Copiée. Collez-la dans GitHub, nulle part ailleurs.'
 }
 </script>
 </body>

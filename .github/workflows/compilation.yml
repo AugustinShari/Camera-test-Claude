@@ -6,10 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Une nouvelle compilation annule la précédente : une ancienne version ne doit pas être publiée après une plus récente.
+# Une ancienne version ne doit pas être publiée après une plus récente : une nouvelle compilation annule la précédente. Sur main elle attend son
+# tour, pour ne pas couper une publication en plein milieu.
 concurrency:
   group: compilation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Rien n'est modifiable par défaut : seul le travail « publication », qui n'exécute aucun code venu d'ailleurs, peut publier et voit la clé.
 # Les actions sont désignées par leur empreinte exacte : une étiquette comme « v4 » peut être déplacée vers un autre code par un pirate.
@@ -115,7 +116,9 @@ jobs:
     # Même si un installateur manque (GitHub n'a pas toujours de Mac libre) : relancer les travaux en échec publie à nouveau, au complet.
     if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    environment: publication # permet d'exiger votre accord avant chaque signature (Settings, Environments)
+    # La clé est un secret de cet environnement, réservé à la branche main : une autre branche ne peut pas l'utiliser, ni même la voir.
+    # On peut aussi y exiger un accord avant chaque signature.
+    environment: publication
     permissions:
       contents: write
       id-token: write
@@ -131,20 +134,32 @@ jobs:
         id: signature
         env:
           CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if [ -z "$CLE_SIGNATURE" ]; then
             echo "::warning title=Rien de publié::La clé de signature n'est pas encore dans le secret CLE_SIGNATURE. Ouvrez outils/signature/creer-la-cle.html."
             exit 0
           fi
-          mkdir publie
+          mkdir publie enligne repris
+          # Page déjà en ligne : sa clé doit être la même, et ses installateurs remplacent ceux qui manqueraient cette fois, si GitHub atteste
+          # qu'ils ont été compilés ici (un fichier remplacé à la main sur la page ne passe pas).
+          if VU=$(gh api "repos/$GH_REPO/releases/tags/derniere-version" --jq '.assets | length' 2>&1); then
+            [ "$VU" = 0 ] || gh release download derniere-version -D enligne
+          elif ! grep -q "HTTP 404" <<< "$VU"; then echo "::error::Version en ligne illisible, rien n'est publié : $VU"; exit 1; fi
+          ENLIGNE=$(find enligne -name '*.apk' | head -1)
+          [ -f outils/signature/empreinte.txt ] || echo "::warning title=Empreinte à inscrire::outils/signature/empreinte.txt manque. Page creer-la-cle.html, étape 4."
           APK="temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/').apk"
-          outils/signature/signer.sh recu/apk-sans-signature/app-release-unsigned.apk "$APK"
+          outils/signature/signer.sh recu/apk-sans-signature/app-release-unsigned.apk "$APK" "$ENLIGNE"
           mv "$APK" publie/; echo "empreinte=$(cat "$APK.empreinte")" >> "$GITHUB_OUTPUT"
           for s in Linux:deb Windows:msi macOS:dmg; do
             f=$(find "recu/ordinateur-${s%%:*}" -type f -name "*.${s##*:}" 2>/dev/null | head -1)
-            if [ -n "$f" ]; then cp "$f" "publie/Temoin-ordinateur-${s%%:*}.${s##*:}"; else echo "::warning::Installateur ${s%%:*} absent"; fi
+            n="Temoin-ordinateur-${s%%:*}.${s##*:}"
+            if [ -n "$f" ]; then cp "$f" "publie/$n"
+            elif [ -f "enligne/$n" ] && gh attestation verify "enligne/$n" -R "$GH_REPO"; then cp "enligne/$n" repris/; echo "- $n : version précédente, la nouvelle n'a pas pu être préparée." >> repris.txt; echo "::warning::$n repris de la version précédente"
+            else echo "::warning::$n absent"; fi
           done
-          (cd publie && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          sha256sum publie/* $(find repris -type f) | sed 's# [a-z]*/# #' > SHA256SUMS; mv SHA256SUMS publie/; cat publie/SHA256SUMS
       # Preuve publique, vérifiable par n'importe qui, que ces fichiers viennent de ce code et de cette compilation : gh attestation verify FICHIER
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         if: steps.signature.outputs.empreinte
@@ -158,5 +173,6 @@ jobs:
         run: |
           printf '%s\n' "Compilée automatiquement depuis ${GITHUB_SHA::7}. Version de test, non publiée sur les stores." "" \
             "Empreinte de la clé qui signe l'application Android :" "\`$EMPREINTE\`" > notes.md
+          [ ! -f repris.txt ] || { echo; cat repris.txt; } >> notes.md
           gh release delete derniere-version --yes --cleanup-tag || true
-          gh release create derniere-version publie/* --prerelease --target "$GITHUB_SHA" --title "Dernière version de test" --notes-file notes.md
+          gh release create derniere-version publie/* $(find repris -type f) --prerelease --target "$GITHUB_SHA" --title "Dernière version de test" --notes-file notes.md

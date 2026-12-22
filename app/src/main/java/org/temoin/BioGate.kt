@@ -39,6 +39,7 @@ object BioGate {
     enum class State { READY, NOT_ENROLLED, NO_SENSOR, UNAVAILABLE, NO_LOCK }
 
     private const val ALIAS = "temoin_empreinte"
+    const val FAILED = "Vérification impossible, réessayez"
     internal const val BLOCKED = "Lecteur d'empreinte momentanément bloqué (trop d'essais ?). Réessayez dans quelques minutes."
 
     fun state(c: Context): State {
@@ -107,7 +108,7 @@ object BioGate {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 // Preuve cryptographique : la clé n'est utilisable qu'après une vraie validation par le téléphone.
                 val proven = result.cryptoObject?.cipher?.let { c -> runCatching { c.doFinal(ByteArray(16)) }.isSuccess } ?: (st == State.NO_SENSOR)
-                if (proven) onOk() else onFail("Vérification impossible, réessayez")
+                if (proven) onOk() else onFail(FAILED)
             }
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
                 val cancelled = errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
@@ -168,8 +169,13 @@ fun rememberGate(onMessage: (String) -> Unit): Gate {
                     if (BioGate.state(act) == BioGate.State.READY) runCatching { BioGate.renewKey() }
                     prompt(action, onOk); null
                 }
-                // Code de contrainte : accepté par le bouton rouge, il se trahirait en étant refusé ici. Même issue que s'il était juste, avec un lecteur bloqué.
-                else if (act != null && Settings(act).duressPin.let { it.isNotEmpty() && it == pin }) { askOld = null; message(BioGate.BLOCKED); null }
+                // Code de contrainte : accepté par le bouton rouge, il se trahirait en étant refusé ici. Même suite que s'il était juste, mais rien ne change jamais :
+                // un lecteur bloqué, ou, sans lecteur, le code du téléphone demandé puis une vérification qui échoue.
+                else if (act != null && Settings(act).duressPin.let { it.isNotEmpty() && it == pin }) {
+                    askOld = null
+                    if (BioGate.state(act) == BioGate.State.NO_SENSOR) prompt(action) { message(BioGate.FAILED) } else message(BioGate.BLOCKED)
+                    null
+                }
                 else "Code incorrect"
             })
     }
