@@ -21,8 +21,8 @@ def lire(f):
     try: return open(f, encoding='utf-8', errors='replace').read()
     except OSError: return ''
 def sonde(f, *c): return sh('ffprobe', '-v', 'error', *c, '-of', 'json', f, ok=False)
-def images(f):
-    j = json.loads(sonde(f, '-select_streams', 'v:0', '-show_entries', 'packet=pts_time') or '{}'); return sorted(float(p['pts_time']) for p in j.get('packets', []) if 'pts_time' in p)
+def images(f, piste='v:0'):
+    j = json.loads(sonde(f, '-select_streams', piste, '-show_entries', 'packet=pts_time') or '{}'); return sorted(float(p['pts_time']) for p in j.get('packets', []) if 'pts_time' in p)
 
 def logiciel():
     """Démarre le logiciel d'ordinateur, sans fenêtre, et renvoie son code d'appairage."""
@@ -173,7 +173,10 @@ def filmer_et_controler(constat, bilan, code, duree, coupures, nom='', delai=25,
         bilan.update(images=len(im), duree_s=round(im[-1] - im[0], 1), definition=f"{vid['width']}x{vid['height']} {vid['codec_name']}", son_s=son and round(float(son['duration']), 1), morceaux=len(hd), legers=len(legers), trous_s=trous)
         constat(f"toutes les images des {len(hd)} morceaux y sont ({len(im)} sur {attendu})", len(im) == attendu > 0)
         constat(f"elle dure autant que la prise ({bilan['duree_s']} s pour {duree} s demandées), sans trou d'image de plus d'une seconde {trous or ''}", bilan['duree_s'] >= duree - 1 and not trous)
-        constat(f"le son y est et couvre toute l'image ({bilan['son_s']} s ; l'émulateur rend ses images en retard)", son and -0.5 < float(son['duration']) - float(vid['duration']) < 2)
+        s = images(v, 'a:0') if son else []
+        debut, fin = (round(s[0] - im[0], 2), round(s[-1] - im[-1], 2)) if s else (99, -99); vides = [(round(a - im[0], 1), round(b - a, 2)) for a, b in zip(s, s[1:]) if b - a > 0.2]
+        bilan.update(son_debut_s=debut, son_fin_s=fin, son_vides=vides[:20])
+        constat(f"le son y est et couvre toute l'image (il commence {debut:+.2f} s et finit {fin:+.2f} s par rapport à elle ; interruptions : {vides[:20] or 'aucune'})", debut < 0.7 and fin > -0.7 and sum(x[1] for x in vides) < 1)
         q = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', v], capture_output=True, text=True); constat(f"elle se lit du début à la fin sans erreur (images et sons décodés : {' / '.join(q.stdout.split())}) {q.stderr[:200]}", not q.stderr.strip())
     a = arrivees(prise)
     for c in bilan['coupures']:

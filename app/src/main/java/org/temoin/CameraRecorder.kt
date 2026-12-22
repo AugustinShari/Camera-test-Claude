@@ -524,7 +524,7 @@ class CameraRecorder(
                 give(n, 10_000)
             }
             // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une demi-seconde sur un téléphone chargé). Ils comptent aussi.
-            for (i in 1..16) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 50_000) }
+            for (i in 1..16) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 200_000) }
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
