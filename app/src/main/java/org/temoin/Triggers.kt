@@ -44,9 +44,9 @@ object Triggers {
 
     /** Bouton physique, selon la marque : seul l'utilisateur peut l'attribuer, on lui montre où. */
     fun hardwareTip(): String = when (Build.MANUFACTURER.lowercase()) {
-        "samsung" -> "Bouton latéral (Samsung) : Réglages › Fonctions avancées › Touche latérale › Appuyer deux fois › Ouvrir une application › Témoin."
-        "google" -> "Appui au dos (Pixel) : Paramètres › Système › Gestes › Appui rapide › Ouvrir une application › Témoin."
-        "xiaomi", "redmi", "poco" -> "Boutons (Xiaomi) : Paramètres › Paramètres supplémentaires › Raccourcis de gestes, puis choisissez Témoin si votre modèle le propose."
-        else -> "Bouton physique : cherchez « gestes » ou « touche latérale » dans les paramètres du téléphone, et choisissez d'ouvrir Témoin si votre modèle le propose."
+        "samsung" -> "Réglages › Fonctions avancées › Touche latérale › Appuyer deux fois › Ouvrir une application › Témoin."
+        "google" -> "Appui au dos : Paramètres › Système › Gestes › Appui rapide › Ouvrir une application › Témoin."
+        "xiaomi", "redmi", "poco" -> "Paramètres › Paramètres supplémentaires › Raccourcis de gestes, puis choisissez Témoin si votre modèle le propose."
+        else -> "Cherchez « gestes » ou « touche latérale » dans les paramètres du téléphone, et choisissez d'ouvrir Témoin si votre modèle le propose."
     }
 }

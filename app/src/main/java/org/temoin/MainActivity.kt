@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handle(intent)
         // Des vidéos d'une session précédente restent à envoyer ? On reprend l'envoi.
         if (!RecorderState.recording.value && RecorderService.instance == null) RecorderService.send(this, null)
-        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, background = Bg, surface = Panel)) { App() } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White, background = Bg, surface = Panel)) { App() } }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }

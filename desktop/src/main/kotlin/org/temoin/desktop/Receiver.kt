@@ -97,11 +97,19 @@ class Receiver(private val configDir: File, private val log: (String) -> Unit) {
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .flatMap { it.inetAddresses.toList() }
             .filterIsInstance<java.net.Inet4Address>()
-            .filter { it.isSiteLocalAddress || isTailscale(it) }
+            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress && !it.isMulticastAddress && !it.isAnyLocalAddress }
+        val main = primary()
         val list = ips.map { Address("https://${it.hostAddress}:$port", isTailscale(it)) }.toMutableList()
         tailscaleName()?.let { list.add(0, Address("https://$it:$port", true)) }
-        return list.distinctBy { it.url }.sortedByDescending { it.tailscale }
+        // Tailscale d'abord (marche partout), puis la carte réseau principale, puis les autres (machines virtuelles…).
+        return list.distinctBy { it.url }
+            .sortedBy { a -> if (a.tailscale) 0 else if (main != null && a.url.contains("//$main:")) 1 else 2 }.take(5)
     }
+
+    /** Adresse utilisée pour sortir sur le réseau (aucun paquet n'est envoyé : UDP simplement « connecté »). */
+    private fun primary(): String? = runCatching {
+        java.net.DatagramSocket().use { it.connect(InetSocketAddress("192.0.2.1", 9)); it.localAddress.hostAddress }
+    }.getOrNull()?.takeIf { it != "0.0.0.0" }
 
     companion object {
         /** Plage 100.64.0.0/10 utilisée par Tailscale. */

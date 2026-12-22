@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 class ScreensTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private fun show(name: String, content: @Composable () -> Unit) {
-        rule.setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, background = Bg, surface = Panel)) { Surface(Modifier.fillMaxSize(), color = Bg) { content() } } }
+        rule.setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = androidx.compose.ui.graphics.Color.White, background = Bg, surface = Panel)) { Surface(Modifier.fillMaxSize(), color = Bg) { content() } } }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }

@@ -124,7 +124,8 @@ fun SettingsScreen(onBack: () -> Unit, onChangeProfile: () -> Unit, onSetup: () 
 internal fun CameraChoice(selected: String, dualOk: Boolean, onSelect: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOfNotNull("arriere" to "Arrière", "avant" to "Avant", if (dualOk) "deux" to "Les deux" else null).forEach { (k, label) ->
-            FilterChip(selected = k == selected, onClick = { onSelect(k) }, label = { Text(label) })
+            FilterChip(selected = k == selected, onClick = { onSelect(k) }, label = { Text(label) },
+                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Rec, selectedLabelColor = Color.White))
         }
     }
 }

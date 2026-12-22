@@ -36,6 +36,11 @@ android {
     if (captures) {
         testOptions { unitTests { isIncludeAndroidResources = true } }
         sourceSets.getByName("test").java.srcDir("src/captures/java")
+        testOptions.unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+            it.systemProperty("robolectric.dependency.repo.id", "miroir-google")
+            it.systemProperty("roborazzi.test.record", "true")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     // Builds reproductibles (F-Droid) : pas de métadonnées de dépendances dans l'APK

@@ -61,7 +61,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon -Pcaptures -Proborazzi.test.record=true :app:testDebugUnitTest --tests org.temoin.ScreensTest
+      - run: ./gradlew --no-daemon -Pcaptures :app:testDebugUnitTest --tests org.temoin.ScreensTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:

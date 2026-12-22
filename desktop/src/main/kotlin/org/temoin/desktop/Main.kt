@@ -33,7 +33,7 @@ private val Rec = Color(0xFFFF453A)
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "Témoin – ordinateur", state = rememberWindowState(width = 900.dp, height = 720.dp)) {
-        MaterialTheme(colorScheme = darkColorScheme(primary = Rec)) {
+        MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White)) {
             Surface(Modifier.fillMaxSize()) { App() }
         }
     }
@@ -78,7 +78,7 @@ private fun ReceiveTab(receiver: Receiver, logs: List<String>) {
     var code by remember { mutableIntStateOf(0) }
     var folder by remember { mutableStateOf(receiver.folder) }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Le téléphone envoie ses vidéos directement à cet ordinateur, sur le même réseau Wi-Fi, en plus (ou à la place) du NAS.")
+        Text(if (running) "Prêt à recevoir : laissez ce logiciel ouvert, les vidéos arrivent toutes seules." else "La réception est arrêtée : les vidéos attendent sur le téléphone.")
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = { runCatching { if (running) receiver.stop() else receiver.start() }.onFailure { (logs as MutableList<String>).add(0, "Impossible de démarrer : ${it.message}") }; running = receiver.running }) {
                 Text(if (running) "Arrêter la réception" else "Démarrer la réception")
@@ -87,7 +87,8 @@ private fun ReceiveTab(receiver: Receiver, logs: List<String>) {
         }
         val addrs = remember(running, code) { receiver.addresses() }
         val pairing = remember(running, code) { receiver.pairingCode() }
-        Card { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        if (addrs.isEmpty()) Card { Text("Aucun réseau trouvé : reliez cet ordinateur au Wi-Fi ou à la box, puis relancez le logiciel.", Modifier.padding(16.dp)) }
+        else Card { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.background(Color.White).padding(10.dp)) {
                 Image(remember(pairing) { qrImage(pairing) }, contentDescription = "QR code d'appairage", modifier = Modifier.size(240.dp))
             }

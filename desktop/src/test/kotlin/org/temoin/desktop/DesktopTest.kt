@@ -73,6 +73,14 @@ class ReceiverTest {
         } finally { r.stop() }
     }
 
+    @Test fun qrCodeContentIsAcceptedByThePhone() {
+        val r = Receiver(createTempDirectory().toFile()) {}
+        if (r.addresses().isEmpty()) return // machine sans réseau : l'écran l'indique au lieu d'afficher un QR code inutile
+        val c = org.temoin.PairingCode.parse(r.pairingCode())!!
+        assertEquals(r.user, c.user); assertEquals(r.password, c.password); assertEquals(r.fingerprint(), c.fingerprint)
+        assertTrue(c.urls.isNotEmpty() && c.urls.size <= 5)
+    }
+
     @Test fun tailscaleRangeRecognised() {
         assertTrue(Receiver.isTailscale(java.net.InetAddress.getByName("100.100.1.2")))
         assertFalse(Receiver.isTailscale(java.net.InetAddress.getByName("100.200.1.2")))

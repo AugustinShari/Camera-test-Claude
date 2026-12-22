@@ -142,13 +142,13 @@ private fun PcStep(onBack: () -> Unit) {
     }
 
     StepPage("Mon ordinateur", onBack) {
-        Numbered(1, "Sur l'ordinateur, installez le logiciel gratuit Témoin (Windows, Mac ou Linux) :")
-        SelectionContainer { Text("github.com/AugustinShari/Camera-test-Claude/releases", color = Color.White, fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+        Numbered(1, "Sur l'ordinateur, installez le logiciel gratuit Témoin (Windows, Mac ou Linux). Envoyez-vous le lien, puis ouvrez-le sur l'ordinateur :")
         OutlinedButton(onClick = {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://github.com/AugustinShari/Camera-test-Claude/releases/tag/derniere-version")
             runCatching { ctx.startActivity(Intent.createChooser(i, "Envoyer le lien vers votre ordinateur")) }
-        }) { Text("M'envoyer le lien de téléchargement") }
-        Numbered(2, "Ouvrez-le : un QR code s'affiche tout de suite.")
+        }) { Text("M'envoyer le lien (e-mail, message…)") }
+        SelectionContainer { Text("Ou cherchez « AugustinShari Camera-test-Claude » sur github.com, rubrique « Releases ».", color = Mute, fontSize = 13.sp) }
+        Numbered(2, "Ouvrez le logiciel : un QR code s'affiche tout de suite.")
         Numbered(3, "Scannez-le avec ce téléphone.")
         Button(onClick = { status = null; scanning = true }, modifier = Modifier.fillMaxWidth()) { Text("Scanner le QR code") }
         status?.let { Text(it, color = if (ok) Ok else Warn, fontSize = 15.sp) }
@@ -359,7 +359,7 @@ internal fun CodesSection(s: Settings) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Code d'arrêt : " + if (stop.isEmpty()) "aucun" else "actif ✓", color = Color.White, fontWeight = FontWeight.SemiBold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { gate.run(if (stop.isEmpty()) "Créer le code d'arrêt" else "Changer le code d'arrêt") { editing = "stop" } }) { Text(if (stop.isEmpty()) "Créer (empreinte)" else "Changer (empreinte)") }
+            Button(onClick = { gate.run(if (stop.isEmpty()) "Créer le code d'arrêt" else "Changer le code d'arrêt") { editing = "stop" } }) { Text(if (stop.isEmpty()) "Créer mon code d'arrêt" else "Changer le code") }
             if (stop.isNotEmpty()) OutlinedButton(onClick = { gate.run("Supprimer le code d'arrêt") { s.stopPin = ""; s.duressPin = ""; version++; msg = "Codes supprimés" } }) { Text("Supprimer") }
         }
         if (stop.isNotEmpty()) {
