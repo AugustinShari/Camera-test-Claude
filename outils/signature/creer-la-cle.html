@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Aucune connexion possible : la clé est créée par le navigateur et ne peut pas quitter cette page toute seule. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Créer la clé de signature de Témoin</title>
+<style>
+  :root { color-scheme: light dark; --fond: #f6f6f4; --carte: #fff; --texte: #1b1b1d; --doux: #5d5d63; --trait: #dcdcd8; --rouge: #c4262e; --vert: #1c7a45 }
+  @media (prefers-color-scheme: dark) { :root { --fond: #141416; --carte: #1e1e21; --texte: #f1f1f2; --doux: #a9a9b0; --trait: #34343a; --rouge: #ff6b70; --vert: #5fcf90 } }
+  * { box-sizing: border-box } body { margin: 0; padding: 32px 16px 64px; background: var(--fond); color: var(--texte); font: 17px/1.55 system-ui, sans-serif }
+  main { max-width: 680px; margin: 0 auto } h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px } p { margin: 0 0 12px }
+  .doux { color: var(--doux) } section { background: var(--carte); border: 1px solid var(--trait); border-radius: 14px; padding: 20px; margin-top: 16px }
+  section[aria-disabled=true] { opacity: .45; pointer-events: none } h2 { font-size: 19px; margin: 0 0 8px }
+  button, a.bouton { display: inline-block; min-height: 48px; padding: 12px 20px; border: 0; border-radius: 10px; background: var(--rouge); color: var(--carte); font: 600 17px/24px system-ui, sans-serif; cursor: pointer; text-decoration: none }
+  button:disabled { opacity: .5; cursor: default } :focus-visible { outline: 3px solid var(--texte); outline-offset: 2px }
+  code { background: var(--fond); border: 1px solid var(--trait); border-radius: 6px; padding: 2px 6px; font-size: 15px; overflow-wrap: anywhere; user-select: all } ol { margin: 0; padding-left: 22px } li { margin-bottom: 8px }
+  .etat { margin: 12px 0 0; font-weight: 600; color: var(--vert) } .etat.non { color: var(--rouge) }
+</style>
+</head>
+<body>
+<main>
+  <h1>Créer la clé de signature de Témoin</h1>
+  <p class="doux">Cette clé prouve qu'une mise à jour vient bien de vous. Elle est créée sur cet ordinateur, sans Internet. Personne d'autre ne la voit.</p>
+
+  <section>
+    <h2>1. Créer la clé</h2>
+    <p>Une seule fois. Si vous en avez déjà une, gardez-la : ouvrez votre copie de secours au lieu d'en créer une autre.</p>
+    <button id="creer">Créer ma clé</button>
+    <p class="etat" id="e1" role="status"></p>
+  </section>
+
+  <section id="s2" aria-disabled="true">
+    <h2>2. Garder une copie de secours</h2>
+    <p>Rangez ce fichier dans un gestionnaire de mots de passe ou sur une clé USB. <strong>Si vous le perdez, Témoin ne pourra plus jamais être mis à jour. Si on vous le vole, on peut se faire passer pour vous.</strong> Ne l'envoyez à personne, même pas dans une conversation avec une IA.</p>
+    <button id="garder" disabled>Enregistrer la copie de secours</button>
+    <p class="etat" id="e2" role="status"></p>
+  </section>
+
+  <section id="s3" aria-disabled="true">
+    <h2>3. Donner la clé à GitHub</h2>
+    <ol>
+      <li><button id="copier" disabled>Copier la clé</button> <span class="etat" id="e3" role="status"></span></li>
+      <li>Ouvrez <a href="https://github.com/AugustinShari/Camera-test-Claude/settings/secrets/actions/new" target="_blank" rel="noopener noreferrer">la page des secrets de votre dépôt</a>.</li>
+      <li>Dans « Name », écrivez <code>CLE_SIGNATURE</code>. Dans « Secret », collez la clé. Cliquez sur « Add secret ».</li>
+      <li>Ouvrez <a href="https://github.com/AugustinShari/Camera-test-Claude/actions/workflows/compilation.yml" target="_blank" rel="noopener noreferrer">la page de compilation</a>, puis « Run workflow ». L'application signée avec votre clé arrive sur la page de téléchargement environ vingt minutes plus tard.</li>
+    </ol>
+  </section>
+
+  <section id="s4" aria-disabled="true">
+    <h2>4. Noter l'empreinte</h2>
+    <p>Elle n’est pas secrète. Elle permet de vérifier qu'une application vient bien de vous.</p>
+    <code id="empreinte">…</code>
+  </section>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id), enc = new TextEncoder()
+// --- Certificat X.509 minimal (DER), signé par la clé elle-même : le seul format qu'Android accepte ---
+const cat = (...p) => { const o = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { o.set(x, i); i += x.length } return o }
+const der = (tag, ...p) => { const c = cat(...p), n = c.length; const l = n < 128 ? [n] : n < 256 ? [0x81, n] : [0x82, n >> 8, n & 255]; return cat([tag, ...l], c) }
+const seq = (...p) => der(0x30, ...p), oid = (...b) => der(0x06, b), utf8 = s => der(0x0c, enc.encode(s)), date = s => der(0x18, enc.encode(s))
+const SHA256_RSA = seq(oid(0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b), der(0x05))
+const b64 = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s) }
+const hex = u => [...u].map(x => x.toString(16).padStart(2, '0')).join('')
+const sha = async u => new Uint8Array(await crypto.subtle.digest('SHA-256', u))
+
+async function creer() {
+  const k = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 4096, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])
+  const secret = new Uint8Array(await crypto.subtle.exportKey('pkcs8', k.privateKey)), publique = new Uint8Array(await crypto.subtle.exportKey('spki', k.publicKey))
+  const serie = crypto.getRandomValues(new Uint8Array(16)); serie[0] = serie[0] & 0x7f | 0x40 // nombre positif, sans zéro en tête
+  const nom = seq(der(0x31, seq(oid(0x55, 0x04, 0x03), utf8('Temoin'))))
+  const debut = String(new Date().getUTCFullYear() - 1) // une horloge en avance ne doit pas donner un certificat « pas encore valable »
+  const corps = seq(der(0xa0, der(0x02, [2])), der(0x02, serie), SHA256_RSA, nom, seq(date(debut + '0101000000Z'), date('20991231235959Z')), nom, publique)
+  const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', k.privateKey, corps))
+  const certificat = seq(corps, SHA256_RSA, der(0x03, [0], signature))
+  const texte = 'TEMOIN1.' + b64(secret) + '.' + b64(certificat)
+  // Somme de contrôle : une clé mal copiée est refusée tout de suite, avec un message clair.
+  return { ligne: texte + '.' + hex(await sha(enc.encode(texte))).slice(0, 16), empreinte: hex(await sha(certificat)).toUpperCase().match(/../g).join(':') }
+}
+
+let cle = null, gardee = false
+window.addEventListener('beforeunload', e => { if (cle && !gardee) e.preventDefault() })
+const ouvrir = (s, b) => { $(s).setAttribute('aria-disabled', 'false'); if (b) $(b).disabled = false }
+if (!window.crypto || !crypto.subtle) { $('creer').disabled = true; $('e1').className = 'etat non'; $('e1').textContent = 'Ce navigateur ne sait pas créer de clé depuis un fichier. Ouvrez cette page avec Chrome, Edge ou Firefox.' }
+$('creer').onclick = async () => {
+  $('creer').disabled = true; $('e1').className = 'etat'; $('e1').textContent = 'Création… quelques secondes.'
+  try { cle = await creer(); $('e1').textContent = 'Clé créée.'; $('empreinte').textContent = cle.empreinte; ouvrir('s2', 'garder'); ouvrir('s4'); $('garder').focus() }
+  catch (e) { $('creer').disabled = false; $('e1').className = 'etat non'; $('e1').textContent = 'Impossible : ' + e.message }
+}
+$('garder').onclick = () => {
+  const t = ['CLÉ DE SIGNATURE DE TÉMOIN : SECRÈTE', '', 'Ne la donnez à personne. Rangez ce fichier dans un gestionnaire de mots de passe ou sur une clé USB.',
+    'Perdue, Témoin ne pourra plus être mis à jour. Volée, on peut fabriquer de fausses mises à jour.', '',
+    'Elle va dans le secret CLE_SIGNATURE du dépôt GitHub (Settings, Secrets and variables, Actions).', 'Copiez la ligne suivante en entier :', '', cle.ligne, '', 'Empreinte (non secrète) : ' + cle.empreinte, ''].join('\r\n')
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = 'temoin-cle-de-signature-SECRETE.txt'; a.click()
+  gardee = true; $('e2').textContent = 'Vérifiez que le fichier est bien dans vos téléchargements, puis mettez-le en lieu sûr.'; ouvrir('s3', 'copier')
+}
+$('copier').onclick = async () => {
+  try { await navigator.clipboard.writeText(cle.ligne) }
+  catch (_) { const z = document.createElement('textarea'); z.value = cle.ligne; document.body.append(z); z.select(); document.execCommand('copy'); z.remove() }
+  $('e3').textContent = 'Copiée.'
+}
+</script>
+</body>
+</html>

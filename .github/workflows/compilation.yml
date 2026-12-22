@@ -6,26 +6,33 @@ on:
   pull_request:
   workflow_dispatch:
 
-# Une nouvelle compilation annule la précédente : sinon elle effacerait la pré-version pendant que l'autre y dépose ses installateurs.
+# Une nouvelle compilation annule la précédente : une ancienne version ne doit pas être publiée après une plus récente.
 concurrency:
   group: compilation-${{ github.ref }}
   cancel-in-progress: true
+
+# Rien n'est modifiable par défaut : seul le travail « publication », qui n'exécute aucun code venu d'ailleurs, peut publier et voit la clé.
+# Les actions sont désignées par leur empreinte exacte : une étiquette comme « v4 » peut être déplacée vers un autre code par un pirate.
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       # Sans eux, les tests d'assemblage et de chiffrement seraient sautés en silence.
       - name: Outils des tests
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg age > /dev/null && ffmpeg -version | head -1 && age --version
       - name: Tests et compilation
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease :core:test :desktop:test
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PsansSignature :core:test :desktop:test
       - name: Aucun test d'assemblage sauté
         run: |
           python3 - <<'FIN'
@@ -35,46 +42,36 @@ jobs:
           print('tests sautés :', sautes)
           sys.exit(any('Assembler' in c or 'Mp4Join' in c or 'Age' in c for _, c in sautes))
           FIN
-      - name: Nom de l'APK
-        id: v
-        run: echo "name=temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      # Pas encore signé, donc pas installable : la version à installer est celle de la page de téléchargement.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ steps.v.outputs.name }}
-          path: app/build/outputs/apk/release/app-release.apk
-      - uses: actions/upload-artifact@v4
+          name: apk-sans-signature
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: rapports
           path: |
             app/build/reports/
             app/build/test-results/
-      # Version de test publiée en « pré-version » : un lien fixe à ouvrir depuis le téléphone.
-      - name: Pré-version « derniere-version »
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cp app/build/outputs/apk/release/app-release.apk "${{ steps.v.outputs.name }}.apk"
-          gh release delete derniere-version --yes --cleanup-tag || true
-          gh release create derniere-version "${{ steps.v.outputs.name }}.apk" --prerelease \
-            --title "Dernière version de test" --notes "Compilée automatiquement depuis ${GITHUB_SHA::7}. Version de test, non publiée sur les stores."
-    permissions:
-      contents: write
 
   # Images de tous les écrans, pour vérifier l'interface sans téléphone (ne bloque pas la compilation).
   captures:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - run: ./gradlew --no-daemon -Pcaptures :app:testDebugUnitTest --tests org.temoin.ScreensTest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: captures
@@ -89,38 +86,77 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Outils Linux
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y fakeroot
       - name: Installateur
         shell: bash
         run: ./gradlew --no-daemon :desktop:packageDistributionForCurrentOS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ordinateur-${{ runner.os }}
           path: |
             desktop/build/compose/binaries/main/dmg/*
             desktop/build/compose/binaries/main/msi/*
             desktop/build/compose/binaries/main/deb/*
-      - name: Ajout à la pré-version
-        if: github.event_name == 'push'
-        shell: bash
+
+  # Signe l'application avec la clé privée (secret CLE_SIGNATURE, voir outils/signature) et met tout à jour d'un coup sur la page de téléchargement.
+  publication:
+    needs: [build, desktop]
+    # Même si un installateur manque (GitHub n'a pas toujours de Mac libre) : relancer les travaux en échec publie à nouveau, au complet.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment: publication # permet d'exiger votre accord avant chaque signature (Settings, Environments)
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: recu
+      - name: Signature
+        id: signature
+        env:
+          CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}
+        run: |
+          if [ -z "$CLE_SIGNATURE" ]; then
+            echo "::warning title=Rien de publié::La clé de signature n'est pas encore dans le secret CLE_SIGNATURE. Ouvrez outils/signature/creer-la-cle.html."
+            exit 0
+          fi
+          mkdir publie
+          APK="temoin-$(grep versionName app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/').apk"
+          outils/signature/signer.sh recu/apk-sans-signature/app-release-unsigned.apk "$APK"
+          mv "$APK" publie/; echo "empreinte=$(cat "$APK.empreinte")" >> "$GITHUB_OUTPUT"
+          for s in Linux:deb Windows:msi macOS:dmg; do
+            f=$(find "recu/ordinateur-${s%%:*}" -type f -name "*.${s##*:}" 2>/dev/null | head -1)
+            if [ -n "$f" ]; then cp "$f" "publie/Temoin-ordinateur-${s%%:*}.${s##*:}"; else echo "::warning::Installateur ${s%%:*} absent"; fi
+          done
+          (cd publie && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+      # Preuve publique, vérifiable par n'importe qui, que ces fichiers viennent de ce code et de cette compilation : gh attestation verify FICHIER
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        if: steps.signature.outputs.empreinte
+        with:
+          subject-path: publie/*
+      - name: Page de téléchargement
+        if: steps.signature.outputs.empreinte
         env:
           GH_TOKEN: ${{ github.token }}
+          EMPREINTE: ${{ steps.signature.outputs.empreinte }}
         run: |
-          # Installateurs seulement : sur Mac, un dossier « app » se trouve à côté.
-          for f in desktop/build/compose/binaries/main/{dmg,msi,deb}/*; do
-            [ -f "$f" ] || continue
-            ext="${f##*.}"; cp "$f" "Temoin-ordinateur-${RUNNER_OS}.${ext}"
-            gh release upload derniere-version "Temoin-ordinateur-${RUNNER_OS}.${ext}" --clobber
-          done
-
+          printf '%s\n' "Compilée automatiquement depuis ${GITHUB_SHA::7}. Version de test, non publiée sur les stores." "" \
+            "Empreinte de la clé qui signe l'application Android :" "\`$EMPREINTE\`" > notes.md
+          gh release delete derniere-version --yes --cleanup-tag || true
+          gh release create derniere-version publie/* --prerelease --target "$GITHUB_SHA" --title "Dernière version de test" --notes-file notes.md

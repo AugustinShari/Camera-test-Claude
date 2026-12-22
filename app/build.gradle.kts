@@ -18,8 +18,7 @@ android {
         versionName = "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    // Clé de TEST publique : la même partout, pour que l'APK compilé par GitHub s'installe par-dessus les précédents.
-    // N'importe qui peut donc signer une fausse mise à jour : à remplacer par une clé privée avant toute diffusion large.
+    // Clé de TEST publique, pour les essais seulement. L'APK distribué est signé à part, avec une clé privée : outils/signature/signer.sh
     signingConfigs {
         getByName("debug") {
             storeFile = rootProject.file("keystore/debug.keystore")
@@ -28,7 +27,8 @@ android {
     }
     buildTypes {
         // C'est la version distribuée : non « débogable », sinon un simple câble USB permettrait de lire les vidéos et les codes.
-        release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
+        // -PsansSignature : laissé sans signature, pour que rien de signé avec la clé publique ne soit jamais distribué.
+        release { isMinifyEnabled = false; if (!providers.gradleProperty("sansSignature").isPresent) signingConfig = signingConfigs.getByName("debug") }
     }
     testBuildType = "release" // l'essai sur Android porte sur l'APK distribué, pas sur une version de développement
     compileOptions {
