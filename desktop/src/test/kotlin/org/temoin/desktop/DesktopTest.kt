@@ -165,6 +165,17 @@ class ReceiverTest {
         } finally { r.stop() }
     }
 
+    /** Réglages privés, et certificat abîmé remplacé au lieu d'empêcher le logiciel de démarrer. */
+    @Test fun settingsArePrivateAndSurviveADamagedCertificate() {
+        val cfg = File(createTempDirectory().toFile(), "reglages"); val logs = ArrayList<String>(); val a = Receiver(cfg) { logs += it }; val fp = a.fingerprint()
+        if (java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("posix"))
+            assertEquals("rwx------", java.nio.file.attribute.PosixFilePermissions.toString(java.nio.file.Files.getPosixFilePermissions(cfg.toPath())))
+        val b = Receiver(cfg) { logs += it }; assertEquals(a.password, b.password); assertEquals(fp, b.fingerprint()) // relu à l'identique
+        File(cfg, "recepteur.p12").writeText("abîmé"); val c = Receiver(cfg) { logs += it }
+        assertTrue(c.fingerprint() != fp); assertEquals(c.fingerprint(), Receiver(cfg) {}.fingerprint()); assertTrue(logs.any { "Scannez à nouveau" in it })
+        assertEquals(setOf("recepteur.properties", "recepteur.p12", "recepteur-illisible.p12"), cfg.list()!!.toSet())
+    }
+
     /** Le nom d'un appareil n'est jamais cherché sur le réseau (attente de 5 s et plus à chaque connexion) ; les noms ordinaires marchent toujours. */
     @Test fun deviceNamesAreNeverLookedUp() {
         val t = System.nanoTime()
@@ -180,6 +191,11 @@ class ReceiverTest {
         fun link(extra: String) = Tailscale.parse("""{"BackendState":"Running","Peer":{"a":{"OS":"android","DNSName":"pixel.tail1.ts.net.","Online":true,"Relay":"par"$extra}}}""")!!.phones.single().direct
         assertEquals(true, link(""","Active":true,"CurAddr":"90.1.2.3:41641"""")); assertEquals(false, link(""","Active":true,"CurAddr":""""")); assertEquals(null, link(""","Active":false,"CurAddr":""""")) 
         assertEquals(Tailscale.State.DISCONNECTED, Tailscale.parse("""{"BackendState":"NeedsLogin"}""")!!.state)
+        // Déconnexion automatique de Tailscale : la plus proche, ordinateur ou téléphone ; les autres appareils ne comptent pas.
+        assertEquals(null, on.expiry)
+        val dated = Tailscale.parse("""{"BackendState":"Running","Self":{"DNSName":"mon-pc.tail1.ts.net.","KeyExpiry":"2027-06-20T10:00:00Z"},"Peer":{
+            "a":{"OS":"android","DNSName":"pixel.tail1.ts.net.","KeyExpiry":"2027-05-01T08:30:00Z"},"b":{"OS":"linux","DNSName":"serveur.tail1.ts.net.","KeyExpiry":"2027-01-01T00:00:00Z"}}}""")!!
+        assertEquals(java.time.Instant.parse("2027-05-01T08:30:00Z"), dated.expiry)
     }
 
     @Test fun qrCodeContentIsAcceptedByThePhone() {

@@ -1,72 +1,92 @@
 # Témoin
 
-Application mobile **open source** (MPL-2.0) pour filmer en une seconde et mettre la vidéo
-à l'abri **pendant** la prise : chaque morceau de 2 s est envoyé vers votre NAS ou votre cloud,
-avec une chaîne d'empreintes qui prouve qu'aucun morceau n'a été modifié ou retiré.
-Inspirée de l'esprit de [Haven](https://guardianproject.github.io/haven/) : protection des personnes,
-vie privée, aucun compte, aucune télémétrie, aucune API payante.
+Filmer en une seconde, et mettre la vidéo à l'abri **pendant** qu'on filme. Même si le téléphone est pris, cassé
+ou éteint, ce qui a été filmé est déjà ailleurs : sur votre ordinateur, votre NAS ou votre cloud.
 
-## État : prototype Android 0.2 (étapes 1 et 2 en partie)
+Application libre et gratuite (MPL-2.0), dans l'esprit de [Haven](https://guardianproject.github.io/haven/) :
+pas de compte, pas de publicité, pas de mouchard, aucun service payant.
 
-| Fonction | État |
+> **Version de test.** Tout est vérifié par des tests automatiques et sur un réseau simulé, mais l'application récente
+> et le logiciel d'ordinateur n'ont pas encore été essayés sur de vrais appareils. Ne vous y fiez pas pour un usage vital.
+
+## Installer
+
+Tout se trouve sur la page [Dernière version de test](https://github.com/AugustinShari/Camera-test-Claude/releases/tag/derniere-version) :
+
+| Appareil | Fichier |
 |---|---|
-| Déclenchement : tuile Réglages rapides « Filmer », widget, raccourci (appui long sur l'icône), écran verrouillé | ✅ |
-| Enregistrement immédiat dès le déclenchement, continue écran éteint (service au premier plan) | ✅ |
-| Capture Camera2, 1080p 30 i/s, HEVC (H.264 si absent), son AAC 48 kHz | ✅ |
-| Morceaux MP4 autonomes de 1 à 6 s (2 s par défaut), coupés sur image clé, sans trou | ✅ |
-| **Version légère** 360p (≈0,7 Mb/s) envoyée en priorité ; pleine qualité ensuite, en Wi-Fi par défaut (Q22) | ✅ |
-| Destinations **WebDAV** (NAS, Nextcloud) et **S3 compatible** (MinIO, Garage, B2, R2…), une file indépendante par destination (Q19) | ✅ |
-| **Chiffrement de bout en bout age** : clé de secours affichée une seule fois (texte + QR), seules les clés publiques restent sur le téléphone (Q23) | ✅ |
-| Preuve : SHA-256 par morceau + empreinte chaînée + **horodatage RFC 3161** gratuit du manifeste final (Q24) | ✅ |
-| Arrêt par appui long, **code d'arrêt**, **code de contrainte** (faux arrêt, l'envoi continue ; appui long pour le vrai arrêt) (Q10) | ✅ |
-| **Fichier unique de la prise entière** publié à l'arrêt, vérifié (durée, intégrité, espace disque) avant de remplacer les morceaux | ✅ |
-| **Alerte SMS** aux proches, avec position (Q11) ; écran assombri avec indicateur REC visible | ✅ |
-| Reprise après plantage : un segment resté en clair est chiffré avant tout envoi | ✅ |
+| Téléphone Android 11 ou plus récent | `temoin-….apk` |
+| Ordinateur Windows | `Temoin-ordinateur-Windows.msi` |
+| Mac (puce Apple) | `Temoin-ordinateur-macOS.dmg` |
+| Ordinateur Linux (Debian, Ubuntu) | `Temoin-ordinateur-Linux.deb` |
 
-Vérifié : compilation, lint (0 erreur), 12 tests JVM dont l'interopérabilité avec l'outil officiel `age`
-dans les deux sens et la signature S3 comparée à botocore (AWS). **Pas encore testé sur un vrai téléphone.**
+Ces fichiers ne sont pas signés (les certificats sont payants) : le téléphone et l'ordinateur demandent une confirmation à l'installation.
 
-### Reste à faire pour finir l'étape 2
-- Google Drive, Dropbox, OneDrive : gratuits, mais chacun demande d'enregistrer l'app chez le fournisseur (identifiant OAuth)
-- Commande vocale : assistants du système + mot-clé hors ligne Vosk sur Android (Q8)
-- Profils Simple / Protégé / Créateur (Q2), mode Pro (Q13), options audio (Q18), C2PA et métadonnées ProofMode (Q24)
-- Récupération automatique par le NAS des fichiers déposés sur un cloud (Q21)
+## Relier le téléphone à l'ordinateur
+
+1. Ouvrez Témoin sur l'ordinateur : un QR code s'affiche.
+2. Sur le téléphone : **Assistant › Mon ordinateur › Scanner le QR code**. C'est tout, aucune adresse à taper.
+
+**Pour que cela marche aussi dehors** (4G, autre Wi-Fi), installez [Tailscale](https://tailscale.com/download), gratuit, sur l'ordinateur
+et sur le téléphone, avec le même compte. Témoin vous guide des deux côtés, puis le QR code se met à jour tout seul : scannez-le une
+nouvelle fois. Rien à ouvrir sur votre box. Tailscale peut être remplacé par un serveur [Headscale](https://headscale.net) à vous.
+
+L'ordinateur doit être allumé et hors veille. Sinon, les vidéos attendent sur le téléphone et partent toutes seules plus tard.
+
+## Une seule vidéo par enregistrement
+
+Le téléphone envoie de petits morceaux pendant la prise. L'ordinateur les recolle **tout seul** en un seul fichier, sans perte de qualité,
+dans le dossier `Videos` et dans l'onglet « Mes enregistrements » :
+
+- Une version légère part en priorité ; la haute qualité la remplace dès qu'elle est arrivée en entier.
+- Si le téléphone est détruit, tout ce qui est arrivé est assemblé quand même. Un passage dont la haute qualité manque est comblé par la version légère.
+- « Complète » n'est affiché que si chaque morceau est arrivé et vérifié. Sinon, le logiciel dit ce qui manque.
+- Vidéos chiffrées : elles s'assemblent après la saisie de votre clé de secours, qui n'est jamais enregistrée sur l'ordinateur.
+
+Passer de la caméra arrière à la caméra avant en cours de prise donne une deuxième partie, car l'image change de sens.
+
+Sur un ordinateur sans écran : `Temoin --sans-fenetre --code` affiche le code à coller dans l'application.
+
+## Ce qui est protégé, et ce qui ne l'est pas
+
+| Situation | Ce qui se passe |
+|---|---|
+| Téléphone volé, saisi ou détruit | Ce qui est arrivé ne peut plus être lu, modifié ni effacé depuis le téléphone, même avec le mot de passe. Un faux envoi est refusé ou rangé à part. |
+| Quelqu'un écoute le réseau | Tout est chiffré (HTTPS, et Tailscale en plus). L'application n'envoie rien à un serveur dont elle ne reconnaît pas le certificat. |
+| Appareil pirate sur le Wi-Fi de l'ordinateur | Il ne peut rien lire ni bloquer l'envoi. |
+| On vous force à arrêter | Un code de contrainte fait croire à l'arrêt ; l'enregistrement et l'envoi continuent. |
+| Changer le code d'arrêt, les destinations ou la clé | Demande l'empreinte digitale, lue par le téléphone lui-même. |
+| **Ordinateur** volé ou piraté | **Non protégé**, sauf si vous activez le chiffrement dans l'application. |
+| Téléphone saisi **pendant** la prise | Ce qui est envoyé après la saisie peut être faux. Le journal de l'ordinateur donne l'heure d'arrivée de chaque morceau. |
+
+Chaque morceau porte une empreinte SHA-256 enchaînée à la précédente, et l'ensemble est daté par une autorité d'horodatage (RFC 3161).
+L'onglet « Vérifier et déchiffrer » produit un rapport lisible par un tiers.
+
+## Essais du pair à pair
+
+Le banc d'essai de [`outils/banc`](outils/banc/LISEZMOI.md) simule un téléphone en 4G et un ordinateur derrière une box, avec le vrai
+Tailscale et le vrai code d'envoi : coupures, changement de réseau, 4G faible, téléphone détruit, et six familles d'attaques.
+Résultats et limites dans son fichier LISEZMOI.
+
+## Utiliser un NAS ou un cloud
+
+**NAS** (Synology, QNAP, TerraMaster, Nextcloud…) : activez WebDAV en HTTPS, créez un compte réservé à l'application avec le seul droit
+d'écrire, puis **Assistant › Mon NAS** : l'application cherche le NAS sur le Wi-Fi et propose ses dossiers. **Cloud** : tout stockage compatible S3.
+
+Chaque enregistrement arrive dans `Temoin/<date_heure>/` : la vidéo entière `<date_heure>.mp4`, les `morceaux/`, la `version-legere/`,
+les empreintes (`manifest.json`) et l'horodatage (`manifest.tsr`). Les vidéos chiffrées finissent par `.age`
+(format ouvert [age](https://age-encryption.org)).
 
 ## Compiler
 
 ```
-# JDK 17+, Android SDK (platform 36)
-gradle assembleDebug
-# APK : app/build/outputs/apk/debug/app-debug.apk
+# JDK 21 et SDK Android (plateforme 36)
+./gradlew assembleDebug                              # application : app/build/outputs/apk/debug/app-debug.apk
+./gradlew :desktop:run                               # logiciel d'ordinateur
+./gradlew testDebugUnitTest lintDebug :core:test :desktop:test
 ```
 
-## Configurer le NAS
-
-Si le NAS utilise son propre certificat (cas par défaut), « Tester l'envoi » affiche son empreinte : comparez-la avec celle du NAS puis approuvez-la. L'app ne fera confiance qu'à ce certificat-là.
-
-Créez un compte réservé à l'app avec un **droit d'écriture seul** sur un dossier partagé, activez
-WebDAV (HTTPS), puis saisissez l'adresse dans Réglages → « Tester l'envoi ». Les vidéos arrivent
-dans `Temoin/<date_heure>/` :
-- `<date_heure>.mp4` (ou `.mp4.age` si chiffré) : **la vidéo entière en un seul fichier**, envoyée à l'arrêt ;
-- `morceaux/` : les morceaux pleine qualité envoyés pendant la prise (la sécurité si le téléphone est perdu) ;
-- `version-legere/` : la version légère envoyée en priorité ;
-- `manifest.json` (empreintes et durée de chaque morceau, empreinte du fichier complet) et `manifest.tsr` (horodatage certifié).
-
-Vérifier l'horodatage : `openssl ts -verify -data manifest.json -in manifest.tsr -CAfile cacert.pem -untrusted tsa.crt`
-(certificats publiés par l'autorité, par exemple freetsa.org).
-
-## Relier le téléphone et l'ordinateur partout (Tailscale)
-
-Le logiciel d'ordinateur reçoit les vidéos directement du téléphone. Pour que cela marche aussi quand le
-téléphone est en 4G ou sur un autre Wi-Fi :
-1. Installez **Tailscale** (gratuit) sur l'ordinateur (tailscale.com/download) et sur le téléphone (Google Play ou F-Droid),
-   et connectez-vous avec **le même compte** sur les deux.
-2. Dans le logiciel Témoin, onglet « Recevoir du téléphone », démarrez la réception et recopiez l'adresse
-   « Partout (Tailscale) » (`https://100.x.y.z:8443`) dans l'app : Réglages › Ordinateur.
-3. Touchez « Tester l'envoi vers l'ordinateur » et approuvez l'empreinte si elle est identique.
-
-Tailscale chiffre le trafic de bout en bout (WireGuard), en plus du HTTPS épinglé et du chiffrement age de Témoin.
-Variante entièrement auto-hébergée : serveur Headscale (open source) et le même client Tailscale.
+L'état du développement et la suite prévue sont dans [docs/AVANCEMENT.md](docs/AVANCEMENT.md).
 
 ## Licence
 

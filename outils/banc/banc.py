@@ -92,7 +92,7 @@ class Banc:
         return len(l), sum(sha(f'{x}/{f}') != sha(f'{y}/{f}') for f in l)
 
 def bilan(b, q, n, hd=True):
-    q.wait(timeout=120); j = json.load(open(f'{b.r}/bilan.json')); r = {'tout_arrive': j['toutArrive'], 'leger': j['leger'], 'hd': j['hd'], 'apres_arret_s': j['apresArret'], 'messages': [m.split(' ', 1)[1] for m in j['messages']]}
+    q.wait(timeout=300); j = json.load(open(f'{b.r}/bilan.json')); r = {'tout_arrive': j['toutArrive'], 'leger': j['leger'], 'hd': j['hd'], 'apres_arret_s': j['apresArret'], 'messages': [m.split(' ', 1)[1] for m in j['messages']]}
     if b.retours: r['reprises_s'] = [round((min([c for c in j['confirmes'] if c >= t] or [0]) - t) / 1000, 1) for t in b.retours]
     a, d = b.intacts('version-legere'); r['legers_recus'], r['legers_differents'] = a, d
     if hd: a, d = b.intacts('morceaux'); r['hd_recus'], r['hd_differents'] = a, d
@@ -136,6 +136,10 @@ def s_coupures_sans_veille(p):
 def s_coupures_relais(p):
     "Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), par le relais, version légère seule (réglage d'origine en 4G)"
     return coupures(p, False, envoihd='non')
+
+def s_coupures_relais_hd(p):
+    "Pire cas : mêmes coupures, par le relais, HD en direct (le débit du relais suit à peine)"
+    return coupures(p, False, attente=240)
 
 def s_changement(p):
     "Départ en 4G, arrivée sur le Wi-Fi de la maison, puis retour en 4G"

@@ -196,7 +196,7 @@ private fun RecordingCard(r: Assembler.Recording, onNow: () -> Unit, onReport: (
 }
 
 /** Réseau de cet ordinateur, relu en continu : le QR code suit tout seul (Wi-Fi changé, Tailscale installé…). */
-private data class NetState(val tailscale: Tailscale.Status, val addresses: List<Receiver.Address>)
+internal data class NetState(val tailscale: Tailscale.Status, val addresses: List<Receiver.Address>)
 
 @Composable
 internal fun ReceiveTab(app: AppState) {
@@ -251,7 +251,7 @@ internal fun ReceiveTab(app: AppState) {
 
 /** Recevoir aussi quand le téléphone est dehors : état de Tailscale et prochaine chose à faire, une seule à la fois. */
 @Composable
-private fun OutsideCard(n: NetState) {
+internal fun OutsideCard(n: NetState) {
     Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Dehors aussi (4G, autre Wi-Fi)", fontWeight = FontWeight.Bold)
         val phones = n.tailscale.phones
@@ -274,10 +274,17 @@ private fun OutsideCard(n: NetState) {
             else -> {
                 Text("✓ Tailscale relie cet ordinateur et " + phones.joinToString(", ") { "« ${it.name} »" + if (it.online) "" else " (hors ligne)" } + ".", color = Ok)
                 val live = phones.filter { it.direct != null }
-                if (live.any { it.direct == false }) Text("En ce moment, l'envoi passe par un relais de Tailscale : tout reste chiffré et arrive, mais plus lentement. " +
-                    "Pour une liaison directe, activez l'option « UPnP » dans les réglages de votre box.", color = Warn, fontSize = 13.sp)
+                if (live.any { it.direct == false }) Text("En ce moment, l'envoi passe par un relais de Tailscale : tout reste chiffré et tout arrive, mais moins vite. " +
+                    "Facultatif, pour une liaison directe : activez l'option « UPnP » dans les réglages de votre box.", fontSize = 13.sp)
                 else if (live.isNotEmpty()) Text("Liaison directe, sans intermédiaire.", fontSize = 13.sp)
                 Text("Si le téléphone a été relié avant l'installation de Tailscale, scannez une nouvelle fois le QR code ci-dessus.", fontSize = 13.sp)
+                n.tailscale.expiry?.let { e ->
+                    val soon = e.isBefore(java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS))
+                    val date = java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.FRANCE).withZone(java.time.ZoneId.systemDefault()).format(e)
+                    Text("À faire une fois : par sécurité, Tailscale déconnectera un de ces appareils le $date, et les vidéos n'arriveraient plus de dehors. " +
+                        "Pour l'éviter, ouvrez la liste de vos appareils, puis pour chacun : menu « … » › « Disable key expiry ».", color = if (soon) Warn else Color.Unspecified, fontSize = 13.sp)
+                    OutlinedButton(onClick = { browse(Tailscale.MACHINES) }) { Text("Ouvrir la liste de mes appareils Tailscale") }
+                }
             }
         }
     } }

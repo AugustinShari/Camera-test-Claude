@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Essai de bout en bout sur un vrai Android : l'app, installée sur un téléphone virtuel, est reliée au vrai logiciel d'ordinateur
+puis filme, comme le ferait une personne (RealPhoneTest.kt). Pendant la prise, le réseau est coupé sans prévenir, puis par le mode avion.
+
+usage : android.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
+        ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :desktop:classes
+Refuse un téléphone réel : l'essai commence par désinstaller l'app, donc par effacer ses vidéos.
+"""
+import glob, json, os, re, subprocess, sys, threading, time
+
+RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
+DUREE = 60; COUPURES = (('coupure muette', 10, 10), ('mode avion', 34, 6)) # nom, début (s), durée (s)
+
+def sh(*c, timeout=120, ok=True):
+    q = subprocess.run(c, capture_output=True, text=True, timeout=timeout, errors='replace')
+    if ok and q.returncode: raise RuntimeError(f"{' '.join(c)[:120]} : {(q.stdout + q.stderr)[-500:]}")
+    return q.stdout.strip()
+def adb(*c, **k): return sh('adb', *c, **k)
+def lire(f):
+    try: return open(f, encoding='utf-8', errors='replace').read()
+    except OSError: return ''
+def sonde(f, *c): return sh('ffprobe', '-v', 'error', *c, '-of', 'json', f, ok=False)
+def images(f):
+    j = json.loads(sonde(f, '-select_streams', 'v:0', '-show_entries', 'packet=pts_time') or '{}'); return sorted(float(p['pts_time']) for p in j.get('packets', []) if 'pts_time' in p)
+
+def logiciel():
+    """Démarre le logiciel d'ordinateur, sans fenêtre, et renvoie son code d'appairage."""
+    cp = [l for l in sh(f'{RACINE}/gradlew', '-p', RACINE, '-q', ':desktop:cheminBanc', timeout=600).splitlines() if ':/' in l][-1]
+    log = open(f'{R}/ordinateur.log', 'w')
+    q = subprocess.Popen(['java', '-Xmx500m', '-cp', cp, 'org.temoin.desktop.MainKt', '--sans-fenetre', '--reglages', f'{R}/pc/reglages', '--dossier', f'{R}/pc/reception', '--code', '--attente', '20'], stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(300):
+        m = re.search(r'^temoin://\S+', lire(log.name), re.M)
+        if m: return q, m.group(0)
+        time.sleep(0.1)
+    raise RuntimeError('logiciel non démarré : ' + lire(log.name)[-600:])
+
+def arrivees(prise):
+    """Heure d'arrivée de chaque vidéo sur l'ordinateur."""
+    return sorted(os.path.getmtime(f) for f in glob.glob(f'{R}/pc/reception/Temoin/{prise}/**/seg_*.mp4', recursive=True))
+
+def main():
+    if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos de l'app.")
+    os.makedirs(R + '/ecrans', exist_ok=True); adb('root', ok=False); time.sleep(2); adb('wait-for-device')
+    pc, code = logiciel(); bilan = {'android': adb('shell', 'getprop', 'ro.build.version.release'), 'coupures': []}; constats = []
+    def constat(quoi, ok): constats.append((bool(ok), quoi)); print(('OK    ' if ok else 'ÉCHEC ') + quoi, flush=True)
+    try:
+        adb('uninstall', 'org.temoin', ok=False); adb('uninstall', 'org.temoin.test', ok=False)
+        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/debug/*.apk')[0], timeout=300)
+        adb('install', '-r', glob.glob(f'{RACINE}/app/build/outputs/apk/androidTest/debug/*.apk')[0], timeout=300)
+        adb('logcat', '-c', ok=False); jl = open(f'{R}/logcat.txt', 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=jl, stderr=subprocess.DEVNULL)
+        essai = {}
+        def gestes(): essai['sortie'] = sh('adb', 'shell', f"am instrument -w -r -e code '{code}' -e duree {DUREE} org.temoin.test/androidx.test.runner.AndroidJUnitRunner", timeout=900, ok=False)
+        fil = threading.Thread(target=gestes); fil.start(); prise = None
+        while fil.is_alive() and not prise:
+            m = re.search(r'TemoinEssai: DEBUT (\S+) (.*)', lire(f'{R}/logcat.txt')); prise = m and m.group(1); time.sleep(0.2)
+        if prise:
+            t0 = time.time(); bilan['prise'], bilan['video_filmee'] = prise, m.group(2).strip()
+            def attendre(s): time.sleep(max(0, t0 + s - time.time()))
+            for nom, debut, duree in COUPURES:
+                attendre(debut)
+                if nom == 'mode avion': adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
+                else: adb('shell', 'iptables -I OUTPUT -p tcp --dport 8443 -j DROP; iptables -I INPUT -p tcp --sport 8443 -j DROP')
+                avant = len(arrivees(prise)); attendre(debut + duree); pendant = len(arrivees(prise)) - avant
+                if nom == 'mode avion': adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable')
+                else: adb('shell', 'iptables -D OUTPUT -p tcp --dport 8443 -j DROP; iptables -D INPUT -p tcp --sport 8443 -j DROP')
+                bilan['coupures'].append({'nom': nom, 'duree_s': duree, 'arrives_pendant': pendant, 'retour': time.time()})
+        fil.join(); s = essai.get('sortie', ''); open(f'{R}/essai.txt', 'w').write(s.replace(code, 'temoin://…')); time.sleep(1); lc.terminate(); jl.close()
+        adb('pull', '/sdcard/Android/data/org.temoin/files/.', f'{R}/ecrans', ok=False)
+        constat("les gestes d'une personne : relier l'ordinateur, filmer, arrêter, consulter l'historique", 'OK (1 test)' in s)
+        if 'OK (1 test)' not in s: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l or 'introuvable' in l)[:1500])
+        j = lire(f'{R}/logcat.txt'); plantages = re.findall(r'(?:FATAL EXCEPTION|ANR in org\.temoin).*', j)
+        constat("aucun plantage de l'app", not re.search(r'Process: org\.temoin,', j) and 'ANR in org.temoin' not in j)
+        for l in re.findall(r'TemoinEssai: (.*)', j): print('      ' + l)
+        if prise:
+            d = f'{R}/pc/reception'; etat = {}
+            for _ in range(150):
+                try: etat = json.load(open(f'{d}/Videos/.temoin/{prise}.json'))
+                except (OSError, ValueError): pass
+                if etat.get('etat') == 'COMPLETE': break
+                time.sleep(0.2)
+            hd, legers = (sorted(glob.glob(f'{d}/Temoin/{prise}/{x}/seg_*.mp4')) for x in ('morceaux', 'version-legere')); v = f'{d}/Videos/{prise}.mp4'
+            constat(f"l'ordinateur en a fait une seule vidéo ({etat.get('etat')} : {etat.get('detail')})", etat.get('etat') == 'COMPLETE' and len(etat['videos']) == 1 and os.path.exists(v))
+            if os.path.exists(v):
+                im = images(v); attendu = sum(len(images(f)) for f in hd); flux = json.loads(sonde(v, '-show_entries', 'stream=codec_name,codec_type,width,height,duration'))['streams']
+                son = next((x for x in flux if x['codec_type'] == 'audio'), None); vid = next(x for x in flux if x['codec_type'] == 'video'); trous = [round(b - a, 2) for a, b in zip(im, im[1:]) if b - a > 0.5]
+                bilan.update(images=len(im), duree_s=round(im[-1] - im[0], 1), definition=f"{vid['width']}x{vid['height']} {vid['codec_name']}", son_s=son and round(float(son['duration']), 1), morceaux=len(hd), legers=len(legers), trous_s=trous)
+                constat(f"toutes les images des {len(hd)} morceaux y sont ({len(im)} sur {attendu})", len(im) == attendu > 0)
+                constat(f"elle dure autant que la prise ({bilan['duree_s']} s pour {DUREE} s demandées), sans trou d'image de plus d'une demi-seconde {trous or ''}", bilan['duree_s'] >= DUREE - 1 and not trous)
+                constat(f"le son y est, aussi long que l'image ({bilan['son_s']} s)", son and abs(float(son['duration']) - float(vid['duration'])) < 1)
+                q = subprocess.run(['ffmpeg', '-v', 'error', '-i', v, '-f', 'null', '-'], capture_output=True, text=True); constat('elle se lit du début à la fin sans erreur ' + q.stderr[:200], not q.stderr.strip())
+            a = arrivees(prise)
+            for c in bilan['coupures']:
+                r = c.pop('retour'); apres = [x for x in a if x >= r]; c['reprise_s'] = round(apres[0] - r, 1) if apres else None
+                constat(f"{c['nom']} de {c['duree_s']} s : l'envoi reprend {c['reprise_s']} s après le retour ({c['arrives_pendant']} fichier arrivé pendant)", apres and c['reprise_s'] < 25)
+    finally:
+        pc.terminate(); bilan['constats'] = [{'ok': o, 'quoi': q} for o, q in constats]; bilan['ok'] = bool(constats) and all(o for o, _ in constats)
+        json.dump(bilan, open(f'{R}/bilan.json', 'w'), ensure_ascii=False, indent=1)
+        f = f'{R}/ordinateur.log'; t = lire(f).replace(code, 'temoin://…'); open(f, 'w').write(t)
+    print(json.dumps({k: v for k, v in bilan.items() if k != 'constats'}, ensure_ascii=False)); sys.exit(0 if bilan['ok'] else 1)
+
+main()

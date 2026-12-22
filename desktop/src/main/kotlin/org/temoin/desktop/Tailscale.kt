@@ -12,7 +12,8 @@ object Tailscale {
     enum class State { ABSENT, DISCONNECTED, CONNECTED }
     /** [direct] : liaison en cours directe (vrai) ou par un relais de Tailscale (faux) ; null si rien ne passe en ce moment. */
     data class Phone(val name: String, val online: Boolean, val direct: Boolean? = null)
-    data class Status(val state: State, val name: String? = null, val phones: List<Phone> = emptyList())
+    /** [expiry] : date à laquelle Tailscale déconnectera le premier de ces appareils (180 jours après l'installation, sauf réglage contraire) ; null si jamais. */
+    data class Status(val state: State, val name: String? = null, val phones: List<Phone> = emptyList(), val expiry: java.time.Instant? = null)
 
     private val windows = System.getProperty("os.name").startsWith("Windows")
     private val mac = System.getProperty("os.name").startsWith("Mac")
@@ -42,10 +43,11 @@ object Tailscale {
         val j = JSONObject(json)
         val name = j.optJSONObject("Self")?.optString("DNSName")?.trimEnd('.')?.takeIf { it.isNotBlank() }
         val peers = j.optJSONObject("Peer")
-        val phones = peers?.keySet().orEmpty().map { peers!!.getJSONObject(it) }.filter { it.optString("OS").lowercase() in setOf("android", "ios") }
-            .map { Phone(it.optString("DNSName").substringBefore('.').ifBlank { it.optString("HostName") }, it.optBoolean("Online"),
+        val mobiles = peers?.keySet().orEmpty().map { peers!!.getJSONObject(it) }.filter { it.optString("OS").lowercase() in setOf("android", "ios") }
+        val expiry = (mobiles + listOfNotNull(j.optJSONObject("Self"))).mapNotNull { d -> runCatching { java.time.Instant.parse(d.getString("KeyExpiry")) }.getOrNull() }.minOrNull()
+        val phones = mobiles.map { Phone(it.optString("DNSName").substringBefore('.').ifBlank { it.optString("HostName") }, it.optBoolean("Online"),
                 if (it.optBoolean("Active")) it.optString("CurAddr").isNotBlank() else null) }.sortedBy { it.name }
-        Status(if (j.optString("BackendState") == "Running") State.CONNECTED else State.DISCONNECTED, name, phones)
+        Status(if (j.optString("BackendState") == "Running") State.CONNECTED else State.DISCONNECTED, name, phones, expiry)
     }.getOrNull()
 
     /** Ouvre l'application Tailscale installée ; faux si ce n'est pas possible depuis ce programme (Linux : ligne de commande). */
@@ -58,5 +60,6 @@ object Tailscale {
     }.getOrDefault(false)
 
     const val DOWNLOAD = "https://tailscale.com/download"
+    const val MACHINES = "https://login.tailscale.com/admin/machines"
     const val LINUX_COMMAND = "sudo tailscale up"
 }

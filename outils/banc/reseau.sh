@@ -7,6 +7,7 @@
 #
 # usage : reseau.sh monter|demonter PREFIXE
 set -e
+[[ $1 = monter || $1 = demonter ]] && [ -n "$2" ] || { echo "usage : reseau.sh monter|demonter PREFIXE" >&2; exit 2; }
 P=$2; B=${BANC:-/opt/banc}; R=$B/essais/$P
 n() { ip netns exec "$P$1" "${@:2}"; }
 if [ "$1" = demonter ]; then
@@ -39,7 +40,7 @@ if [ -n "$UPNP" ]; then # option « UPnP » de la box : le PC peut demander l'ou
   n box $IPT -N MINIUPNPD; n box $IPT -I FORWARD 1 -i wan -o lan -j MINIUPNPD
   printf '%s\n' ext_ifname=wan listening_ip=lan enable_natpmp=yes enable_upnp=yes secure_mode=yes lease_file=$R/upnp.leases \
     "uuid=$(cat /proc/sys/kernel/random/uuid)" "allow 1024-65535 192.168.1.0/24 1024-65535" "deny 0-65535 0.0.0.0/0 0-65535" > $R/upnp.conf
-  n box miniupnpd -d -f $R/upnp.conf -P $R/upnp.pid > $R/upnp.log 2>&1 & echo $! >> $R/pids
+  ip netns exec ${P}box miniupnpd -d -f $R/upnp.conf -P $R/upnp.pid > $R/upnp.log 2>&1 & echo $! >> $R/pids
 fi
 # Opérateur mobile : NAT « dur » (port différent pour chaque destinataire), rien n'entre
 "$B/bin/lien4g" ${P}r0 ${P}r1 $R/lien.conf > $R/lien.log 2>&1 & echo $! >> $R/pids

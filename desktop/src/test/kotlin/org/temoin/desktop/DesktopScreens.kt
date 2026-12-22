@@ -38,6 +38,11 @@ object DesktopScreens {
         shot("1-enregistrements") { RecordingsTab(app, list) }
         shot("2-aucun-enregistrement") { RecordingsTab(app, emptyList()) }
         shot("3-relier-${args.getOrElse(0) { "sans-tailscale" }}", waitMs = 2500) { ReceiveTab(app) }
+        fun net(state: Tailscale.State, vararg phones: Tailscale.Phone, expiry: java.time.Instant? = null) = NetState(Tailscale.Status(state, "mon-pc.tail1.ts.net", phones.toList(), expiry), emptyList())
+        shot("4-dehors", h = 1150) { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            OutsideCard(net(Tailscale.State.ABSENT)); OutsideCard(net(Tailscale.State.DISCONNECTED)); OutsideCard(net(Tailscale.State.CONNECTED))
+            OutsideCard(net(Tailscale.State.CONNECTED, Tailscale.Phone("pixel", true, false))); OutsideCard(net(Tailscale.State.CONNECTED, Tailscale.Phone("pixel", true, true), expiry = java.time.Instant.parse("2027-06-20T10:00:00Z")))
+        } }
         kotlin.system.exitProcess(0)
     }
 }

@@ -14,8 +14,9 @@ android {
         applicationId = "org.temoin"
         minSdk = 30
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.8.0"
+        versionCode = 13
+        versionName = "0.9.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Clé de TEST publique (versions debug uniquement) : la même partout, pour que l'APK compilé par
     // GitHub s'installe par-dessus les précédents. Ne jamais l'utiliser pour une version publiée.
@@ -80,6 +81,10 @@ dependencies {
     testImplementation("org.json:json:20250517") // vraie implémentation pour les tests JVM (Android fournit la sienne)
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+    // Essai sur un vrai Android (outils/banc/android.py) : jamais présent dans l'APK installé
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
 // Banc d'essai réseau (outils/banc) : liste des classes du « téléphone » de test.

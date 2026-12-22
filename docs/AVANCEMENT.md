@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, version 0.8.0 (app) / 1.2.0 (ordinateur).
+Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, version 0.9.0 (app) / 1.3.0 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -15,7 +15,8 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 21/12/2026, ver
 |---|---|---|
 | 1 | Compilation automatique GitHub Actions (APK + pré-version « derniere-version ») | fait (0.2.4+) |
 | 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
-| 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) ; pair à pair = réseau local seulement |
+| 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) |
+| 3 bis | Demande du 22/12 : failles corrigées, pair à pair entre réseaux différents (Tailscale) testé en fiabilité et sécurité, une seule vidéo par enregistrement sur l'ordinateur | fait (0.9.0 / 1.3.0), éprouvé sur banc simulé (outils/banc), pas encore sur de vrais appareils |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | fait (0.5.0) : choix au 1er lancement, liste « à faire » dans les réglages |
 | 5 | Historique local des prises et de leur état d'envoi | fait (0.6.0) |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
@@ -31,27 +32,44 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
 - Environnement cloud : JDK 21, Gradle 8.14.3 (wrapper `./gradlew`), SDK Android dans /opt/android-sdk
   (à réinstaller dans une nouvelle session : cmdline-tools depuis dl.google.com, puis
   `sdkmanager "platforms;android-36" "build-tools;36.0.0"`), `echo sdk.dir=/opt/android-sdk > local.properties`.
-- Vérifier : `./gradlew testDebugUnitTest lintDebug assembleDebug` (19 tests, 0 erreur lint attendus).
+- Vérifier : `./gradlew testDebugUnitTest lintDebug assembleDebug :core:test :desktop:test` (0 échec, 0 erreur lint attendus).
+  **Toujours lancer lint avant de pousser** (une erreur lint a bloqué la compilation en ligne de 84c4215 à 6cb4a77), puis regarder
+  `gh run list` jusqu'au bout, Mac compris. Ne pas pousser deux fois de suite : la nouvelle compilation annule la précédente.
+- Banc d'essai réseau : `outils/banc/LISEZMOI.md` (installer.sh, puis banc.py et securite.py ; /opt/banc disparaît avec le conteneur).
+- Écrans : `./gradlew :desktop:captures` (ordinateur) ; `./gradlew -Pcaptures :app:testDebugUnitTest --tests org.temoin.ScreensTest` (app).
 - Outil `age` (apt install age) utilisé par les tests d'interopérabilité.
 
 ## Architecture (app/src/main/java/org/temoin)
 - `CameraRecorder` : Camera2 → encodeurs (pleine qualité HEVC/H.264 + version légère H.264 360p) + AAC.
 - `SegmentMuxer` : morceaux MP4 coupés sur image clé + fichier complet de la prise.
 - `RecorderService` : service au premier plan ; hachage/chiffrement des morceaux, publication du fichier complet, horodatage.
-- `Uploader` / `UploadPlan` : une file par destination (WebDAV, S3), ordre légère → manifestes → morceaux → complet.
+- `Uploader` (accroche Android) / `UploadLoop` (moteur, deux voies : petits et gros fichiers) / `UploadPlan` (ordre légère → manifestes →
+  morceaux → complet) : une file par destination. `WebDavClient` : toutes les adresses de l'ordinateur essayées ensemble, la première
+  qui répond avec le bon certificat gagne. `Tls.WatchedSockets` : une connexion muette est abandonnée en 7 s (25 s pour les gros fichiers).
 - `Age` (chiffrement), `ProofChain` (empreintes chaînées), `TimeStamp` (RFC 3161), `Tls` (épinglage certificat NAS).
 - Arborescence d'une prise : `<prise>/<prise>.mp4[.age]` (ou `-partieN` après bascule), `<prise>-avant.mp4` (double caméra),
   `morceaux/`, `morceaux-avant/`, `version-legere/`, `manifest*.json`, `manifest*.tsr`.
-- Modules : `core` (age, JVM partagé), `app` (Android), `desktop` (Compose Desktop : Receiver = serveur WebDAV HTTPS
-  en écriture seule, Verifier = empreintes + RFC 3161 + déchiffrement + rapport HTML). Tests : `:core:test :desktop:test`.
+- Modules : `core` (age, code d'appairage, `Mp4Join` = recollage MP4 sans perte), `app` (Android), `desktop` (Compose Desktop).
+- Ordinateur : `Gate` (portier, seul port ouvert, limite les connexions par appareil) → `Receiver` (serveur WebDAV HTTPS en écriture
+  seule, sur la boucle locale) → `Assembler` (une vidéo par prise dans `Videos/`, état dans `Videos/.temoin/<prise>.json`) ;
+  `Verifier` (empreintes, RFC 3161, déchiffrement, rapport) ; `Tailscale` (état) ; `Headless` (--sans-fenetre) ;
+  `NoReverseLookup` (pas de DNS inversé : 5 s perdues par connexion avec certaines box).
+- Règle de confiance (téléphone saisi, qui connaît le mot de passe) : **le premier arrivé fait foi**. Rien n'est remplacé ; seul un
+  manifeste non terminé peut être prolongé. Le reste est rangé en `.autre-version-<date>`. `journal-reception.txt`, tenu par
+  l'ordinateur, départage. Une bonne vidéo n'est jamais remplacée par une moins bonne.
 - Demande du 22/12 : app la plus simple possible, AUCUNE adresse à taper, assistant pour chaque sauvegarde et déclencheur,
   code d'arrêt modifiable seulement avec l'empreinte digitale lue par le téléphone (BiometricPrompt système, jamais par l'app).
-- Prochaine étape : n° 6, direct RTMPS (YouTube, Twitch…).
-- Limites connues : racine FreeTSA à ajouter par l'utilisateur dans ~/.temoin/autorites (sinon horodatage « à confirmer ») ;
+- Prochaine étape : essais sur de vrais appareils par l'utilisateur, puis n° 6, direct RTMPS (YouTube, Twitch…).
+- Limites connues : par relais Tailscale, reprise en une quinzaine de secondes au pire après une coupure (cause mesurée : le relais) ;
+  bascule avant/arrière = deuxième partie de vidéo ; installateurs non signés ; racine FreeTSA à ajouter par l'utilisateur dans ~/.temoin/autorites (sinon horodatage « à confirmer ») ;
   caméra perdue définitivement : le morceau en cours est fermé et envoyé, le son seul n'est pas enregistré ensuite.
 - Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Pair à pair hors réseau local : Tailscale (choix utilisateur du 21/12) : adresses 100.64.0.0/10 et MagicDNS reconnues des deux côtés.
 
 ## Journal
+- 0.9.0 / ordinateur 1.3.0 : assemblage automatique sur l'ordinateur (HD, comblée par la version légère), onglet « Mes enregistrements »,
+  règles de confiance contre un téléphone saisi, portier, disque plein annoncé, envoi à deux voies, adresses essayées ensemble,
+  connexions muettes détectées, aide Tailscale des deux côtés, liaison directe ou relayée affichée, banc d'essai réseau et attaques,
+  failles de la 0.8.0 corrigées (destinations et clé derrière l'empreinte, faux arrêt), compilation en ligne et installateur Mac réparés.
 - 0.8.0 / ordinateur 1.2.0 (en cours) : SetupScreen (assistant), appairage de l'ordinateur par QR code (core/PairingCode, plusieurs
   adresses), NasFinder (recherche du NAS sur le Wi-Fi + choix du dossier), BioGate (empreinte pour codes, chiffrement,
   retrait de destination ; nouvelle empreinte ajoutée → ancien code exigé), Triggers (widget, tuile, raccourci ajoutés par l'app),

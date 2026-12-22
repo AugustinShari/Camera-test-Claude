@@ -53,6 +53,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     init {
         configDir.mkdirs()
+        // Mot de passe et certificat : lisibles par ce seul compte de l'ordinateur (sous Windows, le dossier personnel l'est déjà).
+        runCatching { java.nio.file.Files.setPosixFilePermissions(configDir.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }
         if (propsFile.exists()) propsFile.inputStream().use { props.load(it) }
         if (props.getProperty("password") == null) {
             val alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
@@ -74,7 +76,14 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         set(v) { props["folder"] = v.path; save() }
     val running get() = server != null
 
-    private fun save() = propsFile.outputStream().use { props.store(it, "Témoin – récepteur") }
+    private fun save() = replace(propsFile) { props.store(it, "Témoin – récepteur") }
+
+    /** Écrit à côté puis remplace d'un coup : une panne de courant ne laisse jamais un réglage à moitié écrit (mot de passe perdu). */
+    private fun replace(f: File, write: (java.io.OutputStream) -> Unit) {
+        val tmp = File(f.parentFile, f.name + ".nouveau")
+        java.io.FileOutputStream(tmp).use { write(it); it.flush(); it.fd.sync() }
+        java.nio.file.Files.move(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    }
 
     /** Certificat (créé une fois, gardé ensuite pour que l'empreinte approuvée sur le téléphone reste valable). */
     private fun keyStore(): Pair<KeyStore, CharArray> {
@@ -82,7 +91,10 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val pass = (props.getProperty("kspass") ?: Base64.getEncoder().encodeToString(ByteArray(18).also { SecureRandom().nextBytes(it) })
             .also { props["kspass"] = it; save() }).toCharArray()
         val ks = KeyStore.getInstance("PKCS12")
-        if (f.exists()) { f.inputStream().use { ks.load(it, pass) }; return ks to pass }
+        if (f.exists()) try { f.inputStream().use { ks.load(it, pass) }; return ks to pass } catch (e: IOException) {
+            f.renameTo(File(configDir, "recepteur-illisible.p12"))
+            log("Certificat de réception illisible : un nouveau a été créé. Scannez à nouveau le QR code sur vos téléphones.")
+        }
         val kp = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
         val name = X500Name("CN=Témoin – ordinateur")
         val now = System.currentTimeMillis()
@@ -91,7 +103,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val cert = JcaX509CertificateConverter().getCertificate(b.build(JcaContentSignerBuilder("SHA256withECDSA").build(kp.private)))
         ks.load(null, null)
         ks.setKeyEntry("temoin", kp.private, pass, arrayOf(cert))
-        f.outputStream().use { ks.store(it, pass) }
+        replace(f) { ks.store(it, pass) }
         return ks to pass
     }
 
@@ -144,7 +156,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private const val MAX_MANIFEST = 64L * 1024 * 1024
         /** Large : c'est le portier ([Gate]) qui limite les connexions, appareil par appareil. */
         private const val MAX_CONNECTIONS = 1000
-        /** Le téléphone abandonne de son côté après 30 s sans réponse. */
+        /** Assez long pour une 4G très lente : tant que quelque chose arrive, même peu, la connexion est gardée. */
         private const val SILENCE_S = 45L
         private const val SPACE_RESERVE = 500L * 1024 * 1024
         private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")

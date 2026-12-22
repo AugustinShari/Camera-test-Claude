@@ -3,3 +3,8 @@ build/
 local.properties
 *.apk
 .idea/
+
+# Python (outils/banc)
+__pycache__/
+/resultats-android/
+/emulateur.log
