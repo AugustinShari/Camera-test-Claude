@@ -89,6 +89,8 @@ class CameraRecorder(
     @Volatile private var audioRecord: AudioRecord? = null
     private val audioThreads = mutableListOf<Thread>()
     private var previewSurface: Surface? = null
+    /** Aperçu retiré pour sauver la prise (session refusée), et depuis quand : remis dès que la caméra tourne de nouveau. */
+    private var lostPreview: Surface? = null; private var previewLostNs = 0L; private var previewLosses = 0
     @Volatile private var running = false
     var codecName = ""; private set
     var dual = false; private set
@@ -244,6 +246,8 @@ class CameraRecorder(
                 if (now - outs.maxOf { it.lastImageNs } < QUIET_NS) {
                     val busy = outs.filter { now - it.imageNs < 1_000_000_000L }
                     if (busy.isNotEmpty()) u.quiet = 0
+                    // Un écran noir ferait croire que rien n'est filmé. Trois fois au plus : si c'est bien l'aperçu que le téléphone refuse, la prise passe avant.
+                    if (busy.isNotEmpty() && u.hasPreview && previewLosses <= 3 && now - previewLostNs > 5_000_000_000L) lostPreview?.let { if (it.isValid) setPreview(it) else lostPreview = null }
                     busy.forEach { if (now - it.bornNs > 10_000_000_000L) it.failures = 0 }
                     // Un encodeur muet pendant que l'autre travaille : il est bloqué sans l'avoir dit. En créer un autre ; de moins en moins souvent, car
                     // chaque relance coupe aussi l'autre version un instant.
@@ -304,10 +308,12 @@ class CameraRecorder(
     fun setPreview(surface: Surface?) {
         camHandler.post {
             if (previewSurface === surface) return@post // même surface : rien à reconfigurer
-            previewSurface = surface
+            previewSurface = surface; lostPreview = null
             units.filter { it.hasPreview && it.device != null }.forEach { configure(it) }
         }
     }
+
+    private fun dropPreview(u: CamUnit) { lostPreview = previewSurface; previewLostNs = System.nanoTime(); previewLosses++; previewSurface = null; configure(u) }
 
     /** (Re)crée la session de la caméra. Une surface devenue invalide fait échouer Android de plusieurs façons : jamais de plantage, d'abord un essai sans l'aperçu. */
     private fun configure(u: CamUnit) {
@@ -315,7 +321,7 @@ class CameraRecorder(
         runCatching { createSession(u, gen) }.onFailure {
             Log.w("Temoin", "session caméra", it)
             if (gen != u.generation || u.closing || !running) return
-            if (u.hasPreview && previewSurface != null) { previewSurface = null; configure(u) } else restart(u, "Session caméra refusée (${it.message})")
+            if (u.hasPreview && previewSurface != null) dropPreview(u) else restart(u, "Session caméra refusée (${it.message})")
         }
     }
 
@@ -353,7 +359,7 @@ class CameraRecorder(
                     if (gen != u.generation) return
                     // Replis successifs : sans aperçu, puis sans version légère, puis (double caméra) sans caméra avant.
                     when {
-                        preview != null -> { previewSurface = null; configure(u) }
+                        preview != null -> dropPreview(u)
                         light != null && outs.contains(light) -> { dropLight(u); configure(u) }
                         dual && !u.hasPreview -> dropFront("Le téléphone refuse les deux caméras en même temps : la caméra arrière continue seule")
                         else -> restart(u, "Configuration caméra refusée")
