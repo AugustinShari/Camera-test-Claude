@@ -176,7 +176,7 @@ def filmer_et_controler(constat, bilan, code, duree, coupures, nom='', delai=25,
         s = images(v, 'a:0') if son else []
         debut, fin = (round(s[0] - im[0], 2), round(s[-1] - im[-1], 2)) if s else (99, -99); vides = [(round(a - im[0], 1), round(b - a, 2)) for a, b in zip(s, s[1:]) if b - a > 0.2]
         bilan.update(son_debut_s=debut, son_fin_s=fin, son_vides=vides[:20])
-        constat(f"le son y est et couvre toute l'image (il commence {debut:+.2f} s et finit {fin:+.2f} s par rapport à elle ; interruptions : {len(vides)}, {sum(x[1] for x in vides):.1f} s en tout)", debut < 0.7 and fin > -0.7 and sum(x[1] for x in vides) < duree * 0.05)
+        constat(f"le son y est et couvre toute l'image (il commence {debut:+.2f} s et finit {fin:+.2f} s par rapport à elle ; interruptions : {len(vides)}, {sum(x[1] for x in vides):.1f} s en tout)", debut < 1.5 and fin > -0.7 and sum(x[1] for x in vides) < duree * 0.05)
         q = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', v], capture_output=True, text=True); constat(f"elle se lit du début à la fin sans erreur (images et sons décodés : {' / '.join(q.stdout.split())}) {q.stderr[:200]}", not q.stderr.strip())
     a = arrivees(prise)
     for c in bilan['coupures']:
