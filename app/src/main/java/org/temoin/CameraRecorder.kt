@@ -521,7 +521,7 @@ class CameraRecorder(
                 // Un trou plutôt qu'un décalage, qui finirait par priver tous les morceaux suivants de leur son.
                 val late = nowUs() - (startUs + (frames + n / 2) * 1_000_000L / rate)
                 if (late > bufferUs + 150_000) startUs += late - bufferUs / 2
-                give(n, 10_000)
+                give(n, 100_000) // le micro garde au moins autant en réserve : mieux vaut attendre un encodeur chargé que perdre du son
             }
             // Arrêt : le micro garde encore les derniers instants en réserve (jusqu'à une demi-seconde sur un téléphone chargé). Ils comptent aussi.
             for (i in 1..16) { val n = audioRecord?.read(tmp, 0, tmp.size, AudioRecord.READ_NON_BLOCKING) ?: 0; if (n <= 0) break; give(n, 200_000) }
@@ -530,11 +530,14 @@ class CameraRecorder(
         }
         val muxers = allOuts.map { it.muxer } // son partagé par toutes les sorties (arrière, avant, légère)
         // Une panne du son ne doit jamais arrêter l'app : l'image compte plus. L'encodeur du son est remplacé s'il est perdu.
+        // Prioritaires : sur un téléphone surchargé, une image en moins se voit à peine, un mot en moins s'entend.
+        fun urgent() = runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
         audioThreads += thread(name = "audio-feed") {
+            urgent()
             var next: MediaCodec? = first
             while (next != null) {
                 val aenc: MediaCodec = next
-                val drainer = thread(name = "audio-drain") { drain(aenc, null, muxers) }
+                val drainer = thread(name = "audio-drain") { urgent(); drain(aenc, null, muxers) }
                 runCatching { feed(aenc) }.onFailure { if (running) { Log.w("Temoin", "son", it); onError("Son interrompu : reprise automatique, l'image continue") } }
                 drainer.join(LAST_FRAMES_MS)
                 runCatching { aenc.stop() }; runCatching { aenc.release() }
