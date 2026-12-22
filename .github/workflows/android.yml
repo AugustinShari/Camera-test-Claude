@@ -74,6 +74,12 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      # La 0.9.0, dernière version à clé publique : c'est elle qui est sur les téléphones.
+      - name: Compilation de la 0.9.0
+        run: |
+          git fetch --depth 1 origin df75f6bfe7c6db03637171cb7bd5a414fae7cd90
+          git worktree add ../ancienne df75f6bfe7c6db03637171cb7bd5a414fae7cd90
+          cd ../ancienne && ./gradlew --no-daemon :app:assembleRelease
       - name: Compilation
         run: ./gradlew --no-daemon :app:assembleRelease
       - name: Téléphone virtuel
@@ -82,7 +88,7 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           outils/banc/android-emulateur.sh ${{ matrix.api }}
       - name: Essai
-        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/mise_a_jour.py
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/mise_a_jour.py ../ancienne/app/build/outputs/apk/release/app-release.apk
 
   # Le téléphone et l'ordinateur sur deux réseaux différents, reliés par la vraie app Tailscale (compilée depuis ses sources officielles).
   app-tailscale:

@@ -144,7 +144,73 @@ class SeizedPhoneTest {
         for (i in 1..6) call("PUT", "/Temoin/$s/version-legere/${name(i)}", seg("faux", i)); put(manifest((1..6).map { name(it) to seg("faux", it) }, "light", end = true), "version-legere/manifest.json")
         val x = look(); assertEquals(Assembler.State.COMPLETE, x.state); assertTrue(x.detail, "morceaux inconnus" in x.detail)
         assertEquals(listOf("$s - camera avant, suite non verifiee.mp4", "$s - suite non verifiee.mp4", "$s.mp4"), videos); assertEquals(before, hex(sha(File(r.folder, "Videos/$s.mp4").readBytes())))
-        val report = Verifier(null).verify(dir); assertFalse(report.ok); assertTrue(report.lines.any { it.ok == false && "arrivé après la fin de la prise" in it.detail })
+        // Le rapport le dit, sans rendre la vraie prise suspecte : sinon, il suffirait d'un ajout pour discréditer n'importe quelle preuve.
+        val report = Verifier(null).verify(dir); assertTrue(report.lines.joinToString(), report.ok); assertEquals(2, report.lines.count { it.ok == null && "arrivé après la fin de la prise" in it.detail })
+    }
+
+    /** Aucun fichier envoyé après coup ne peut faire passer une vraie prise pour suspecte, ni bloquer son rapport. */
+    @Test fun nothingSentAfterwardsSpoilsAGenuineReport() {
+        send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertEquals(Assembler.State.COMPLETE, look().state)
+        assertEquals(403, call("PUT", "/Temoin/$s/manifest-zzz.json", "{}".toByteArray()))
+        assertEquals(201, call("PUT", "/Temoin/$s/manifest.tsr", "faux".toByteArray()))
+        assertEquals(201, put(JSONObject().put("segments", JSONArray().put(JSONObject().put("file", "x"))), "manifest-avant.json")) // incohérent : gardé à part
+        assertEquals(201, put(JSONObject().put("segments", 3), "version-legere/manifest.json"))
+        assertEquals(201, put(manifest(hd(1..5), end = true).put("session", "2020-01-01_00-00-00"))); send("faux", 6..6)
+        val report = Verifier(null).verify(dir); assertTrue(report.lines.joinToString("\n"), report.ok); assertFalse(report.stamped)
+        assertTrue("PAS daté" in Verifier.html(report)); assertTrue(report.lines.any { "ignoré" in it.detail }); assertTrue(report.lines.any { "1 morceau(x) inconnu(s) du manifeste final" in it.detail })
+        assertEquals(Assembler.State.COMPLETE, look().state)
+    }
+
+    /** Morceaux présents dans la vidéo mais annoncés par aucun manifeste : le rapport les cite, et ne conclut pas à une preuve complète. */
+    @Test fun piecesNobodyVouchesForAreNamedInTheReport() {
+        send("vrai", 1..3); put(manifest(hd(1..3))); send("faux", 4..5)
+        val x = look(); assertEquals(genuine(1..3) + listOf("faux4", "faux5"), from(x.videos.single())); val v = x.videos.single()
+        var report = Verifier(null).verify(dir); assertEquals(Verifier.Verdict.PARTIAL, report.verdict); assertTrue(report.reasons.joinToString(), report.reasons.any { "2 morceau(x) non couvert(s)" in it }); assertTrue(report.reasons.any { "fin de la prise" in it })
+        assertTrue(report.lines.any { "seg_000004.mp4, seg_000005.mp4" in it.detail && "inchangé(s) depuis" in it.detail })
+        assertTrue(report.lines.any { hex(sha(v.readBytes())) in it.detail && "MODIFIÉE" !in it.detail }) // l'empreinte de la vidéo montrée est dans le rapport
+        v.appendBytes(ByteArray(8)); File(dir, "morceaux/${name(5)}").appendBytes(ByteArray(1)); report = Verifier(null).verify(dir)
+        assertEquals(Verifier.Verdict.ANOMALY, report.verdict); assertTrue(report.lines.any { "MODIFIÉE" in it.detail }); assertTrue(report.lines.any { it.ok == false && "modifié sur cet ordinateur" in it.detail })
+    }
+
+    /** Un manifeste qui désigne un morceau d'un autre dossier ferait contrôler autre chose que ce que montre la vidéo. */
+    @Test fun aManifestCannotPointAtAnotherFolder() {
+        send("vrai", 1..3); send("leger", 1..4); send("faux", 4..4); val files = hd(1..3) + ("version-legere/${name(4)}" to seg("leger", 4))
+        assertEquals(201, put(manifest(files, end = true))); assertFalse(File(dir, "manifest.json").exists()) // rangé à part dès son arrivée
+        File(dir, "manifest.json").writeText(manifest(files, end = true).toString()) // dossier copié d'ailleurs
+        val report = Verifier(null).verify(dir); assertEquals(Verifier.Verdict.ANOMALY, report.verdict); assertTrue(report.lines.any { "entrée inattendue" in it.detail })
+        assertTrue(look().detail, "sans empreinte" in asm.process(s)!!.detail)
+    }
+
+    /** Faux morceaux déposés avant les vrais : le premier arrivé reste dans la vidéo principale, la version conforme au manifeste est gardée à côté, et c'est dit. */
+    @Test fun aContestedPieceIsKeptInBothVersions() {
+        send("vrai", 1..3); send("faux", 4..4); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(4)}", seg("vrai", 4))); send("vrai", 5..5); put(manifest(hd(1..5), end = true))
+        val x = look(); assertEquals(genuine(1..3) + "faux4" + "vrai5", from(x.videos[0])); assertEquals("$s - version contestee.mp4", x.videos[1].name); assertEquals(genuine(1..5), from(x.videos[1]))
+        assertTrue(x.detail, "deux versions" in x.detail); assertEquals("Version contestée", Assembler.title(x.videos, 1))
+        val report = Verifier(null).verify(dir); assertEquals(Verifier.Verdict.ANOMALY, report.verdict); assertTrue(report.lines.any { "correspond, elle, au manifeste" in it.detail })
+    }
+
+    /** Vidéo principale effacée, dates incohérentes : le rapport ne dit plus « complète ». */
+    @Test fun whatIsMissingOrMisdatedIsSaid() {
+        send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertTrue(Verifier(null).verify(dir).ok)
+        File(dir, "morceaux/${name(3)}").delete(); var r1 = Verifier(null).verify(dir); assertEquals(Verifier.Verdict.PARTIAL, r1.verdict); assertTrue(r1.reasons.any { "1 morceau(x) annoncé(s) sur 5" in it })
+        val other = File(dir.parentFile, "2019-01-01_10-00-00"); File(dir, "morceaux/${name(3)}").writeBytes(seg("vrai", 3)); dir.copyRecursively(other)
+        r1 = Verifier(null).verify(other); assertEquals(Verifier.Verdict.PARTIAL, r1.verdict); assertTrue(r1.reasons.any { "nom du dossier" in it }); assertTrue(r1.dates.any { "rien n'est arrivé ici avant" in it })
+    }
+
+    /** Morceau chiffré piégé (en-tête sans fin) : refusé tout de suite, sans remplir la mémoire, et les autres morceaux font la vidéo. */
+    @Test fun aBoobyTrappedPieceDoesNotStopTheOthers() {
+        val id = Age.generate(); asm.identities = listOf(id)
+        for (i in 1..3) assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(i)}.age", enc(seg("vrai", i), id)))
+        val trap = "age-encryption.org/v1\n-> X25519 ".toByteArray() + ByteArray(30_000_000) { 'A'.code.toByte() }
+        assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(4)}.age", trap)); send("faux", 5..5)
+        val x = look(); assertEquals(genuine(1..3) + "faux5", from(x.videos.single())); assertTrue(x.detail, "1 morceau(x) abîmé(s)" in x.detail); assertTrue(x.detail, "en clair, alors que cette prise est chiffrée" in x.detail)
+    }
+
+    /** Dossier reçu d'un inconnu : le rapport n'écrit jamais à travers un lien vers un autre fichier de cet ordinateur. */
+    @Test fun theReportNeverWritesThroughALink() {
+        send("vrai", 1..2); put(manifest(hd(1..2), end = true)); val mine = File(cfg, "important.txt").apply { writeText("à moi") }; val out = File(dir, "rapport-verification.html")
+        java.nio.file.Files.createSymbolicLink(out.toPath(), mine.toPath()); Verifier.write(Verifier(null).verify(dir), out)
+        assertEquals("à moi", mine.readText()); assertTrue("Rapport de vérification" in out.readText()); assertFalse(java.nio.file.Files.isSymbolicLink(out.toPath()))
     }
 
     // ------------------------------------------------------------------ bloquer

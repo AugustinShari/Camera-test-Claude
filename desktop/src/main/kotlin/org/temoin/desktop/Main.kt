@@ -154,8 +154,8 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
                     done("Vérification…")
                     done(runCatching { withContext(Dispatchers.IO) {
                         val rep = Verifier(app.assembler.identities).verify(r.dir); if (rep.sealed) keyForReport = true
-                        val f = File(app.assembler.videosDir.apply { mkdirs() }, "${r.name} - rapport de preuve.html").apply { writeText(Verifier.html(rep)) }
-                        open(f); if (rep.ok) "Preuves intactes. Rapport : ${f.path}" else if (rep.sealed) "Entrez votre clé de secours ci-dessus pour un contrôle complet. Rapport : ${f.path}" else "Anomalies ou éléments manquants : voir le rapport ${f.path}"
+                        val f = File(app.assembler.videosDir.apply { mkdirs() }, "${r.name} - rapport de preuve.html").let { Verifier.write(rep, it) }
+                        open(f); (if (rep.sealed) "Entrez votre clé de secours ci-dessus pour un contrôle complet." else "${rep.title}.") + " Rapport : ${f.path}"
                     } }.getOrElse { "Rapport impossible : ${it.message}" })
                 }
             }) }
@@ -321,8 +321,8 @@ private fun VerifyTab() {
             try {
                 val r = withContext(Dispatchers.IO) { Verifier(id).verify(s, if (decrypt) outDir else null) { msg -> status = msg } }
                 val out = withContext(Dispatchers.IO) {
-                    runCatching { File(s, "rapport-verification.html").apply { writeText(Verifier.html(r)) } }
-                        .getOrElse { File(System.getProperty("user.home"), "rapport-verification-${s.name}.html").apply { writeText(Verifier.html(r)) } }
+                    runCatching { Verifier.write(r, File(s, "rapport-verification.html")) }
+                        .getOrElse { Verifier.write(r, File(System.getProperty("user.home"), "rapport-verification-${s.name}.html")) }
                 }
                 report = r; reportFile = out
                 status = (if (decrypt) "Vidéos déchiffrées dans ${outDir.path}. " else "") + "Rapport : ${out.path}"
@@ -344,7 +344,8 @@ private fun VerifyTab() {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (status.isNotEmpty()) Text(status, fontSize = 13.sp)
         report?.let { r ->
-            Text(if (r.ok) "Aucune modification détectée" else "Anomalies détectées", color = if (r.ok) Color(0xFF7BD88F) else Rec, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(r.title, color = when (r.verdict) { Verifier.Verdict.COMPLETE -> Ok; Verifier.Verdict.ANOMALY -> Rec; else -> Warn }, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            (r.reasons + r.dates).forEach { Text("• $it", fontSize = 13.sp) }
             LazyColumn(Modifier.fillMaxSize()) {
                 items(r.lines) { l ->
                     Row(Modifier.padding(vertical = 4.dp)) {

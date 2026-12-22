@@ -26,6 +26,9 @@ object Age {
     private val b64d = Base64.getDecoder()
     private const val CHUNK = 64 * 1024
     private const val TAG = 16
+    /** Un en-tête réel fait quelques lignes de moins de 80 caractères, une par clé de secours. */
+    private const val MAX_HEADER_LINE = 1024
+    private const val MAX_HEADER_LINES = 256
 
     /** Le fichier est chiffré pour une autre clé. */
     class WrongKeyException : IllegalStateException("Aucune clé ne correspond à ce fichier")
@@ -94,17 +97,20 @@ object Age {
         while (true) {
             val l = readLine(input)
             lines += l
+            // Vérifié avant de lire la suite : un faux fichier sans retour à la ligne remplirait la mémoire.
+            require(lines[0] == "age-encryption.org/v1") { "Pas un fichier age" }
             if (l.startsWith("---")) break
+            require(lines.size < MAX_HEADER_LINES) { "En-tête trop long" }
         }
-        require(lines[0] == "age-encryption.org/v1") { "Pas un fichier age" }
         var fileKey: ByteArray? = null
         var i = 1
         while (!lines[i].startsWith("---")) {
             val args = lines[i].removePrefix("-> ").split(' ')
             val body = StringBuilder(); i++
-            while (true) { val b = lines[i++]; body.append(b); if (b.length < 64) break }
+            while (true) { val b = lines[i++]; require(!b.startsWith("-")) { "En-tête mal formé" }; body.append(b); if (b.length < 64) break }
             if (args[0] == "X25519" && fileKey == null) {
-                val ephPub = b64d.decode(args[1])
+                val ephPub = b64d.decode(args.getOrElse(1) { "" })
+                require(ephPub.size == 32) { "En-tête mal formé" }
                 val shared = ByteArray(32)
                 if (X25519.calculateAgreement(id.secret, 0, ephPub, 0, shared, 0)) {
                     val wrapKey = hkdf(shared, ephPub + id.publicKey, "age-encryption.org/v1/X25519", 32)
@@ -170,7 +176,7 @@ object Age {
 
     private fun readLine(s: InputStream): String {
         val o = ByteArrayOutputStream()
-        while (true) { val c = s.read(); require(c >= 0) { "En-tête tronqué" }; if (c == '\n'.code) break; o.write(c) }
+        while (true) { val c = s.read(); require(c >= 0) { "En-tête tronqué" }; if (c == '\n'.code) break; o.write(c); require(o.size() <= MAX_HEADER_LINE) { "En-tête trop long" } }
         return o.toString(Charsets.US_ASCII.name())
     }
 }

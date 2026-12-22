@@ -19,6 +19,15 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.io.path.createTempDirectory
 
+/** Manifeste cohérent (empreintes enchaînées), comme l'écrit l'app. */
+private fun chained(session: String, vararg sha: String): JSONObject {
+    var chain = ByteArray(32)
+    return JSONObject().put("session", session).put("segments", JSONArray(sha.mapIndexed { i, h ->
+        chain = MessageDigest.getInstance("SHA-256").digest(chain + ByteArray(32) { h.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
+        JSONObject().put("file", "morceaux/seg_%06d.mp4".format(i + 1)).put("sha256", h).put("chain", chain.joinToString("") { "%02x".format(it) })
+    }))
+}
+
 class ReceiverTest {
     /** Client qui n'accepte QUE le certificat dont l'empreinte est attendue (comme le téléphone). */
     private fun client(fp: String): OkHttpClient {
@@ -58,9 +67,10 @@ class ReceiverTest {
             assertEquals("video", File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").readText())
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("seg_000001.mp4.autre-version-") })
             // Manifeste réécrit : l'original reste, le nouveau est gardé à part.
-            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", """{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}"""))
-            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", """{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}"""))
-            assertEquals("""{"segments":[{"file":"morceaux/seg_000001.mp4","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""", File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
+            fun one(x: String) = chained("2026-12-21_10-00-00", x.repeat(64)).toString()
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", one("a")))
+            assertEquals(201, call("PUT", "/Temoin/2026-12-21_10-00-00/manifest.json", one("b")))
+            assertEquals(one("a"), File(r.folder, "Temoin/2026-12-21_10-00-00/manifest.json").readText())
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00").list()!!.any { it.startsWith("manifest.json.autre-version-") })
             assertEquals(405, call("DELETE", "/Temoin/2026-12-21_10-00-00/seg_000001.mp4"))
             assertTrue(File(r.folder, "Temoin/2026-12-21_10-00-00/seg_000001.mp4").exists())
@@ -95,9 +105,8 @@ class ReceiverTest {
             val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_11-00-00"
             fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
                 .method(m, body?.toRequestBody("application/json".toMediaType())).build()).execute().use { it.code }
-            fun manifest(vararg sha: String, end: Long = 0, complete: String? = null) = JSONObject().put("session", "a").put("variant", "full")
-                .put("segments", JSONArray(sha.map { JSONObject().put("file", it).put("sha256", it).put("chain", "c$it") }))
-                .also { j -> if (end > 0) j.put("finishedAtMs", end); complete?.let { j.put("complete", JSONArray().put(JSONObject().put("file", "a.mp4").put("sha256", it))) } }.toString()
+            fun manifest(vararg sha: String, end: Long = 0, complete: String? = null) = chained("2026-12-21_11-00-00", *sha.map { it.repeat(64) }.toTypedArray()).put("variant", "full")
+                .also { j -> if (end > 0) j.put("finishedAtMs", end); complete?.let { j.put("complete", JSONArray().put(JSONObject().put("file", "a.mp4").put("sha256", it.repeat(64)))) } }.toString()
             fun here() = File(r.folder, "$s/manifest.json").readText()
             call("MKCOL", "/Temoin/"); call("MKCOL", "$s/")
             assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(204, call("PUT", "$s/manifest.json", manifest("1", "2")))
@@ -106,8 +115,8 @@ class ReceiverTest {
             assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(201, call("PUT", "$s/manifest.json", manifest("1", "9", "3")))
             assertEquals(manifest("1", "2"), here())
             // Fin de la prise : ensuite, plus rien ne change, même un simple ajout.
-            val final = manifest("1", "2", "3", end = 5, complete = "x"); assertEquals(204, call("PUT", "$s/manifest.json", final))
-            for (forged in listOf(manifest("1", "2", "3", "4", end = 5, complete = "x"), manifest("1", "2", "3", end = 6, complete = "x"), manifest("1", "2", "3", complete = "x"), manifest("1", "2", "3", end = 5, complete = "y")))
+            val final = manifest("1", "2", "3", end = 5, complete = "e"); assertEquals(204, call("PUT", "$s/manifest.json", final))
+            for (forged in listOf(manifest("1", "2", "3", "4", end = 5, complete = "e"), manifest("1", "2", "3", end = 6, complete = "e"), manifest("1", "2", "3", complete = "e"), manifest("1", "2", "3", end = 5, complete = "f")))
                 assertEquals(201, call("PUT", "$s/manifest.json", forged))
             assertEquals(final, here()); assertEquals(204, call("PUT", "$s/manifest.json", final)) // renvoi identique : sans effet
             assertEquals(3, got.count { it == "manifest.json" }); assertEquals(6, got.count { it == "manifest.json.autre-version" })

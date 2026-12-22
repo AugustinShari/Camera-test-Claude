@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Passage de la clé de signature publique à une clé privée, sur un vrai Android, puis fausses mises à jour.
 
-usage : mise_a_jour.py     après : android-emulateur.sh NIVEAU_API, et ./gradlew :app:assembleRelease
+usage : mise_a_jour.py ANCIENNE.apk     (la 0.9.0, signée avec la clé publique)
+après : android-emulateur.sh NIVEAU_API, et ./gradlew :app:assembleRelease
 Refuse un téléphone réel : l'essai désinstalle l'app, donc efface ses vidéos. Les clés sont jetables, créées ici.
 """
 import base64, glob, hashlib, os, re, subprocess, sys, tempfile, time
@@ -38,7 +39,7 @@ def lancer():
 def droit(app): return 'granted=true' in ''.join(re.findall(r'org\.temoin\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: .*', fiche(app)))
 
 if not adb('shell', 'getprop ro.kernel.qemu') and 'ranchu' not in adb('shell', 'getprop ro.hardware'): sys.exit('téléphone réel : essai refusé')
-os.chdir(tempfile.mkdtemp()); adb('root', ok=False); time.sleep(3); adb('wait-for-device')
+ancienne = os.path.abspath(sys.argv[1]); os.chdir(tempfile.mkdtemp()); adb('root', ok=False); time.sleep(3); adb('wait-for-device')
 publique = f'{RACINE}/app/build/outputs/apk/release/app-release.apk'
 secret, prive, empreinte = cle('Essai'); _, pirate, _ = cle('Pirate')
 print(sh(f'{RACINE}/outils/signature/signer.sh', publique, 'nouvelle.apk', env={'CLE_SIGNATURE': secret}))
@@ -46,24 +47,24 @@ print(sh(f'{RACINE}/outils/signature/signer.sh', publique, 'nouvelle.apk', env={
 sh(f'{OUTILS}apksigner', 'rotate', '--out', 'lignee-pirate', '--old-signer', *TEST, '--set-rollback', 'true', '--new-signer', *pirate, '--set-rollback', 'true')
 sh(f'{OUTILS}apksigner', 'sign', *pirate, '--lineage', 'lignee-pirate', '--rotation-min-sdk-version', '30', '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'false', '--out', 'pirate-lignee.apk', publique)
 sh(f'{OUTILS}apksigner', 'sign', *pirate, '--out', 'pirate-seul.apk', publique)
-# Autre app, signée avec l'ancienne clé publique, qui réclame l'autorisation interne de Témoin.
-open('AndroidManifest.xml', 'w').write('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.exemple.voisine"><uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/><uses-permission android:name="org.temoin.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"/><application android:hasCode="false"/></manifest>')
+# Autre app, signée avec l'ancienne clé publique, qui déclare avant elle, et réclame, l'autorisation interne des versions à clé publique :
+# elle ne doit ni bloquer la mise à jour, ni obtenir quoi que ce soit.
+open('AndroidManifest.xml', 'w').write('<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.exemple.voisine"><uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36"/><permission android:name="org.temoin.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" android:protectionLevel="signature"/><uses-permission android:name="org.temoin.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"/><application android:hasCode="false"/></manifest>')
 sh(f'{OUTILS}aapt2', 'link', '--manifest', 'AndroidManifest.xml', '-I', max(glob.glob(f'{SDK}/platforms/android-*/android.jar'), key=os.path.getmtime), '-o', 'voisine0.apk')
 sh(f'{OUTILS}apksigner', 'sign', *TEST, '--out', 'voisine.apk', 'voisine0.apk')
 print(f"Android {adb('shell', 'getprop ro.build.version.release')}", flush=True)
 
 for a in ('org.temoin', 'org.exemple.voisine'): adb('uninstall', a, ok=False)
-constat("version à clé publique installée et ouverte", installer(publique) == 'Success' and lancer())
+constat("0.9.0, à clé publique, installée et ouverte", installer(ancienne) == 'Success' and lancer())
 adb('shell', f'mkdir -p $(dirname {MARQUE}) && echo intact > {MARQUE}'); avant = re.search(r'firstInstallTime=.*', fiche()).group(0)
-installer('voisine.apk'); print(f"      avant : une autre app signée avec la clé publique obtient l'autorisation interne de Témoin : {'oui' if droit('org.exemple.voisine') else 'non'}")
+constat("une autre app, qui déclare l'ancienne autorisation interne de Témoin, est installée à côté", installer('voisine.apk') == 'Success' and droit('org.exemple.voisine'))
 r = installer('nouvelle.apk'); constat(f"la version à clé privée s'installe par-dessus ({r})", r == 'Success')
 constat("rien n'est effacé, et l'app s'ouvre", adb('shell', f'cat {MARQUE}', ok=False) == 'intact' and avant in fiche() and lancer())
 constat("Android reconnaît la clé privée", (lambda c: empreinte[:8] in c or 'Essai' in c)(sh('bash', '-c', f"adb pull $(adb shell pm path org.temoin | head -1 | cut -d: -f2 | tr -d '\\r') installee.apk >/dev/null && {OUTILS}apksigner verify --print-certs installee.apk")))
 for nom, apk in (("signée avec l'ancienne clé publique", publique), ("signée par un inconnu", 'pirate-seul.apk'), ("signée par un inconnu qui se dit héritier de l'ancienne clé", 'pirate-lignee.apk')):
     for opt in ((), ('-d',)):
         r = installer(apk, *opt); constat(f"fausse mise à jour {nom}{' (retour en arrière demandé)' if opt else ''} : refusée ({r})", r.startswith('INSTALL_FAILED'))
-adb('uninstall', 'org.exemple.voisine', ok=False); installer('voisine.apk')
-constat("une autre app signée avec l'ancienne clé n'obtient plus l'autorisation interne", 'org.exemple.voisine' in fiche('org.exemple.voisine') and not droit('org.exemple.voisine'))
+constat("Témoin n'a plus d'autorisation interne qu'une autre app pourrait obtenir ou déclarer avant lui", 'DYNAMIC_RECEIVER' not in fiche())
 adb('shell', 'pm uninstall -k org.temoin', ok=False); r = installer(publique)
 constat(f"désinstallée en gardant les données, puis remplacée par une fausse : refusé ({r})", r != 'Success')
 r = installer('nouvelle.apk'); constat(f"la vraie se réinstalle et retrouve ses données ({r})", r == 'Success' and adb('shell', f'cat {MARQUE}', ok=False) == 'intact' and lancer())

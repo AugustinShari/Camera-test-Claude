@@ -167,7 +167,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private const val SILENCE_S = 45L
         private const val SPACE_RESERVE = 500L * 1024 * 1024
         private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")
-        private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest[\\w-]*\\.(json|tsr)")
+        private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest(-avant)?\\.(json|tsr)")
         /** Sous-dossiers et noms exacts employés par l'app : un nom approchant pourrait se faire passer pour un vrai morceau. */
         private val SUBS = setOf("morceaux", "morceaux-avant", "version-legere", "light")
         private val PIECE = Regex("seg_\\d{6}\\.mp4(\\.age)?|manifest\\.(json|tsr)")
@@ -430,11 +430,17 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val test = f.name == "test-connexion.txt"
         val manifest = f.name.startsWith("manifest") && f.name.endsWith(".json")
         var code = 201; var note = ""; var dst = f
-        if (f.exists()) {
+        fun aside() = File(f.parentFile, "${f.name}$OTHER${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())}")
+        val new = if (manifest) Manifests.read(tmp) ?: return 400 else null
+        val session = generateSequence(f.parentFile) { it.parentFile }.firstOrNull { it.parentFile?.name == ROOT }
+        if (new != null && !(Manifests.sound(new, Manifests.prefix(f.parentFile.name, f.name) ?: return 403) && new.optString("session", session?.name) == session?.name)) {
+            // Jamais écrit par l'app. Gardé pour ne rien perdre, mais il ne compte pas : il rendrait suspecte une vidéo intacte.
+            dst = aside(); note = "  (manifeste incohérent, mis à part)"; log("Attention : manifeste incohérent reçu pour ${f.parentFile.name}, gardé à part")
+        } else if (f.exists()) {
             if (f.length() == bytes && sha256(f).contentEquals(sha)) return 204 // simple renvoi identique (confirmation perdue en route)
             if (test || manifest && continues(f, tmp)) code = 204
             else {
-                dst = File(f.parentFile, "${f.name}$OTHER${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())}")
+                dst = aside()
                 note = "  (contenu différent de l'original, qui reste intact)"
                 log("Attention : contenu différent reçu pour ${f.name}, gardé à part sous ${dst.name} (l'original est intact)")
             }
@@ -449,8 +455,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         runCatching { java.nio.channels.FileChannel.open(f.parentFile.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } }
         // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier.
         if (!test) runCatching {
-            val session = generateSequence(f.parentFile) { it.parentFile }.first { it.parentFile?.name == ROOT }
-            File(session, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(java.util.Locale.ROOT,
+            File(session!!, JOURNAL).appendText("%s\t%s\t%d octets\tsha256=%s\tdepuis %s%s\n".format(java.util.Locale.ROOT,
                 java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), dst.relativeTo(session).invariantSeparatorsPath, bytes,
                 sha.joinToString("") { "%02x".format(it) }, from, note))
         }

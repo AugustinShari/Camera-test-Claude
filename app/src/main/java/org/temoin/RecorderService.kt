@@ -101,7 +101,9 @@ class RecorderService : Service() {
         ServiceCompat.startForeground(this, NOTIF_ID, notification(RECORDING, true), types)
         UploadJob.schedule(this) // si l'app est tuée ou le téléphone redémarré, l'envoi reprendra sans l'utilisateur
 
-        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date())
+        // Fin de nom tirée au sort : quelqu'un d'autre, relié au même ordinateur, ne peut pas deviner le dossier d'une prise en cours et y déposer de faux morceaux avant les vrais.
+        val rng = java.security.SecureRandom()
+        val name = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date()) + "_" + (1..8).map { "abcdefghjkmnpqrstuvwxyz23456789".let { a -> a[rng.nextInt(a.length)] } }.joinToString("")
         val dir = File(sessionsRoot(this), name).apply { mkdirs() }
         val segDir = File(dir, SEG_DIR).apply { mkdirs() }
         val lightDir = File(dir, LIGHT_DIR)

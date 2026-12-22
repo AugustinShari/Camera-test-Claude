@@ -124,11 +124,13 @@ class Assembler(
         var at = 0L
         val end get() = at + durationUs
         var plain: File? = null
+        /** Autre contenu, arrivé ensuite sous le même nom, et qui est, lui, conforme au manifeste. */
+        var rival: File? = null
         var verified = false
     }
     private class Whole(val file: File, val sha: String)
     /** Une suite de morceaux (HD ou légère) et ce que son manifeste en dit. [late] : morceaux inconnus, arrivés après la fin annoncée. */
-    private class Track(val pieces: List<Piece>, val late: List<Piece>, val expected: Int, val finished: Boolean, val whole: List<Whole>?) {
+    private class Track(val pieces: List<Piece>, val late: List<Piece>, val expected: Int, val finished: Boolean, val whole: List<Whole>?, /** Annoncée comme chiffrée par le téléphone. */ val sealed: Boolean = false) {
         /** Tout est arrivé et le téléphone a annoncé la fin. */
         val complete get() = finished && expected > 0 && pieces.count { it.sha != null } == expected
         val missing get() = expected - pieces.count { it.sha != null }
@@ -140,8 +142,8 @@ class Assembler(
     private fun track(dir: File, manifest: String, sub: String, journal: Journal, wholes: Boolean): Track {
         val j = Manifests.read(File(dir, manifest))
         val segs = j?.optJSONArray("segments"); val whole = j?.optJSONArray("complete")
-        val listed = HashMap<String, Pair<Int, JSONObject>>()
-        for (i in 0 until (segs?.length() ?: 0)) segs!!.optJSONObject(i)?.let { listed.putIfAbsent(it.optString("file").substringAfterLast('/'), i to it) }
+        val listed = HashMap<String, Pair<Int, JSONObject>>(); val prefix = if ('/' in manifest) "" else "$sub/" // même règle que le rapport de preuve
+        for (i in 0 until (segs?.length() ?: 0)) segs!!.optJSONObject(i)?.let { e -> e.optString("file").takeIf { Manifests.isPiece(it, prefix) }?.let { listed.putIfAbsent(it.removePrefix(prefix), i to e) } }
         val closed = j?.has("finishedAtMs") == true
         val late = ArrayList<Piece>(); val pieces = ArrayList<Piece>()
         File(dir, sub).listFiles().orEmpty().mapNotNull { f -> PIECE.matchEntire(f.name)?.let { m -> m.groupValues[1].toInt() to f } }
@@ -169,7 +171,7 @@ class Assembler(
             val n = c.getString("file").substringAfterLast('/')
             listOf(File(dir, n), File(dir, "$n.age")).firstOrNull { it.isFile }?.let { Whole(it, c.optString("sha256")) }
         }.let { l -> if (l.any { it == null }) null else l.filterNotNull() }
-        return Track(pieces, late, listed.size, closed || (whole?.length() ?: 0) > 0, w)
+        return Track(pieces, late, listed.size, closed || (whole?.length() ?: 0) > 0, w, j?.optString("encrypted")?.startsWith("age") == true)
     }
 
     // ------------------------------------------------------------------ décision et assemblage
@@ -179,7 +181,7 @@ class Assembler(
         val dir = File(root, name)
         if (!dir.isDirectory || name.startsWith(".")) { known.remove(name); return null }
         val journal = Journal(dir)
-        val lightDir = if (File(dir, "version-legere").isDirectory || !File(dir, "light").isDirectory) "version-legere" else "light"
+        val lightDir = Manifests.lightDir(dir)
         val hd = track(dir, "manifest.json", "morceaux", journal, wholes = true)
         val light = track(dir, "$lightDir/manifest.json", lightDir, journal, wholes = false)
             .let { if (journal.unknownAtTheEnd("$lightDir/")) it.foreign() else it }
@@ -248,7 +250,7 @@ class Assembler(
     private class Plan(val mode: Mode, val hd: Track, val light: Track, val front: Track, val whole: List<Whole>?, val frontWhole: List<Whole>?, val encrypted: Boolean, val journal: Journal)
 
     /** [sealed] : morceaux chiffrés qu'aucune clé saisie n'ouvre ; [opened] : morceaux déchiffrés. */
-    private class Notes { var bad = 0; var unsigned = 0; var disputed = 0; var checked = 0; var fromLight = 0; var gaps = 0; var sealed = 0; /** Vidéo rangée à côté de la principale. */ var aside: String? = null; var lightFirst = false; var opened = 0; val late = ArrayList<String>() }
+    private class Notes { val contested = ArrayList<String>(); var rivals = 0; var clear = 0; var unproven = 0; var bad = 0; var unsigned = 0; var disputed = 0; var checked = 0; var fromLight = 0; var gaps = 0; var sealed = 0; /** Vidéo rangée à côté de la principale. */ var aside: String? = null; var lightFirst = false; var opened = 0; val late = ArrayList<String>() }
 
     private fun assemble(name: String, plan: Plan, saved: Saved?, ready: Saved?, signature: String, rec: (State, String, List<File>, Long) -> Recording): Recording {
         val hd = plan.hd; val light = plan.light; val front = plan.front
@@ -267,6 +269,7 @@ class Assembler(
             fun tick() { step++; if (step % 10 == 0) known.computeIfPresent(name) { _, r -> r.copy(progress = (step.toFloat() / steps).coerceAtMost(1f) * 0.6f) } }
             val results = ArrayList<Mp4Join.Output>(); val aside = ArrayList<Mp4Join.Output>()
 
+            val sealedByPhone = plan.encrypted || hd.sealed || light.sealed || front.sealed
             /** Morceau prêt à être recollé : empreinte contrôlée, déchiffré si besoin, lisible. Sinon faux, et compté. */
             fun usable(p: Piece, tag: String): Boolean {
                 tick(); var sealed = false
@@ -276,6 +279,10 @@ class Assembler(
                     // Contredit par un manifeste arrivé après lui : c'est le manifeste qui est suspect, si le morceau n'a pas changé depuis son arrivée.
                     val kept = !match && i == 0 && p.trusted != null && p.trusted == (if (p.locked) sha256(f) else sha)
                     if (!match && !kept || runCatching { Mp4Join.probe(plain) }.isFailure) continue
+                    if (kept) p.rival = p.files.drop(1).filter { (".mp4.age" in it.name) == p.locked }.withIndex().firstNotNullOfOrNull { (k, o) ->
+                        open(o, File(work, "$tag-${p.index}-rival-$k.mp4")) {}?.takeIf { it.second == p.sha && runCatching { Mp4Join.probe(it.first) }.isSuccess }?.first
+                    }?.also { notes.rivals++ }
+                    if (sealedByPhone && ".mp4.age" !in f.name) notes.clear++
                     if (kept) notes.disputed++ else if (p.sha == null) notes.unsigned++ else { notes.checked++; p.verified = true }
                     if (plain !== f) notes.opened++
                     p.plain = plain; return true
@@ -303,7 +310,7 @@ class Assembler(
                     val parts = whole.mapIndexed { i, x -> open(x.file, File(work, "entier-$i.mp4")) { notes.sealed++ }?.takeIf { x.sha.isEmpty() || it.second == x.sha }?.first }
                     if (parts.isNotEmpty() && parts.all { it != null && runCatching { Mp4Join.probe(it) }.isSuccess }) {
                         whole.indices.forEach { i -> if (parts[i] !== whole[i].file) notes.opened++ }
-                        notes.checked += parts.size; return if (join(parts.map { Mp4Join.Piece(it!!) }, file)) State.COMPLETE else State.PARTIAL
+                        whole.forEach { if (it.sha.length == 64) notes.checked++ else notes.unproven++ }; return if (join(parts.map { Mp4Join.Piece(it!!) }, file)) State.COMPLETE else State.PARTIAL
                     }
                 }
                 val lights = fallback?.pieces.orEmpty()
@@ -342,7 +349,15 @@ class Assembler(
             if (plan.encrypted && notes.opened == 0 && notes.sealed > 0) return rec(State.LOCKED, "Cette vidéo est chiffrée avec une autre clé de secours.", previous, saved?.durationMs ?: 0)
             if (q == null && front.pieces.isEmpty() && listOf(hd, light, front).all { it.late.isEmpty() }) throw IOException("aucun morceau utilisable")
             val main = results.sumOf { it.durationMs }; results += aside
+            /** Deux contenus pour un même morceau : le premier arrivé, et celui que le manifeste annonce. Rien ne dit d'ici lequel est vrai : les deux vidéos sont gardées. */
+            fun contested(t: Track, file: String) {
+                if (t.pieces.none { it.rival != null }) return
+                try { join(t.pieces.filter { it.plain != null }.map { Mp4Join.Piece(it.rival ?: it.plain!!, it.startUs) }, file, into = aside.also { it.clear() }); results += aside; notes.contested += file }
+                catch (e: IOException) { log("$name : version contestée illisible, laissée de côté (${e.message})") }
+            }
+            contested(if (hd.pieces.any { it.plain != null }) hd else light, "$name$CONTESTED")
             val qf = if (front.pieces.isNotEmpty() || plan.frontWhole != null) camera(front, plan.frontWhole, null, "$name - camera avant.mp4", Mode.REST) ?: State.PARTIAL else null
+            contested(front, "$name - camera avant, version contestee.mp4")
             leftovers(hd, light, "$name - suite non verifiee.mp4"); leftovers(front, null, "$name - camera avant, suite non verifiee.mp4")
             notes.gaps = results.sumOf { it.gaps }
             val state = if (q == null || q == State.COMPLETE && qf != null && qf != State.COMPLETE) State.PARTIAL else q
@@ -354,7 +369,7 @@ class Assembler(
             }
             val detail = describe(state, notes, hd, light, results)
             val published = publish(name, results.map { it.file }, saved)
-            Saved(signature, state, detail, main, published.map { Saved.Out(it.name, it.length()) }, listOf(hd, light, front).map { it.pieces.size }, listOf(hd, light, front).sumOf { it.late.size }).write(File(stateDir.apply { mkdirs() }, "$name.json"), notes)
+            Saved(signature, state, detail, main, published.map { Saved.Out(it.name, it.length(), sha256(it)) }, listOf(hd, light, front).map { it.pieces.size }, listOf(hd, light, front).sumOf { it.late.size }).write(File(stateDir.apply { mkdirs() }, "$name.json"), notes)
             tried[name] = keys // seulement une fois la vidéo faite : ouverte dans un lecteur, ou disque plein, la même clé doit resservir
             slowdown[name] = (System.nanoTime() - t0) / 1_000_000
             log("$name : ${published.size.let { if (it == 1) "vidéo assemblée" else "$it vidéos assemblées" }} (${span(main)}). $detail")
@@ -373,6 +388,7 @@ class Assembler(
             catch (e: Age.WrongKeyException) { wrong++ }
             catch (e: IOException) { throw e } // disque : à signaler, pas à confondre avec un morceau abîmé
             catch (e: Exception) { break }     // contenu altéré : le chiffrement le détecte
+            catch (e: OutOfMemoryError) { break } // piégé pour remplir la mémoire : un morceau perdu, pas toute la vidéo
         }
         tmp.delete(); if (wrong == identities.size) sealed()
         return null
@@ -387,7 +403,7 @@ class Assembler(
 
     private fun describe(state: State, n: Notes, hd: Track, light: Track, outs: List<Mp4Join.Output>): String = buildString {
         append(when (state) {
-            State.COMPLETE -> "Vidéo complète, empreintes vérifiées."
+            State.COMPLETE -> if (n.unproven > 0) "Vidéo complète d'après le téléphone, mais sans empreinte pour la contrôler." else "Vidéo complète, empreintes vérifiées."
             State.LIGHT -> lightText(hd)
             else -> if (hd.complete && n.fromLight > 0) "La haute qualité, annoncée comme terminée, ne montre pas toute la prise."
                 else if (hd.finished) "Vidéo incomplète" + (if (hd.missing > 0) " : ${hd.missing} morceau(x) sur ${hd.expected} pas encore arrivé(s)." else ".")
@@ -403,9 +419,11 @@ class Assembler(
         if (n.bad > 0) append(" Attention : ${n.bad} morceau(x) abîmé(s) ou modifié(s), écarté(s).")
         if (n.sealed > 0) append(if (identities.isEmpty()) " ${n.sealed} morceau(x) chiffré(s) : entrez votre clé de secours pour les ajouter." else " ${n.sealed} morceau(x) chiffré(s) avec une autre clé, laissé(s) de côté.")
         if (n.disputed > 0) append(" Attention : ${n.disputed} morceau(x) contredit(s) par un manifeste arrivé après eux ; gardé(s), car inchangé(s) depuis leur arrivée ici.")
+        if (n.contested.isNotEmpty()) append(" ${n.rivals} de ces morceaux existent en deux versions : rien ne dit d'ici laquelle est vraie ; l'autre, celle que le manifeste annonce, est dans « ${n.contested.joinToString(" » et « ")} ».")
+        if (n.clear > 0) append(" Attention : ${n.clear} morceau(x) arrivé(s) en clair, alors que cette prise est chiffrée : ils ne viennent peut-être pas de votre téléphone.")
         if (n.unsigned > 0) append(" ${n.unsigned} morceau(x) sans empreinte de contrôle (" + (if (hd.finished) "absent(s) du manifeste final)." else "manifeste pas encore arrivé)."))
         if (n.late.isNotEmpty()) append(" Attention : des morceaux inconnus sont arrivés après la fin de la prise ; ils sont à part, dans « ${n.late.joinToString(" » et « ")} ».")
-        if (outs.size > 1 && state == State.COMPLETE && outs.none { it.file.name.contains("camera avant") || it.file.name.contains("suite non") }) append(" En ${outs.size} parties : la caméra a été changée pendant la prise.")
+        if (outs.size > 1 && state == State.COMPLETE && outs.none { it.file.name.contains("camera avant") || it.file.name.contains("suite non") || it.file.name.contains("contestee") }) append(" En ${outs.size} parties : la caméra a été changée pendant la prise.")
     }
 
     /**
@@ -443,7 +461,7 @@ class Assembler(
     /** Mémoire d'un assemblage : ce qui a été utilisé et produit. */
     private class Saved(val signature: String, val state: State, val detail: String, val durationMs: Long, val outputs: List<Out>, /** Morceaux présents alors : HD, légers, caméra avant. */ val counts: List<Int>, val late: Int,
                         /** Fichiers en cours de mise en place dans le dossier Videos. */ val pending: List<Out> = emptyList(), /** Morceaux restés fermés, faute de la bonne clé. */ val sealed: Int = 0) {
-        class Out(val name: String, val size: Long)
+        class Out(val name: String, val size: Long, val sha: String? = null)
         fun write(f: File, n: Notes) {
             val j = JSONObject().put("signature", signature).put("etat", state.name).put("detail", detail).put("dureeMs", durationMs)
                 .put("videos", list(outputs)).also { if (pending.isNotEmpty()) it.put("enCours", list(pending)) }
@@ -453,8 +471,8 @@ class Assembler(
             val tmp = File(f.path + ".tmp"); tmp.writeText(j.toString(2)); Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
         companion object {
-            private fun list(l: List<Out>) = JSONArray(l.map { JSONObject().put("fichier", it.name).put("octets", it.size) })
-            private fun list(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { Out(it.getString("fichier"), it.getLong("octets")) }
+            private fun list(l: List<Out>) = JSONArray(l.map { JSONObject().put("fichier", it.name).put("octets", it.size).putOpt("sha256", it.sha) })
+            private fun list(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { Out(it.getString("fichier"), it.getLong("octets"), it.optString("sha256").ifEmpty { null }) }
             fun read(f: File): Saved? = runCatching {
                 val j = JSONObject(f.readText())
                 Saved(j.getString("signature"), State.valueOf(j.getString("etat")), j.getString("detail"), j.getLong("dureeMs"),
@@ -468,13 +486,16 @@ class Assembler(
         /** Sans accent : certains systèmes sans réglage de langue (petits serveurs) refusent les noms accentués. */
         const val VIDEOS = "Videos"
         private const val STATE = ".temoin"
+        /** Vidéos produites pour la prise [name], et leur empreinte notée à la fin de l'assemblage. */
+        internal fun outputs(videos: File, name: String): List<Pair<File, String?>> = Saved.read(File(File(videos, STATE), "$name.json"))?.outputs.orEmpty().map { File(videos, it.name) to it.sha }
         private const val WORK = ".en-cours-"
         /** Fins de nom des vidéos rangées à côté de la principale. */
         const val HD_ASIDE = " - haute qualite, incomplete.mp4"
         const val LIGHT_ASIDE = " - version legere.mp4"
+        const val CONTESTED = " - version contestee.mp4"
         private const val FRAME_US = 33_333L
         /** Noms exacts écrits par l'app : « seg_4.mp4 » ne peut pas passer pour « seg_000004.mp4 ». */
-        private val PIECE = Regex("seg_(\\d{6})\\.mp4(\\.age)?(${Regex.escape(Receiver.OTHER)}.*)?")
+        internal val PIECE = Regex("seg_(\\d{6})\\.mp4(\\.age)?(${Regex.escape(Receiver.OTHER)}.*)?")
         /** Position ou durée la plus grande possible : une semaine. */
         private const val MAX_US = 604_800_000_000L
 
@@ -482,6 +503,7 @@ class Assembler(
         fun title(videos: List<File>, i: Int): String {
             fun kind(f: File) = when {
                 "suite non verifiee" in f.name -> "Suite non vérifiée"
+                "version contestee" in f.name -> "Version contestée"
                 "camera avant" in f.name -> "Caméra avant"
                 "haute qualite" in f.name -> "Haute qualité (incomplète)"
                 "version legere" in f.name -> "Version légère"
