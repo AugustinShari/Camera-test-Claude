@@ -103,6 +103,7 @@ class CameraRecorder(
     companion object {
         /** Attente maximale des dernières images à l'arrêt (un téléphone chargé a du retard d'encodage). */
         private const val LAST_FRAMES_MS = 3_000L
+        private const val MUTE_US = 6_000_000L
         /** Sans aucune image pendant ce temps, la caméra est rouverte. */
         private const val QUIET_NS = 8_000_000_000L
         /** Place laissée libre sur le téléphone : la pleine qualité s'arrête la première, la version légère continue. */
@@ -255,6 +256,7 @@ class CameraRecorder(
         override fun run() {
             if (!running) return
             val now = System.nanoTime()
+            if (now / 1000 - lastSoundUs > MUTE_US) onError("Son interrompu : l'image continue")
             for (u in units) {
                 val outs = u.outs.filter { it.alive }
                 if (outs.isEmpty() || (u.device == null && !u.opening)) continue // déjà en cours de réparation
@@ -303,7 +305,7 @@ class CameraRecorder(
                 onError("Encodeur vidéo repris par le téléphone : relance automatique…")
                 u.generation++; runCatching { u.session?.close() }; u.session = null
                 o.muxer.encoderLost()
-                runCatching { dead.release() }; runCatching { o.surface.release() }
+                val s = o.surface; quickly { runCatching { dead.release() }; s.release() }
             }
             o.failures++
             runCatching { startEncoder(o.mime, o.size, o.bitsPerPixel) }.onSuccess { (c, s) -> o.codec = c; o.surface = s; o.alive = true; startDrain(o) }
@@ -433,10 +435,9 @@ class CameraRecorder(
     }
 
     private fun stopOut(o: VideoOut) {
-        runCatching { o.codec.signalEndOfInputStream() }
+        quickly { o.codec.signalEndOfInputStream() }
         o.drainer?.join(LAST_FRAMES_MS)
-        runCatching { o.codec.stop() }; runCatching { o.codec.release() }
-        runCatching { o.surface.release() }
+        quickly { runCatching { o.codec.stop() }; runCatching { o.codec.release() }; o.surface.release() }
         val p = o.muxer.finish()
         synchronized(frontParts) { frontParts += p }
     }
@@ -485,7 +486,7 @@ class CameraRecorder(
             try { c.configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); c.start(); return c } catch (e: Exception) { c.release(); throw e }
         }
         val first = try { encoder() } catch (e: Exception) { rec.release(); noAudio(); return }
-        audioRecord = rec
+        audioRecord = rec; lastSoundUs = nowUs()
         runCatching { rec.startRecording() }
         val bufferUs = minBuf * 4L / 2 * 1_000_000 / rate // ce que le micro peut garder d'avance quand le téléphone est chargé
         fun feed(aenc: MediaCodec) {
@@ -514,6 +515,8 @@ class CameraRecorder(
                     startUs = maxOf(nowUs(), startUs + frames * 1_000_000L / rate); frames = 0
                     continue
                 }
+                if (nowUs() - lastSoundUs > MUTE_US) onError(null)
+                lastSoundUs = nowUs()
                 // Le micro n'a rien donné pendant un moment (appel, oreillette, téléphone surchargé) : recaler le son sur l'heure réelle.
                 // Un trou plutôt qu'un décalage, qui finirait par priver tous les morceaux suivants de leur son.
                 val late = nowUs() - (startUs + (frames + n / 2) * 1_000_000L / rate)
@@ -549,6 +552,9 @@ class CameraRecorder(
     }
 
     private fun nowUs() = System.nanoTime() / 1000
+
+    /** Dernier bloc reçu du micro. Sans micro du tout, l'utilisateur est déjà prévenu : pas de surveillance. */
+    @Volatile private var lastSoundUs = Long.MAX_VALUE
 
     /** Correction d'horloge des images ([clockShift]), commune à toutes les sorties pour que HD et version légère restent calées. */
     private var shiftUs: Long? = null
@@ -602,6 +608,15 @@ class CameraRecorder(
         }
     }
 
+    /**
+     * Appel à Android qui peut ne jamais revenir, quand le service du son, de la vidéo ou de la caméra est mort (constaté sur Android 11 : la prise ne
+     * se terminait jamais). Au-delà de [ms], continuer sans lui.
+     */
+    private fun quickly(ms: Long = 2_000, block: () -> Unit) {
+        val t = thread(isDaemon = true, name = "fermeture") { runCatching(block) }
+        t.join(ms); if (t.isAlive) Log.w("Temoin", "un service d'Android ne répond plus : fermeture sans l'attendre")
+    }
+
     /** Arrête tout ; renvoie les parties valides des fichiers complets (toutes caméras). */
     private var stopped = false
 
@@ -610,14 +625,14 @@ class CameraRecorder(
         if (stopped) return emptyList()
         stopped = true
         running = false
-        units.forEach { u -> u.closing = true; runCatching { u.session?.stopRepeating(); u.session?.close() }; runCatching { u.device?.close() } }
-        allOuts.forEach { runCatching { it.codec.signalEndOfInputStream() } }
-        runCatching { audioRecord?.stop() } // libère le fil du son s'il attend le micro
+        units.forEach { u -> u.closing = true; quickly { runCatching { u.session?.stopRepeating(); u.session?.close() }; u.device?.close() } }
+        allOuts.forEach { quickly { it.codec.signalEndOfInputStream() } }
+        val mic = audioRecord; quickly { mic?.stop() } // libère le fil du son s'il attend le micro
         // Les fils de vidage s'arrêtent d'eux-mêmes une fois la dernière image et le dernier son écrits.
         val limit = System.nanoTime() + LAST_FRAMES_MS * 1_000_000
         (allOuts.mapNotNull { it.drainer } + audioThreads).forEach { it.join(((limit - System.nanoTime()) / 1_000_000).coerceAtLeast(1)) }
-        runCatching { audioRecord?.release() }
-        allOuts.forEach { o -> runCatching { o.codec.stop() }; runCatching { o.codec.release() }; runCatching { o.surface.release() } }
+        quickly { mic?.release(); if (audioRecord !== mic) audioRecord?.release() }
+        allOuts.forEach { o -> quickly { runCatching { o.codec.stop() }; runCatching { o.codec.release() }; o.surface.release() } }
         val parts = allOuts.flatMap { it.muxer.finish() } + synchronized(frontParts) { frontParts.toList() }
         units.clear(); allOuts.clear(); light = null; audioRecord = null
         camThread.quitSafely()

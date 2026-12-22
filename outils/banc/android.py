@@ -105,7 +105,7 @@ def pannes(constat):
                 [x['file'] for x in q.get('segments', []) if not any(os.path.exists(f"{base}/{d}{x['file']}") for d in ('', 'version-legere/'))])
         print('       arrivés :', sorted(os.path.relpath(f2, base) for f2 in glob.glob(f'{base}/**/*', recursive=True))); print('       fiche :', json.dumps(e, ensure_ascii=False)[:1500])
     v = [x['fichier'] for x in e.get('videos', [])]
-    constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", e.get('etat') in ('COMPLETE', 'PARTIAL') and v and e['dureeMs'] / 1000 > voulu)
+    constat(f"l'ordinateur en fait une vidéo principale ({e.get('etat')} : {e.get('detail')}) {v}", all(manifeste(prise, q).get('finishedAtMs') for q in ('manifest.json', 'version-legere/manifest.json')) and v and e['dureeMs'] / 1000 > voulu)
     time.sleep(1); lc.terminate(); f.close(); j = lire(jl); constat("aucun plantage de l'app pendant ces pannes", not plante(j))
     for l in re.findall(r' Temoin *: (.*)', j)[:30]: print('      ' + l[:200])
 
