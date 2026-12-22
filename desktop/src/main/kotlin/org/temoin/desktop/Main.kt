@@ -146,7 +146,7 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
                 scope.launch {
                     done("Vérification…")
                     done(runCatching { withContext(Dispatchers.IO) {
-                        val rep = Verifier(app.assembler.identities.firstOrNull()).verify(r.dir)
+                        val rep = Verifier(app.assembler.identities).verify(r.dir)
                         val f = File(app.assembler.videosDir.apply { mkdirs() }, "${r.name} - rapport de preuve.html").apply { writeText(Verifier.html(rep)) }
                         open(f); if (rep.ok) "Preuves intactes. Rapport : ${f.path}" else "Anomalies ou éléments manquants : voir le rapport ${f.path}"
                     } }.getOrElse { "Rapport impossible : ${it.message}" })

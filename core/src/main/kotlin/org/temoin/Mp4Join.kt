@@ -22,6 +22,11 @@ import kotlin.math.abs
  * par piste, un nouveau fichier commence alors (rare ; l'app fait tout pour l'éviter).
  */
 object Mp4Join {
+    /** Images ou sons d'une piste : plus de 48 h à 60 images par seconde. */
+    private const val MAX_SAMPLES = 12_000_000
+    /** Durée d'une piste : une semaine, en secondes. */
+    private const val MAX_S = 604_800L
+
     /** Un morceau ; [startUs] = position dans la prise (manifeste), null = juste après le précédent. */
     class Piece(val file: File, val startUs: Long? = null)
 
@@ -138,7 +143,7 @@ object Mp4Join {
                     if (size == 1L) { size = raf.readLong(); head = 16 } else if (size == 0L) size = len - pos
                     if (size < head || pos + size > len) throw IOException("${f.name} : fichier tronqué ($t)")
                     when (t) {
-                        "moov" -> { if (size > 512L * 1024 * 1024) throw IOException("${f.name} : index trop grand"); raf.seek(pos + head); moov = ByteArray((size - head).toInt()).also { raf.readFully(it) } }
+                        "moov" -> { if (size > 256L * 1024 * 1024) throw IOException("${f.name} : index trop grand"); raf.seek(pos + head); moov = ByteArray((size - head).toInt()).also { raf.readFully(it) } }
                         "moof" -> throw IOException("${f.name} : MP4 fragmenté non pris en charge")
                     }
                     pos += size
@@ -176,6 +181,8 @@ object Mp4Join {
                 val stsz = stbl.first { it.type == "stsz" }
                 val uniform = b.getInt(stsz.body + 4); val n = b.getInt(stsz.body + 8)
                 if (n == 0) return null // piste vide (micro coupé tout de suite)
+                // Fichier fabriqué pour nuire : des tailles annoncées sans rapport avec le fichier rempliraient la mémoire ou le disque.
+                if (n !in 1..MAX_SAMPLES || uniform < 0 || uniform > 0 && n > 1_000_000 || n > fileLen) throw IOException("${f.name} : index incohérent")
                 val sizes = if (uniform != 0) IntArray(n) { uniform } else IntArray(n) { b.getInt(stsz.body + 12 + 4 * it) }
                 // Positions (stsc + stco/co64)
                 val stsc = stbl.first { it.type == "stsc" }
@@ -191,14 +198,16 @@ object Mp4Join {
                     for (k in 0 until per) { if (s >= n) break; offsets[s] = o; desc[s] = di; o += sizes[s]; s++ }
                 }
                 if (s != n) throw IOException("${f.name} : index incohérent")
-                for (i in 0 until n) if (offsets[i] + sizes[i] > fileLen) throw IOException("${f.name} : données tronquées")
+                for (i in 0 until n) if (sizes[i] < 0 || offsets[i] < 0 || offsets[i] + sizes[i] > fileLen) throw IOException("${f.name} : données tronquées")
+                if (sizes.sumOf { it.toLong() } > fileLen) throw IOException("${f.name} : index incohérent")
                 // Durées
                 val stts = stbl.first { it.type == "stts" }
                 val dts = LongArray(n); val dur = IntArray(n)
                 var i = 0; var t0 = 0L
                 for (k in 0 until b.getInt(stts.body + 4)) {
-                    val cnt = b.getInt(stts.body + 8 + 8 * k); val d = b.getInt(stts.body + 12 + 8 * k)
-                    repeat(cnt) { if (i < n) { dts[i] = t0; dur[i] = d; t0 += d.toLong() and 0xFFFFFFFFL; i++ } }
+                    if (i >= n) break
+                    val cnt = b.getInt(stts.body + 8 + 8 * k).toLong() and 0xFFFFFFFFL; val d = b.getInt(stts.body + 12 + 8 * k)
+                    repeat(minOf(cnt, (n - i).toLong()).toInt()) { dts[i] = t0; dur[i] = d; t0 += d.toLong() and 0xFFFFFFFFL; i++ }
                 }
                 while (i < n) { dts[i] = t0; dur[i] = 0; i++ }
                 if (n > 1 && dur[n - 1] == 0) dur[n - 1] = dur[n - 2] // certains téléphones laissent une durée nulle à la dernière image
@@ -208,8 +217,9 @@ object Mp4Join {
                     signed = b.get(x.body).toInt() == 1
                     val out = IntArray(n); var j = 0
                     for (k in 0 until b.getInt(x.body + 4)) {
-                        val cnt = b.getInt(x.body + 8 + 8 * k); val v = b.getInt(x.body + 12 + 8 * k)
-                        repeat(cnt) { if (j < n) out[j++] = v }
+                        if (j >= n) break
+                        val cnt = b.getInt(x.body + 8 + 8 * k).toLong() and 0xFFFFFFFFL; val v = b.getInt(x.body + 12 + 8 * k)
+                        repeat(minOf(cnt, (n - j).toLong()).toInt()) { out[j++] = v }
                     }
                     out
                 }
@@ -231,8 +241,11 @@ object Mp4Join {
                 val stsd = stbl.first { it.type == "stsd" }
                 val entries = boxes(b, stsd.body + 8, stsd.end).map { raw(it) }
                 if (entries.isEmpty() || desc.any { it !in entries.indices }) throw IOException("${f.name} : description du codec illisible")
-                return Track(type, ts, matrix, w, h, lang, raw(hdlr), raw(minf.first { it.type == "vmhd" || it.type == "smhd" }), raw(minf.first { it.type == "dinf" }),
+                val track = Track(type, ts, matrix, w, h, lang, raw(hdlr), raw(minf.first { it.type == "vmhd" || it.type == "smhd" }), raw(minf.first { it.type == "dinf" }),
                     entries, entries.map { codecKey(it) }, desc, sizes, offsets, dts, dur, cts, signed, sync, shift)
+                // Durée absurde : les morceaux suivants seraient repoussés à la fin des temps.
+                if (dur.any { it < 0 } || track.shownFrom < -MAX_S * ts || track.shownTo > MAX_S * ts || abs(shift) > MAX_S * 1_000_000) throw IOException("${f.name} : durée incohérente")
+                return track
             }
         }
     }

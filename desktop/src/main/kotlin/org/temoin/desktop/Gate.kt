@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
  * en limitant leur nombre PAR APPAREIL. Sans lui, un seul appareil hostile sur le Wi-Fi occupait toutes les places et empêchait le
  * téléphone de se connecter (défaut trouvé sur le banc d'essai). Il ne déchiffre rien : le secret reste entre le téléphone et le serveur.
  */
-class Gate(port: Int, private val target: Int, private val log: (String) -> Unit) : Closeable {
+class Gate(port: Int, private val target: Int, private val strangers: Int = OTHERS, private val log: (String) -> Unit) : Closeable {
     private val front = ServerSocket().apply { bind(InetSocketAddress(port), 512) }
     private val here = InetAddress.getLoopbackAddress()
     private val origins = ConcurrentHashMap<Int, String>()
@@ -49,7 +49,7 @@ class Gate(port: Int, private val target: Int, private val log: (String) -> Unit
         if (devices.size > 2000) devices.values.removeIf { it.open == 0 }
         val d = devices.getOrPut(ip) { Device() }
         d.credit = (d.credit + (now - d.at) / 1e9 * PER_SECOND).coerceAtMost(BURST.toDouble()); d.at = now
-        if (d.open < PER_DEVICE && d.credit >= 1 && (known || others < OTHERS)) { d.open++; d.credit--; if (!known) others++; return true }
+        if (d.open < PER_DEVICE && d.credit >= 1 && (known || others < strangers)) { d.open++; d.credit--; if (!known) others++; return true }
         if (now - d.warned > 60_000_000_000L || d.warned == 0L) { d.warned = now; log("Attention : l'appareil $ip ouvre beaucoup trop de connexions, il est limité. Les autres ne sont pas gênés.") }
         false
     }

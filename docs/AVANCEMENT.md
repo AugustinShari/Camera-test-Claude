@@ -21,7 +21,7 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, ver
 | 5 | Historique local des prises et de leur état d'envoi | fait (0.6.0) |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |
 | 7 | Google Drive (OAuth, l'utilisateur doit enregistrer l'app chez Google) | à faire |
-| 8 | Tests automatiques sur Android simulé (émulateur en CI) | à faire |
+| 8 | Tests automatiques sur Android simulé (émulateur en CI) | fait (`android.yml`, `outils/banc/android.py`) : Android 11 et 16, de la prise à la vidéo assemblée, coupures, empreinte et code d'arrêt |
 | 9 | C2PA (seulement si gratuit et open source : c2pa-rs, MIT/Apache) | à faire |
 | 10 | Métadonnées façon ProofMode dans le manifeste | à faire |
 | 11 | Mode Pro (objectifs, zoom, exposition, 4K/HDR) | à faire |
@@ -32,7 +32,8 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
 - Environnement cloud : JDK 21, Gradle 8.14.3 (wrapper `./gradlew`), SDK Android dans /opt/android-sdk
   (à réinstaller dans une nouvelle session : cmdline-tools depuis dl.google.com, puis
   `sdkmanager "platforms;android-36" "build-tools;36.0.0"`), `echo sdk.dir=/opt/android-sdk > local.properties`.
-- Vérifier : `./gradlew testDebugUnitTest lintDebug assembleDebug :core:test :desktop:test` (0 échec, 0 erreur lint attendus).
+- Vérifier : `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :core:test :desktop:test` (0 échec, 0 erreur lint attendus).
+  L'APK livré est `app/build/outputs/apk/release/app-release.apk` (non débogable, signé avec la clé de test publique).
   **Toujours lancer lint avant de pousser** (une erreur lint a bloqué la compilation en ligne de 84c4215 à 6cb4a77), puis regarder
   `gh run list` jusqu'au bout, Mac compris. Ne pas pousser deux fois de suite : la nouvelle compilation annule la précédente.
 - Banc d'essai réseau : `outils/banc/LISEZMOI.md` (installer.sh, puis banc.py et securite.py ; /opt/banc disparaît avec le conteneur).
@@ -64,6 +65,13 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   bascule avant/arrière = deuxième partie de vidéo ; installateurs non signés ; racine FreeTSA à ajouter par l'utilisateur dans ~/.temoin/autorites (sinon horodatage « à confirmer ») ;
   caméra perdue définitivement : le morceau en cours est fermé et envoyé, le son seul n'est pas enregistré ensuite.
 - Règle utilisateur : « retirer du téléphone » ne concerne QUE les vidéos Témoin (dossier interne sessions/), jamais le reste du téléphone. Pair à pair hors réseau local : Tailscale (choix utilisateur du 21/12) : adresses 100.64.0.0/10 et MagicDNS reconnues des deux côtés.
+
+## Relecture indépendante du 22/12 (quatre domaines, chaque constat contre-vérifié par exécution)
+- Envoi, capture, secrets, ordinateur : une quarantaine de constats confirmés, tous corrigés, avec un test pour chacun quand c'est possible
+  (`UploadPlanTest`, `UploadLoopTest`, `UpkeepTest`, `WebDavAddressesTest`, `SeizedPhoneTest`).
+- Ordinateur : noms de morceaux exacts seulement ; à numéro égal, le premier arrivé ; un manifeste ne peut plus changer ce qui y est
+  déjà inscrit ; pistes ajoutées après la fin mises à part ; manifeste géant refusé pendant l'envoi ; serveur relancé s'il ne répond plus.
+- Reste à faire : nouvelle relecture ciblée du code final, mesures finales du banc, documentation, livraison de l'APK 0.9.0.
 
 ## Journal
 - 0.9.0 / ordinateur 1.3.0 : assemblage automatique sur l'ordinateur (HD, comblée par la version légère), onglet « Mes enregistrements »,

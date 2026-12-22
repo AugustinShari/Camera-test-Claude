@@ -152,8 +152,6 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         const val END_MARK = "fin de prise"
         const val OTHER = ".autre-version-"
         private const val TMP = ".reception"
-        /** Une prise de 24 h donne un manifeste d'environ 15 Mo. */
-        private const val MAX_MANIFEST = 64L * 1024 * 1024
         /** Large : c'est le portier ([Gate]) qui limite les connexions, appareil par appareil. */
         private const val MAX_CONNECTIONS = 1000
         /** Assez long pour une 4G très lente : tant que quelque chose arrive, même peu, la connexion est gardée. */
@@ -161,6 +159,9 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         private const val SPACE_RESERVE = 500L * 1024 * 1024
         private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")
         private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest[\\w-]*\\.(json|tsr)")
+        /** Sous-dossiers et noms exacts employés par l'app : un nom approchant pourrait se faire passer pour un vrai morceau. */
+        private val SUBS = setOf("morceaux", "morceaux-avant", "version-legere", "light")
+        private val PIECE = Regex("seg_\\d{6}\\.mp4(\\.age)?|manifest\\.(json|tsr)")
         private val RESERVED = setOf("CON", "PRN", "AUX", "NUL") + (0..9).flatMap { listOf("COM$it", "LPT$it") }
 
         init {
@@ -183,7 +184,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         set(v) { props["autostart"] = v.toString(); save() }
 
     /** Une requête en cours : [waitingSince] = attente de données du téléphone depuis cet instant (0 = travail local, jamais interrompu). */
-    private class Work(val thread: Thread) { @Volatile var waitingSince = System.nanoTime() }
+    private class Work(val thread: Thread) { @Volatile var waitingSince = System.nanoTime(); @Volatile var limitS = SILENCE_S }
     private val works = ConcurrentHashMap<Thread, Work>()
     private var pool: ExecutorService? = null
     private var guard: Thread? = null
@@ -210,19 +211,20 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             val w = works[Thread.currentThread()]; w?.waitingSince = 0
             try { handle(ex, w) } catch (e: DiskError) {
                 log("Écriture impossible sur ${folder.path} : ${e.message}. Les vidéos attendent sur le téléphone.")
-                runCatching { ex.sendResponseHeaders(507, -1) }
+                runCatching { answer(ex, w, 507) }
             } catch (e: Exception) {
                 // Connexion perdue pendant l'envoi : normal avec un téléphone en mouvement, il recommencera tout seul.
                 if (e !is IOException) log("Erreur : ${e.message}")
-                runCatching { ex.sendResponseHeaders(500, -1) }
+                runCatching { answer(ex, w, 500) }
             }
-            w?.waitingSince = System.nanoTime()
+            w?.limitS = SILENCE_S; w?.waitingSince = System.nanoTime()
             ex.close()
         }
-        gate = try { Gate(port, s.address.port, log) } catch (e: IOException) { threads.shutdownNow(); throw e } // port déjà pris : à dire à l'utilisateur
+        gate = try { Gate(port, s.address.port, log = log) } catch (e: IOException) { threads.shutdownNow(); throw e } // port déjà pris : à dire à l'utilisateur
         s.start()
         server = s; pool = threads
-        folder.mkdirs()
+        // Dossier créé par nous : les autres comptes de cet ordinateur n'ont pas à voir vos vidéos. Un dossier choisi par l'utilisateur garde ses droits.
+        if (folder.mkdirs()) runCatching { java.nio.file.Files.setPosixFilePermissions(folder.toPath(), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")) }
         val since = System.currentTimeMillis()
         guard = Thread({
             // Le port est à nous : aucun autre récepteur n'écrit ici, les restes d'anciens envois interrompus peuvent partir.
@@ -243,11 +245,40 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     /** Ferme les connexions muettes depuis trop longtemps (y compris pendant l'établissement de la connexion sécurisée). */
     private fun watch() {
+        var checked = System.nanoTime(); var failures = 0
         while (!Thread.currentThread().isInterrupted) {
-            try { Thread.sleep(2_000) } catch (e: InterruptedException) { return }
+            try { Thread.sleep(minOf(2_000, checkEveryMs)) } catch (e: InterruptedException) { return }
             val now = System.nanoTime()
-            for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > SILENCE_S * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
+            for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > w.limitS * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
+            if (now - checked > checkEveryMs * 1_000_000L) {
+                checked = System.nanoTime()
+                if (answers()) failures = 0 else if (++failures >= 2) { Thread({ restart() }, "relance").apply { isDaemon = true; start() }; return }
+            }
         }
+    }
+
+    /** Le serveur peut s'arrêter sans prévenir (mémoire de l'ordinateur saturée) alors que la fenêtre dirait encore « Prêt à recevoir » : le vérifier vraiment. */
+    internal var checkEveryMs = 60_000L
+    private fun answers(): Boolean = runCatching {
+        val port = server?.address?.port ?: return true
+        val own = object : javax.net.ssl.X509TrustManager { // seulement lui-même : le mot de passe ne part jamais vers un autre programme
+            override fun checkClientTrusted(c: Array<X509Certificate>, a: String) = throw UnsupportedOperationException(); override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+            override fun checkServerTrusted(c: Array<X509Certificate>, a: String) { if (MessageDigest.getInstance("SHA-256").digest(c[0].encoded).joinToString(":") { "%02X".format(it) } != fingerprint()) throw java.security.cert.CertificateException("autre certificat") }
+        }
+        val plain = java.net.Socket(); plain.soTimeout = 15_000
+        plain.use {
+            plain.connect(InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), port), 5_000)
+            SSLContext.getInstance("TLS").apply { init(null, arrayOf(own), null) }.socketFactory.createSocket(plain, "localhost", port, true).use { s ->
+                s.getOutputStream().apply { write("HEAD / HTTP/1.1\r\nHost: localhost\r\nAuthorization: Basic ${Base64.getEncoder().encodeToString("$user:$password".toByteArray())}\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+                s.getInputStream().read() == 'H'.code
+            }
+        }
+    }.getOrDefault(false)
+
+    private fun restart() {
+        log("La réception ne répondait plus : elle est relancée.")
+        stop()
+        for (i in 1..30) { val e = runCatching { start() }.exceptionOrNull() ?: return; if (i == 1) log("Relance impossible pour l'instant : ${e.message}"); Thread.sleep(2_000) }
     }
 
     private class DiskError(cause: IOException) : Exception(cause.message, cause)
@@ -287,18 +318,28 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     /** Dossiers autorisés : Temoin/<prise>/<sous-dossier>. Fichiers : vidéos et manifestes seulement (jamais de programme ni de page web). */
     private fun allowed(rel: List<String>, file: Boolean): Boolean {
         if (rel.isEmpty() || rel[0] != ROOT || rel.size > 4 || !rel.all(::goodName)) return false
-        return !file || (rel.size >= 3 && rel.last().matches(FILE)) || (rel.size == 2 && rel[1] == "test-connexion.txt")
+        if (rel.size >= 3 && !(file && rel.size == 3) && rel[2] !in SUBS) return false
+        return if (!file) rel.size <= 3 else when (rel.size) { 4 -> rel[3].matches(PIECE); 3 -> rel[2].matches(FILE); 2 -> rel[1] == "test-connexion.txt"; else -> false }
+    }
+
+    /** Fin d'un envoi refusé, lue pour que le téléphone reçoive la raison : jamais au-delà. */
+    internal var refusalS = 300L
+
+    /** Réponse à un envoi. Refusé, le serveur en lit d'abord la fin : ce temps-là est surveillé aussi, sinon un téléphone qui perd le réseau garderait sa place pour toujours. */
+    private fun answer(ex: HttpExchange, w: Work?, code: Int) {
+        if (code >= 400) { w?.limitS = refusalS; w?.waitingSince = System.nanoTime() }
+        ex.sendResponseHeaders(code, -1)
     }
 
     private fun handle(ex: HttpExchange, w: Work?) {
         if (!authorized(ex)) {
             refused(ex)
             ex.responseHeaders.add("WWW-Authenticate", "Basic realm=\"Temoin\"")
-            ex.sendResponseHeaders(401, -1); return
+            answer(ex, w, 401); return
         }
         gate?.let { g -> g.origin(ex.remoteAddress.port)?.let(g::trust) }
         ex.responseHeaders.add("X-Temoin-Assemble", "1") // cet ordinateur recolle lui-même les morceaux
-        val f = resolve(ex.requestURI.rawPath) ?: run { ex.sendResponseHeaders(403, -1); return }
+        val f = resolve(ex.requestURI.rawPath) ?: run { answer(ex, w, 403); return }
         val rel = f.relativeTo(folder.canonicalFile).invariantSeparatorsPath.split('/').filter { it.isNotEmpty() }
         when (ex.requestMethod.uppercase()) {
             "HEAD", "OPTIONS" -> {
@@ -329,19 +370,20 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 else -> ex.sendResponseHeaders(500, -1)
             }
             "PUT" -> {
-                if (!allowed(rel, file = true)) { ex.sendResponseHeaders(403, -1); return }
-                if (f.isDirectory) { ex.sendResponseHeaders(405, -1); return }
-                if (f.parentFile?.isDirectory != true) { ex.sendResponseHeaders(409, -1); return }
-                ex.sendResponseHeaders(receive(ex, f, w), -1)
+                if (!allowed(rel, file = true)) { answer(ex, w, 403); return }
+                if (f.isDirectory) { answer(ex, w, 405); return }
+                if (f.parentFile?.isDirectory != true) { answer(ex, w, 409); return }
+                answer(ex, w, receive(ex, f, w))
             }
-            else -> ex.sendResponseHeaders(405, -1) // GET, DELETE, MOVE… refusés : réception en écriture seule
+            else -> answer(ex, w, 405) // GET, DELETE, MOVE… refusés : réception en écriture seule
         }
     }
 
     /** Reçoit un fichier en entier, puis le publie sous son nom d'un seul coup. Renvoie le code HTTP. */
     private fun receive(ex: HttpExchange, f: File, w: Work?): Int {
         val length = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 } ?: return 411
-        if (!f.name.contains(".mp4") && length > MAX_MANIFEST) return 413 // un faux manifeste énorme saturerait la mémoire à l'assemblage
+        val shape = if (f.name.endsWith(".json")) Manifests() else null
+        if (length > (if (shape != null) Manifests.MAX_BYTES else if (f.name.endsWith(".tsr")) 1L shl 20 else Long.MAX_VALUE)) return 413
         if (f.parentFile.usableSpace - length < SPACE_RESERVE) {
             if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
             return 507
@@ -353,7 +395,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             var n = 0L
             java.io.FileOutputStream(tmp).use { out ->
                 val b = ByteArray(1 shl 16); val input = ex.requestBody
-                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
+                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
             if (n != length) return 400
@@ -380,11 +422,13 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             }
         }
         if (manifest && dst == f) runCatching {
-            val j = org.json.JSONObject(tmp.readText())
+            val j = Manifests.read(tmp)!!
             note = "  (${j.getJSONArray("segments").length()} morceaux inscrits${if (j.has("finishedAtMs")) ", $END_MARK" else ""})"
         }
         runCatching { java.nio.file.Files.move(tmp.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING) }
             .onFailure { return 500 }
+        // Le nom aussi doit être sur le disque avant de confirmer (coupure de courant). Windows s'en charge lui-même.
+        runCatching { java.nio.channels.FileChannel.open(f.parentFile.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) } }
         // Journal tenu par l'ordinateur, que le téléphone ne peut pas modifier : ordre et heure d'arrivée, empreinte de chaque fichier.
         if (!test) runCatching {
             val session = generateSequence(f.parentFile) { it.parentFile }.first { it.parentFile?.name == ROOT }
@@ -396,15 +440,14 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         return code
     }
 
-    /** Vrai si le manifeste [new] ne fait que prolonger [old] : mêmes morceaux, mêmes empreintes, plus d'autres. Une prise terminée ne change plus. */
+    /** Vrai si le manifeste [new] ne fait que prolonger [old] : tout ce qui était inscrit (nom, empreinte, position, durée, date) y est à l'identique. Une prise terminée ne change plus. */
     private fun continues(old: File, new: File): Boolean = runCatching {
-        val a = org.json.JSONObject(old.readText()); val b = org.json.JSONObject(new.readText())
-        fun prefix(key: String, vararg fields: String): Boolean {
+        val a = Manifests.read(old)!!; val b = Manifests.read(new)!!
+        fun prefix(key: String): Boolean {
             val x = a.optJSONArray(key) ?: return true; val y = b.optJSONArray(key) ?: return false
-            return y.length() >= x.length() && (0 until x.length()).all { i -> fields.all { x.getJSONObject(i).optString(it) == y.getJSONObject(i).optString(it) } }
+            return y.length() >= x.length() && (0 until x.length()).all { x.getJSONObject(it).similar(y.getJSONObject(it)) }
         }
-        !a.has("finishedAtMs") && a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") &&
-            prefix("segments", "file", "sha256", "chain") && prefix("complete", "file", "sha256")
+        !a.has("finishedAtMs") && a.optString("session") == b.optString("session") && a.optString("variant") == b.optString("variant") && prefix("segments") && prefix("complete")
     }.getOrDefault(false)
 
     private val publishLock = Any()

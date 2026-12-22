@@ -42,6 +42,15 @@ class WebDavAddressesTest {
         assertTrue("dossier : pas davantage", runCatching { pc(s.address()).ensureDir("Temoin/x") }.exceptionOrNull() is HttpException)
     }
 
+    /** Page web qui répond « 200 » à tout, sans rien garder. Un vrai serveur qui répond 200 est cru, une fois le fichier vérifié sur place. */
+    @Test fun anAnswerThatIsNotWebDavIsVerified() {
+        val stored = java.util.concurrent.ConcurrentHashMap<String, Long>()
+        val page = server { MockResponse().setResponseCode(200).setBody(if (it.method == "HEAD") "" else "<html>Connexion") }
+        assertTrue(runCatching { pc(page.address()).put("Temoin/a.mp4", video("a.mp4")) }.exceptionOrNull()!!.message!!.contains("n'y est pas"))
+        val real = server { r -> if (r.method == "PUT") { stored[r.path!!] = r.bodySize; MockResponse().setResponseCode(200) } else MockResponse().setResponseCode(200).setHeader("Content-Length", stored[r.path!!] ?: 0L) }
+        pc(real.address()).put("Temoin/a.mp4", video("a.mp4"))
+    }
+
     /** Dossier de réception changé ou vidé sur l'ordinateur : les dossiers déjà créés n'existent plus. */
     @Test fun missingFoldersAreCreatedAgain() {
         val folders = java.util.Collections.synchronizedSet(HashSet<String>())

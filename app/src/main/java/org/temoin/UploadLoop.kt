@@ -60,7 +60,9 @@ class UploadLoop(private val root: File, private val env: Env) {
             val d = env.destination(id) ?: return
             val now = System.currentTimeMillis()
             val memoryFull = if (UploadPlan.saveMarks()) null else FULL_PHONE
-            val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles).filter { UploadPlan.big(root, it) == big }
+            // Pendant une prise, les fichiers complets des précédentes (plusieurs Go) attendent : leurs morceaux font déjà foi, et la prise en cours est en danger.
+            val plan = UploadPlan.pending(root, id, env.metered(), env.fullOnMobile, env.encrypt, env.live(), d.assembles)
+                .filter { UploadPlan.big(root, it) == big && (env.live() == null || !UploadPlan.isComplete(root, it)) }
             if (plan.isEmpty()) skip.clear()
             val pending = plan.filter { (skip[it.path]?.first ?: 0L) <= now }
             if (pending.isEmpty()) { say(d, memoryFull ?: refused.takeIf { plan.isNotEmpty() }); withTimeoutOrNull(5_000) { wake.receive() }; continue }
@@ -72,13 +74,15 @@ class UploadLoop(private val root: File, private val env: Env) {
                     d.ensureDir("${WebDavClient.ROOT}/${rel.substringBeforeLast('/')}")
                     if (d.assembles && UploadPlan.isComplete(root, f)) continue // l'ordinateur vient d'annoncer qu'il assemble lui-même
                     val before = UploadPlan.stamp(f) // le manifeste peut être réécrit pendant l'envoi
-                    d.put("${WebDavClient.ROOT}/$rel", f)
+                    if (UploadPlan.isComplete(root, f)) d.put("${WebDavClient.ROOT}/$rel", f) { env.live() != null } else d.put("${WebDavClient.ROOT}/$rel", f)
                     if (env.destination(id) !== d) break // destination changée pendant l'envoi : c'est l'ancienne qui a reçu ce fichier
                     UploadPlan.markDone(f, id, before)
                     skip.remove(f.path)
                     env.sent(f, d)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: Yielded) {
+                    break // une prise commence : ses morceaux d'abord, ce fichier repartira ensuite
                 } catch (e: HttpException) {
                     if (!e.permanent) { networkError = e; break }
                     val delayMs = ((skip[f.path]?.second ?: 30_000L) * 2).coerceAtMost(3_600_000L)

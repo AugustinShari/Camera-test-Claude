@@ -299,13 +299,22 @@ class CameraRecorder(
         }
     }
 
+    /** (Re)crée la session de la caméra. Une surface devenue invalide fait échouer Android de plusieurs façons : jamais de plantage, d'abord un essai sans l'aperçu. */
     private fun configure(u: CamUnit) {
+        val gen = ++u.generation
+        runCatching { createSession(u, gen) }.onFailure {
+            Log.w("Temoin", "session caméra", it)
+            if (gen != u.generation || u.closing || !running) return
+            if (u.hasPreview && previewSurface != null) { previewSurface = null; configure(u) } else restart(u, "Session caméra refusée (${it.message})")
+        }
+    }
+
+    private fun createSession(u: CamUnit, gen: Int) {
         val d = u.device ?: return
         val outs = u.outs.filter { it.alive }
         if (outs.isEmpty()) return
         runCatching { u.session?.close() }
         u.session = null
-        val gen = ++u.generation
         val preview = previewSurface?.takeIf { u.hasPreview && it.isValid }
         val targets = outs.map { it.surface } + listOfNotNull(preview)
         val outputs = targets.map { t ->
@@ -341,7 +350,7 @@ class CameraRecorder(
                     }
                 }
             })
-        runCatching { d.createCaptureSession(cfg) }.onFailure { if (gen == u.generation) restart(u, "Session caméra refusée (${it.message})") }
+        d.createCaptureSession(cfg)
     }
 
     /**

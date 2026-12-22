@@ -6,7 +6,6 @@ import okhttp3.Credentials
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.File
@@ -42,7 +41,7 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         var failure: IOException? = null
         if (bases.size == 1 || lastGood[bases] != null) {
             try { return done(block(baseUrl)) }
-            catch (e: IOException) { if (bases.size == 1 || e is HttpException) throw e; failure = e } // HttpException : le serveur a répondu, inutile d'essayer ailleurs
+            catch (e: IOException) { if (bases.size == 1 || e is HttpException || e is Yielded) throw e; failure = e } // HttpException : le serveur a répondu, inutile d'essayer ailleurs
         }
         val found = race { if (failure == null || it is javax.net.ssl.SSLException) failure = it } ?: throw failure ?: IOException("aucune adresse ne répond")
         lastGood[bases] = found
@@ -109,7 +108,8 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
         if (full) throw HttpException(507, "disque plein")
     }
 
-    override fun put(remotePath: String, file: File) {
+    override fun put(remotePath: String, file: File) = put(remotePath, file) { false }
+    override fun put(remotePath: String, file: File, stop: () -> Boolean) {
         if (full) checkRoom()
         val type = when {
             file.name.endsWith(".json") -> "application/json"
@@ -117,14 +117,20 @@ class WebDavClient(private val bases: List<String>, user: String, pass: String, 
             else -> "application/octet-stream"
         }
         val client = if (file.length() > BIG) big else http
-        fun send() = onBase { base -> client.newCall(req(base, remotePath).put(file.asRequestBody(type.toMediaType())).build()).execute() }.use { r ->
+        fun send() = onBase { base -> client.newCall(req(base, remotePath).put(FileBody(file, type, stop)).build()).execute() }.use { r ->
             if (r.code == 507) { full = assembles; throw HttpException(507, "disque plein") }
             if (!r.isSuccessful) throw HttpException(r.code, "PUT ${file.name} : HTTP ${r.code}")
+            r.code
+        }.let { code ->
+            // Un serveur WebDAV répond 201 ou 204. Autre chose peut venir d'une page web (portail, maintenance) qui n'a rien gardé : vérifier.
+            if (code != 201 && code != 204 && onBase { base -> http.newCall(req(base, remotePath).head().build()).execute() }.use { !it.isSuccessful || it.header("Content-Length")?.toLongOrNull() != file.length() })
+                throw IOException("PUT ${file.name} : HTTP $code, mais le fichier n'y est pas")
         }
         try { send() } catch (e: HttpException) {
             // Le dossier n'existe plus là-bas (dossier de réception changé ou vidé) : le recréer, sinon toute la suite serait refusée.
+            if (e.code !in setOf(401, 408, 429, 507)) made.clear() // certains serveurs répondent 403 ou 500 : dossiers revérifiés au prochain essai
             if (e.code != 404 && e.code != 409) throw e
-            made.clear(); makeDirs(remotePath.substringBeforeLast('/', "")); send()
+            makeDirs(remotePath.substringBeforeLast('/', "")); send()
         }
     }
 

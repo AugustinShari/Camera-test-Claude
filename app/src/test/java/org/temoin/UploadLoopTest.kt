@@ -50,6 +50,41 @@ class UploadLoopTest {
         assertEquals(setOf("version-legere/seg_000001.mp4", "version-legere/seg_000002.mp4", "manifest.json"), sent.take(3).toSet())
     }
 
+    /** Le fichier complet d'hier (plusieurs Go) part vers le NAS quand une prise commence : il s'arrête aussitôt, la prise passe, puis il repart en entier. */
+    @Test fun aNewRecordingInterruptsALargeOldFile() {
+        val old = "2026-12-20_09-00-00"; val live = java.util.concurrent.atomic.AtomicReference<String?>(null); val received = Collections.synchronizedList(ArrayList<String>())
+        File(root, "$old/$old.mp4").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(120 * 8_192)) }
+        val server = okhttp3.mockwebserver.MockWebServer().apply { dispatcher = object : okhttp3.mockwebserver.Dispatcher() { override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+            // Un envoi coupé en route n'est pas un fichier reçu (ce serveur d'essai ne fait pas la différence tout seul).
+            if (request.method == "PUT" && request.bodySize == request.getHeader("Content-Length")!!.toLong()) received += request.path!!.substringAfterLast('/')
+            return okhttp3.mockwebserver.MockResponse().setResponseCode(201) } }; start() }
+        // Lent : 8 Ko toutes les 20 ms, soit 2,4 s pour le gros fichier s'il n'était pas interrompu.
+        val d = object : Destination by WebDavClient(server.url("/").toString().trimEnd('/'), "", "") {
+            private val inner = WebDavClient(server.url("/").toString().trimEnd('/'), "", "")
+            override fun put(remotePath: String, file: File) = inner.put(remotePath, file)
+            override fun put(remotePath: String, file: File, stop: () -> Boolean) = inner.put(remotePath, file) { Thread.sleep(20); stop() }
+        }
+        runBlocking(Dispatchers.IO) {
+            val job = launch { UploadLoop(root, object : UploadLoop.Env {
+                override fun destination(id: String): Destination = d
+                override fun metered() = false
+                override val fullOnMobile = true
+                override val encrypt = false
+                override fun live() = live.get()
+                override fun sent(f: File, d: Destination) {}
+                override fun message(d: Destination, text: String?) { messages += text }
+            }).run("webdav", Channel(Channel.CONFLATED)) }
+            try {
+                delay(700); recording("morceaux/seg_000001.mp4"); live.set(S)
+                val t = System.nanoTime(); withTimeout(10_000) { while (received.isEmpty()) delay(10) }
+                assertEquals("seg_000001.mp4", received.first()); assertTrue((System.nanoTime() - t) / 1e9 < 2.0)
+                delay(500); assertEquals(listOf("seg_000001.mp4"), received.toList()) // toujours en train de filmer : l'ancien attend
+                live.set(null); withTimeout(15_000) { while (received.size < 2) delay(20) }
+                assertEquals(listOf("seg_000001.mp4", "$old.mp4"), received.toList()); assertTrue(messages.all { it == null }) // rien d'anormal à signaler
+            } finally { job.cancel(); server.shutdown() }
+        }
+    }
+
     @Test fun aRefusedFileDoesNotBlockTheOthers() {
         recording("version-legere/seg_000001.mp4", "version-legere/seg_000002.mp4", "version-legere/seg_000003.mp4")
         run({ if (it.endsWith("1.mp4")) throw HttpException(413, "trop gros") }) { sent.size == 2 && messages.any { it != null } }

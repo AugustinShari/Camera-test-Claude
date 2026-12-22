@@ -1,0 +1,241 @@
+package org.temoin.desktop
+
+import okhttp3.Credentials
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Test
+import org.temoin.Age
+import org.temoin.Mp4Join
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
+import kotlin.io.path.createTempDirectory
+
+/** Téléphone saisi, qui connaît le mot de passe : vrai récepteur HTTPS, vrai journal, vrai assembleur, et des envois faits pour tromper ou bloquer. */
+class SeizedPhoneTest {
+    companion object {
+        private const val N = 6
+        private lateinit var media: File
+        private fun sh(vararg c: String): String { val p = ProcessBuilder(*c).redirectErrorStream(true).start(); val o = p.inputStream.bufferedReader().readText(); check(p.waitFor() == 0) { o }; return o }
+        /** Image (contenu décodé) → « vrai3 », « faux2 »… : dit exactement d'où vient chaque image d'une vidéo assemblée. */
+        private val origin = HashMap<String, String>()
+        @BeforeClass @JvmStatic fun prepare() {
+            media = createTempDirectory("temoin-media").toFile()
+            for ((name, size, src) in listOf(Triple("vrai", "320x180", "testsrc2"), Triple("leger", "160x90", "testsrc2"), Triple("faux", "320x180", "mandelbrot"))) {
+                File(media, name).mkdirs()
+                sh("ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "$src=size=$size:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "$N",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "0", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-f", "segment", "-segment_time", "1", "-segment_time_delta", "0.02", "-reset_timestamps", "1", "-segment_start_number", "1", File(media, "$name/seg_%06d.mp4").path)
+                for (i in 1..N) images(File(media, "$name/seg_%06d.mp4".format(i))).forEach { origin.putIfAbsent(it, "$name$i") }
+            }
+        }
+        private fun images(f: File) = sh("ffmpeg", "-loglevel", "error", "-i", f.path, "-map", "0:v:0", "-f", "framemd5", "-").lines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.substringAfterLast(',').trim() }
+        private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b)
+        private fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+    }
+
+    private val s = "2026-12-21_10-00-00"
+    private lateinit var cfg: File; private lateinit var r: Receiver; private lateinit var asm: Assembler; private lateinit var http: OkHttpClient; private lateinit var auth: String
+    private var ahead = 0L; private val logs = java.util.Collections.synchronizedList(ArrayList<String>())
+    private val dir get() = File(r.folder, "Temoin/$s")
+
+    @Before fun up() {
+        cfg = createTempDirectory("temoin").toFile(); r = Receiver(File(cfg, "reglages")) { logs += it }; r.folder = File(cfg, "reception"); r.port = 20000 + (System.nanoTime() % 5000).toInt(); r.checkEveryMs = 200; r.start()
+        val fp = r.fingerprint()
+        val tm = object : X509TrustManager {
+            override fun checkClientTrusted(c: Array<X509Certificate>, a: String) = throw UnsupportedOperationException(); override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
+            override fun checkServerTrusted(c: Array<X509Certificate>, a: String) { if (sha(c[0].encoded).joinToString(":") { "%02X".format(it) } != fp) throw java.security.cert.CertificateException("empreinte") }
+        }
+        http = OkHttpClient.Builder().sslSocketFactory(SSLContext.getInstance("TLS").apply { init(null, arrayOf(tm), null) }.socketFactory, tm).hostnameVerifier { _, _ -> true }.proxy(java.net.Proxy.NO_PROXY).build()
+        auth = Credentials.basic(r.user, r.password); asm = Assembler({ r.folder }, { logs += it }, clock = { System.currentTimeMillis() + ahead })
+        for (d in listOf("", "/$s", "/$s/morceaux", "/$s/version-legere")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
+    }
+    @After fun down() { r.stop(); cfg.deleteRecursively() }
+
+    private fun call(m: String, path: String, body: ByteArray? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth).method(m, body?.toRequestBody("application/octet-stream".toMediaType())).build()).execute().use { it.code }
+    private fun seg(kind: String, i: Int) = File(media, "$kind/seg_%06d.mp4".format(i)).readBytes()
+    private fun name(i: Int) = "seg_%06d.mp4".format(i)
+    private fun enc(b: ByteArray, k: Age.Identity) = ByteArrayOutputStream().also { Age.encrypt(b.inputStream(), it, listOf(k.publicKey)) }.toByteArray()
+    private fun send(kind: String, r: IntRange, sub: String = if (kind == "leger") "version-legere" else "morceaux") = r.forEach { assertEquals(201, call("PUT", "/Temoin/$s/$sub/${name(it)}", seg(kind, it))) }
+    /** Manifeste comme l'écrit l'app ; [at] : position de chaque morceau, en microsecondes. */
+    private fun manifest(files: List<Pair<String, ByteArray>>, variant: String = "full", end: Boolean = false, at: (Int) -> Long = { it * 1_000_000L }): JSONObject {
+        var chain = ByteArray(32); val a = JSONArray()
+        files.forEachIndexed { i, (n, b) -> val h = sha(b); chain = sha(chain + h); a.put(JSONObject().put("file", n).put("bytes", b.size).put("startUs", at(i)).put("durationMs", 967).put("sha256", hex(h)).put("chain", hex(chain)).put("closedAtMs", 1_000L * i)) }
+        return JSONObject().put("session", s).put("variant", variant).put("segments", a).also { if (end) it.put("finishedAtMs", 5L) }
+    }
+    private fun hd(r: IntRange, kind: String = "vrai") = r.map { "morceaux/${name(it)}" to seg(kind, it) }
+    private fun put(j: JSONObject, path: String = "manifest.json") = call("PUT", "/Temoin/$s/$path", j.toString().toByteArray())
+    /** Un moment plus tard, les envois calmés. */
+    private fun look(): Assembler.Recording { ahead += 200_000; return asm.process(s)!! }
+    private val videos get() = File(r.folder, "Videos").list().orEmpty().filter { it.endsWith(".mp4") }.sorted()
+    private fun from(f: File) = images(f).map { origin[it] ?: "?" }.fold(ArrayList<String>()) { a, n -> if (a.lastOrNull() != n) a += n; a }
+    private fun genuine(r: IntRange) = r.map { "vrai$it" }
+
+    // ------------------------------------------------------------------ tromper
+
+    @Test fun nearlyIdenticalNamesAreRefusedAndIgnored() {
+        send("vrai", 1..5); put(manifest(hd(1..3)))
+        for (bad in listOf("morceaux/seg_4.mp4", "morceaux/seg_0000004.mp4", "morceaux/seg_000004 (2).mp4", "morceaux/seg_000004.mp4.mp4", "version-legere/video.mp4", "autres/seg_000004.mp4", "morceaux/manifest-avant.json"))
+            assertEquals(bad, 403, call("PUT", "/Temoin/$s/" + bad.replace(" ", "%20"), seg("faux", 4)))
+        assertEquals(403, call("MKCOL", "/Temoin/$s/autres/"))
+        File(dir, "morceaux/seg_4.mp4").writeBytes(seg("faux", 4)) // même déposé autrement, il ne compte pas
+        val x = look(); assertEquals(genuine(1..5), from(x.videos.single()))
+    }
+
+    /** Prise chiffrée : un faux morceau en clair, du même numéro, arrive après l'original, puis un manifeste l'annonce. */
+    @Test fun plainForgeryDoesNotReplaceTheEncryptedOriginal() {
+        val id = Age.generate(); asm.identities = listOf(id)
+        for (i in 1..5) assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(i)}.age", enc(seg("vrai", i), id)))
+        put(manifest(hd(1..3))); send("faux", 4..5)
+        assertEquals(204, put(manifest(hd(1..3) + hd(4..5, "faux"), end = true)))
+        val x = look(); assertEquals(genuine(1..5), from(x.videos.single())); assertEquals(Assembler.State.PARTIAL, x.state); assertTrue(x.detail, "2 morceau(x) contredit(s)" in x.detail)
+    }
+
+    /** Un manifeste prolongé qui change la position, la durée ou la date d'un morceau déjà inscrit est rangé à part. */
+    @Test fun nothingAlreadyWrittenInTheManifestCanChange() {
+        send("vrai", 1..5); assertEquals(201, put(manifest(hd(1..5)))); val first = File(dir, "manifest.json").readText()
+        assertEquals(201, put(manifest(hd(1..5), end = true) { (4 - it) * 1_000_000L }))
+        for ((key, v) in listOf("durationMs" to 1, "closedAtMs" to 9_999_999, "bytes" to 1)) assertEquals(201, put(manifest(hd(1..5), end = true).also { it.getJSONArray("segments").getJSONObject(2).put(key, v) }))
+        assertEquals(first, File(dir, "manifest.json").readText()); assertEquals(genuine(1..5), from(look().videos.single()))
+        assertEquals(204, put(manifest(hd(1..5), end = true).put("interrupted", true))) // terminé au lancement suivant de l'app : une vraie suite
+        val x = look(); assertEquals(Assembler.State.COMPLETE, x.state)
+        val report = Verifier(null).verify(dir); assertTrue(report.lines.any { it.ok == null && "arrêté en pleine prise" in it.detail }); assertTrue(report.lines.any { "4 fichier(s) reçu(s) ensuite avec un contenu différent" in it.detail })
+    }
+
+    /** Faux morceaux ajoutés à une prise encore ouverte, avec une position au début : ils restent après les vrais. */
+    @Test fun forgedPiecesCannotSlipIntoTheMiddle() {
+        send("vrai", 1..3); put(manifest(hd(1..3))); send("faux", 4..5)
+        assertEquals(204, put(manifest(hd(1..3) + hd(4..5, "faux")) { if (it < 3) it * 1_000_000L else 500_000L }))
+        assertEquals(genuine(1..3) + listOf("faux4", "faux5"), from(look().videos.single()))
+    }
+
+    /** Fin de la haute qualité annoncée trop tôt : la suite, arrivée en version légère, reste dans la vidéo. */
+    @Test fun earlyEndOfHdKeepsTheLightContinuation() {
+        send("leger", 1..6); put(manifest((1..6).map { name(it) to seg("leger", it) }, "light"), "version-legere/manifest.json")
+        send("vrai", 1..3); put(manifest(hd(1..3))); assertEquals(204, put(manifest(hd(1..3), end = true)))
+        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertTrue(x.detail, "s'arrête avant la version légère" in x.detail); assertEquals(5.8, x.durationMs / 1000.0, 0.3)
+        assertEquals(genuine(1..3) + listOf("leger4", "leger5", "leger6"), x.videos.flatMap(::from))
+    }
+
+    /** Prise terminée et complète : une caméra avant ou une version légère « retrouvée » le lendemain n'est pas mêlée à la vraie vidéo. */
+    @Test fun tracksAddedAfterTheEndAreSetAside() {
+        send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertEquals(Assembler.State.COMPLETE, look().state); val before = hex(sha(File(r.folder, "Videos/$s.mp4").readBytes()))
+        call("MKCOL", "/Temoin/$s/morceaux-avant/"); send("faux", 1..5, "morceaux-avant")
+        put(manifest((1..5).map { "morceaux-avant/${name(it)}" to seg("faux", it) }, "avant", end = true), "manifest-avant.json")
+        for (i in 1..6) call("PUT", "/Temoin/$s/version-legere/${name(i)}", seg("faux", i)); put(manifest((1..6).map { name(it) to seg("faux", it) }, "light", end = true), "version-legere/manifest.json")
+        val x = look(); assertEquals(Assembler.State.COMPLETE, x.state); assertTrue(x.detail, "morceaux inconnus" in x.detail)
+        assertEquals(listOf("$s - camera avant, suite non verifiee.mp4", "$s - suite non verifiee.mp4", "$s.mp4"), videos); assertEquals(before, hex(sha(File(r.folder, "Videos/$s.mp4").readBytes())))
+        val report = Verifier(null).verify(dir); assertFalse(report.ok); assertTrue(report.lines.any { it.ok == false && "arrivé après la fin de la prise" in it.detail })
+    }
+
+    // ------------------------------------------------------------------ bloquer
+
+    @Test fun unreadablePieceDoesNotLockTheRecording() {
+        send("vrai", 1..5); put(manifest(hd(1..5)))
+        assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000099.mp4.age", "x".toByteArray())); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000098.mp4.age", enc(seg("faux", 1), Age.generate())))
+        val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertEquals(genuine(1..5), from(x.videos.single())); assertTrue(x.detail, "autre clé" in x.detail)
+    }
+
+    @Test fun encryptedRecordingIsNeitherLockedByAnotherKeyNorReplacedByPlainPieces() {
+        val id = Age.generate()
+        for (i in 1..5) call("PUT", "/Temoin/$s/morceaux/${name(i)}.age", enc(seg("vrai", i), id)); put(manifest(hd(1..5)))
+        send("faux", 6..6); call("PUT", "/Temoin/$s/morceaux/seg_000099.mp4.age", enc(seg("faux", 1), Age.generate()))
+        assertEquals(Assembler.State.LOCKED, look().state); assertEquals(emptyList<String>(), videos)       // sans clé : jamais une vidéo faite du seul faux morceau
+        asm.identities = listOf(Age.generate()); assertEquals(Assembler.State.LOCKED, look().state); assertEquals(emptyList<String>(), videos)
+        asm.identities = listOf(id); val x = look(); assertEquals(genuine(1..5), from(x.videos.single()).take(5)); assertTrue(x.detail, "1 morceau(x) chiffré(s) avec une autre clé" in x.detail)
+    }
+
+    /** Vidéos fabriquées pour nuire : tables d'index absurdes. Écartées en un instant, sans gêner les vrais morceaux. */
+    @Test(timeout = 60_000) fun maliciousIndexTablesAreLeftOut() {
+        fun patch(i: Int, box: String, offset: Int, value: Int) = seg("faux", 1).also { b ->
+            val p = (4 until b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == box }; java.nio.ByteBuffer.wrap(b).putInt(p + offset, value)
+        }.let { assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(i)}", it)) }
+        send("vrai", 1..3); put(manifest(hd(1..3)))
+        patch(4, "stsz", 16, -1); patch(5, "stsz", 12, Int.MAX_VALUE); patch(6, "stsz", 8, 1 shl 30); patch(7, "mdhd", 16, 0); patch(8, "stts", 16, Int.MAX_VALUE)
+        val huge = seg("faux", 1).also { b -> val p = (4 until b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == "stts" }; java.nio.ByteBuffer.wrap(b).putInt(p + 8, Int.MAX_VALUE).putInt(p + 12, Int.MAX_VALUE) }
+        val t = System.nanoTime(); runCatching { Mp4Join.probe(File(cfg, "x.mp4").apply { writeBytes(huge) }) }; assertTrue((System.nanoTime() - t) / 1e9 < 0.5)
+        val x = look(); assertEquals(genuine(1..3), from(x.videos.single())); assertTrue(x.detail, "5 morceau(x) abîmé(s)" in x.detail)
+    }
+
+    /** Faux manifeste fait de millions d'éléments vides : refusé pendant l'envoi, la réception continue. */
+    @Test fun manifestThatWouldFillTheMemoryIsRefused() {
+        assertEquals(413, call("PUT", "/Temoin/$s/manifest.json", ("{\"segments\":[" + "{},".repeat(5_000_000) + "{}]}").toByteArray()))
+        assertEquals(413, call("PUT", "/Temoin/$s/manifest.json", ("{\"segments\":[" + "1,".repeat(5_000_000) + "1]}").toByteArray()))
+        assertFalse(File(dir, "manifest.json").exists()); send("vrai", 1..1)
+        // Un vrai manifeste de 24 h passe.
+        val e = manifest(hd(1..1)).getJSONArray("segments").getJSONObject(0); val day = JSONObject().put("session", s).put("variant", "full").put("segments", JSONArray(List(45_000) { e }))
+        assertEquals(201, call("PUT", "/Temoin/$s/manifest.json", day.toString(2).toByteArray()))
+    }
+
+    /** Le serveur s'est arrêté tout seul : il est relancé, avec le même port et le même certificat. */
+    @Test fun aDeadServerIsRestarted() {
+        send("vrai", 1..1); val f = Receiver::class.java.getDeclaredField("server").apply { isAccessible = true }
+        (f.get(r) as com.sun.net.httpserver.HttpServer).stop(0)
+        val end = System.nanoTime() + 20_000_000_000L; var ok = false
+        while (!ok && System.nanoTime() < end) { ok = runCatching { call("PUT", "/Temoin/$s/morceaux/${name(2)}", seg("vrai", 2)) in 200..299 }.getOrDefault(false); if (!ok) Thread.sleep(200) }
+        assertTrue(logs.joinToString("\n"), ok); assertTrue(logs.any { "relancée" in it }); val n = logs.count { "relancée" in it }; Thread.sleep(1_000); assertEquals(n, logs.count { "relancée" in it }) // une fois suffit
+    }
+
+    /** Envoi refusé, puis réseau perdu : la connexion est fermée au lieu de garder une place pour toujours. */
+    @Test fun aRefusedUploadDoesNotKeepItsPlace() {
+        r.refusalS = 1
+        http.sslSocketFactory.createSocket("127.0.0.1", r.port).use { c ->
+            c.soTimeout = 15_000; c.getOutputStream().apply { write(("PUT /interdit.mp4 HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: 100000000\r\n\r\n" + "z".repeat(1000)).toByteArray()); flush() }
+            val t = System.nanoTime(); try { while (c.getInputStream().read() >= 0) { /* réponse, puis fermeture */ } } catch (e: java.net.SocketTimeoutException) { throw AssertionError("connexion gardée") } catch (e: java.io.IOException) { /* coupée net */ }
+            assertTrue((System.nanoTime() - t) / 1e9 < 10)
+        }
+    }
+
+    /** Toutes les places des inconnus sont prises : un appareil qui a déjà donné le bon mot de passe entre quand même. */
+    @Test fun aRecognisedDeviceEntersWhenStrangersFillEverything() {
+        val me = java.net.NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }.firstOrNull { it is java.net.Inet4Address && !it.isLoopbackAddress && !Receiver.isTailscale(it) }
+        assumeTrue(me != null)
+        java.net.ServerSocket(0).use { echo ->
+            Thread { while (!echo.isClosed) runCatching { echo.accept().use { it.getOutputStream().write(7) } } }.apply { isDaemon = true; start() }
+            val port = 26000 + (System.nanoTime() % 900).toInt()
+            Gate(port, echo.localPort, strangers = 0) {}.use { g ->
+                fun enter() = runCatching { java.net.Socket(me, port).use { it.soTimeout = 3_000; it.getInputStream().read() } }.getOrDefault(-1)
+                assertEquals(-1, enter()); g.trust(me!!.hostAddress); assertEquals(7, enter())
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ coupures et copies
+
+    /** Courant coupé entre la mise en place de la vidéo et la note qui la décrit : elle est reconnue, pas dupliquée. */
+    @Test fun powerCutDuringPublicationLeavesNoDuplicate() {
+        send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertEquals(Assembler.State.COMPLETE, look().state)
+        val note = File(r.folder, "Videos/.temoin/$s.json"); val j = JSONObject(note.readText())
+        note.writeText(j.put("signature", "").put("enCours", j.getJSONArray("videos")).put("videos", JSONArray()).toString())
+        assertEquals(Assembler.State.COMPLETE, look().state); assertEquals(listOf("$s.mp4"), videos); assertFalse(JSONObject(note.readText()).has("enCours"))
+    }
+
+    /** Dossier copié d'un NAS : quelques morceaux seulement, et le fichier complet intact. */
+    @Test fun wholeFileCompletesAPartialCopy() {
+        send("vrai", 1..2); val w = File(cfg, "w.mp4"); Mp4Join.join((1..N).map { Mp4Join.Piece(File(media, "vrai/${name(it)}")) }, w); w.copyTo(File(dir, "$s.mp4"))
+        put(manifest(hd(1..N), end = true).put("complete", JSONArray().put(JSONObject().put("file", "$s.mp4").put("sha256", hex(sha(w.readBytes()))).put("durationMs", 6000))))
+        File(dir, Receiver.JOURNAL).delete()
+        val x = look(); assertEquals(Assembler.State.COMPLETE, x.state); assertEquals(genuine(1..N), from(x.videos.single()))
+    }
+
+    /** Deux téléphones, deux clés de secours : le rapport essaie chacune. Sans la bonne, c'est « non contrôlé », pas une anomalie. */
+    @Test fun proofReportTriesEveryKey() {
+        val id = Age.generate(); for (i in 1..3) call("PUT", "/Temoin/$s/morceaux/${name(i)}.age", enc(seg("vrai", i), id)); put(manifest(hd(1..3), end = true))
+        assertTrue(Verifier(listOf(Age.generate(), id)).verify(dir).ok)
+        val other = Verifier(Age.generate()).verify(dir); assertFalse(other.ok); assertTrue(other.lines.none { it.ok == false }); assertTrue("contrôle incomplet" in Verifier.html(other))
+    }
+}
