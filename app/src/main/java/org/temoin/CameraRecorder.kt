@@ -53,7 +53,10 @@ class CameraRecorder(
     private val camExecutor = Executor { camHandler.post(it) }
 
     /** Une sortie vidéo = un encodeur + sa surface + son découpeur en segments. */
-    private class VideoOut(val name: String, val codec: MediaCodec, val surface: Surface, val muxer: SegmentMuxer)
+    private class VideoOut(val name: String, val codec: MediaCodec, val surface: Surface, val muxer: SegmentMuxer) {
+        /** Fil qui vide l'encodeur ; il se termine de lui-même après la dernière image. */
+        @Volatile var drainer: Thread? = null
+    }
 
     /** Une caméra ouverte, avec ses sorties. */
     private inner class CamUnit(var camId: String, var facing: Int, val outs: MutableList<VideoOut>, val hasPreview: Boolean) {
@@ -67,7 +70,8 @@ class CameraRecorder(
     private val allOuts = mutableListOf<VideoOut>()
     private var light: VideoOut? = null
     private var audioEncoder: MediaCodec? = null
-    private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRecord: AudioRecord? = null
+    private val audioThreads = mutableListOf<Thread>()
     private var previewSurface: Surface? = null
     @Volatile private var running = false
     var codecName = ""; private set
@@ -75,6 +79,23 @@ class CameraRecorder(
     val hasLight get() = light != null
 
     companion object {
+        /** Attente maximale des dernières images à l'arrêt (un téléphone chargé a du retard d'encodage). */
+        private const val LAST_FRAMES_MS = 3_000L
+
+        /**
+         * Correction à ajouter à l'heure d'une image pour la ramener sur l'horloge du son (monotone). Une image vient d'être filmée :
+         * si son heure n'est pas celle de l'instant, la caméra compte sur une autre horloge (temps écoulé depuis le démarrage, veille
+         * comprise, ou horloge propre à l'appareil). Sans correction, son et image ne se rejoindraient jamais et rien ne serait écrit.
+         */
+        internal fun clockShift(ptsUs: Long, monotonicUs: Long, bootUs: Long): Long {
+            val recent = -200_000L..3_000_000L
+            return when {
+                monotonicUs - ptsUs in recent -> 0
+                bootUs - ptsUs in recent -> monotonicUs - bootUs
+                else -> monotonicUs - ptsUs
+            }
+        }
+
         /** Vrai si Android annonce une paire avant + arrière utilisable en même temps. */
         fun dualSupported(c: Context): Boolean = runCatching {
             val cm = c.getSystemService(CameraManager::class.java)
@@ -139,7 +160,7 @@ class CameraRecorder(
             allOuts += outs
         }
         running = true
-        allOuts.forEach { o -> thread(name = "drain-${o.name}") { drain(o.codec, video = true, target = listOf(o.muxer)) } }
+        allOuts.forEach { o -> o.drainer = thread(name = "drain-${o.name}") { drain(o.codec, o.name, listOf(o.muxer)) } }
         if (withAudio) startAudio()
         units.forEach { open(it) }
     }
@@ -271,8 +292,8 @@ class CameraRecorder(
 
     private fun stopOut(o: VideoOut) {
         runCatching { o.codec.signalEndOfInputStream() }
-        Thread.sleep(300)
-        runCatching { o.codec.stop(); o.codec.release() }
+        o.drainer?.join(LAST_FRAMES_MS)
+        runCatching { o.codec.stop() }; runCatching { o.codec.release() }
         runCatching { o.surface.release() }
         val p = o.muxer.finish()
         synchronized(frontParts) { frontParts += p }
@@ -301,10 +322,10 @@ class CameraRecorder(
     private fun startAudio() {
         val rate = 48_000
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val rec = runCatching {
+        fun mic(): AudioRecord? = runCatching {
             AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuf * 4)
-        }.getOrNull()
-        if (rec == null || rec.state != AudioRecord.STATE_INITIALIZED) { rec?.release(); noAudio(); return }
+        }.getOrNull()?.let { r -> if (r.state == AudioRecord.STATE_INITIALIZED) r else { r.release(); null } }
+        val rec = mic() ?: run { noAudio(); return }
         val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
@@ -314,14 +335,22 @@ class CameraRecorder(
             MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply { configure(af, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); start() }
         } catch (e: Exception) { rec.release(); noAudio(); return }
         audioEncoder = aenc; audioRecord = rec
-        rec.startRecording()
-        thread(name = "audio-feed") {
-            val startUs = nowUs()
+        runCatching { rec.startRecording() }
+        fun feed() {
+            var startUs = nowUs()
             var frames = 0L
             val tmp = ByteArray(minBuf)
             while (running) {
-                val n = rec.read(tmp, 0, tmp.size)
-                if (n <= 0) continue
+                val n = audioRecord?.read(tmp, 0, tmp.size) ?: -1
+                if (n <= 0) {
+                    // Micro perdu (repris par le système, périphérique débranché) : en rouvrir un, à l'heure juste. L'image, elle, continue.
+                    if (!running) break
+                    runCatching { audioRecord?.release() }; audioRecord = null
+                    Thread.sleep(500)
+                    if (running) audioRecord = mic()?.also { r -> runCatching { r.startRecording() } }
+                    startUs = maxOf(nowUs(), startUs + frames * 1_000_000L / rate); frames = 0
+                    continue
+                }
                 // L'horodatage avance même si ce bloc est perdu : un trou plutôt qu'un décalage du son.
                 val pts = startUs + frames * 1_000_000L / rate
                 frames += n / 2
@@ -335,8 +364,10 @@ class CameraRecorder(
             val idx = aenc.dequeueInputBuffer(50_000)
             if (idx >= 0) aenc.queueInputBuffer(idx, 0, 0, startUs + frames * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
         }
+        // Une panne du son ne doit jamais arrêter l'app : l'image compte plus.
+        audioThreads += thread(name = "audio-feed") { runCatching { feed() }.onFailure { if (running) { Log.w("Temoin", "son", it); onError("Son interrompu : la vidéo continue sans son") } } }
         val muxers = allOuts.map { it.muxer } // son partagé par toutes les sorties (arrière, avant, légère)
-        thread(name = "audio-drain") { drain(aenc, video = false, target = muxers) }
+        audioThreads += thread(name = "audio-drain") { drain(aenc, null, muxers) }
     }
 
     /** Les images arrivent dans l'encodeur en CLOCK_MONOTONIC : le son doit être horodaté sur la même horloge. */
@@ -347,22 +378,44 @@ class CameraRecorder(
 
     private fun nowUs() = System.nanoTime() / 1000
 
-    private fun drain(codec: MediaCodec, video: Boolean, target: List<SegmentMuxer>) {
+    /** Correction d'horloge des images ([clockShift]), commune à toutes les sorties pour que HD et version légère restent calées. */
+    private var shiftUs: Long? = null
+    private val clockLock = Any() // pas celui de stop(), qui attend justement ces fils
+    private fun onAudioClock(name: String, ptsUs: Long): Long = synchronized(clockLock) {
+        val now = nowUs(); val known = shiftUs
+        if (known != null && now - (ptsUs + known) in -1_000_000L..8_000_000L) return ptsUs + known
+        val boot = SystemClock.elapsedRealtimeNanos() / 1000
+        val shift = clockShift(ptsUs, now, boot).also { shiftUs = it }
+        Log.i("Temoin", "horloge de la caméra ($name) : image à $ptsUs µs, son à $now, système à $boot, correction $shift")
+        ptsUs + shift
+    }
+
+    /** Vide un encodeur (image si [video] porte son nom, son sinon). Ne laisse sortir aucune erreur : elle fermerait l'app en pleine prise. */
+    private fun drain(codec: MediaCodec, video: String?, target: List<SegmentMuxer>) {
+        // L'encodeur peut être arrêté à tout instant par un autre fil : chacun de ses appels peut alors échouer.
+        try { drainLoop(codec, video, target) } catch (e: Exception) {
+            Log.w("Temoin", "encodeur ${video ?: "son"}", e)
+            if (running && allOuts.any { it.name == video }) onError("Encodeur arrêté par le système : ${e.message}")
+        }
+    }
+
+    private fun drainLoop(codec: MediaCodec, video: String?, target: List<SegmentMuxer>) {
         val info = MediaCodec.BufferInfo()
+        var idle = 0
         while (true) {
-            val idx = try { codec.dequeueOutputBuffer(info, 10_000) } catch (e: IllegalStateException) {
-                if (running) onError("Encodeur arrêté par le système : ${e.message}")
-                break
-            }
+            val idx = codec.dequeueOutputBuffer(info, 10_000)
+            idle = if (idx >= 0 || running) 0 else idle + 1
+            if (idle > 100) break // à l'arrêt, plus rien depuis 1 s : tout est écrit
             when {
                 idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
-                    target.forEach { m -> if (video) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat) }
+                    target.forEach { m -> if (video != null) m.setVideoFormat(codec.outputFormat) else m.setAudioFormat(codec.outputFormat) }
                 idx >= 0 -> {
                     val buf = codec.getOutputBuffer(idx)
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        if (video != null) info.presentationTimeUs = onAudioClock(video, info.presentationTimeUs)
                         for (m in target) {
                             buf.position(info.offset); buf.limit(info.offset + info.size)
-                            runCatching { if (video) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
+                            runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
                                 .onFailure { Log.e("Temoin", "mux", it) }
                         }
                     }
@@ -383,10 +436,13 @@ class CameraRecorder(
         running = false
         units.forEach { u -> u.closing = true; runCatching { u.session?.stopRepeating(); u.session?.close() }; runCatching { u.device?.close() } }
         allOuts.forEach { runCatching { it.codec.signalEndOfInputStream() } }
-        runCatching { audioRecord?.stop(); audioRecord?.release() }
-        Thread.sleep(400) // laisse les fils de vidage écrire les dernières images
-        allOuts.forEach { o -> runCatching { o.codec.stop(); o.codec.release() }; runCatching { o.surface.release() } }
-        runCatching { audioEncoder?.stop(); audioEncoder?.release() }
+        runCatching { audioRecord?.stop() } // libère le fil du son s'il attend le micro
+        // Les fils de vidage s'arrêtent d'eux-mêmes une fois la dernière image et le dernier son écrits.
+        val limit = System.nanoTime() + LAST_FRAMES_MS * 1_000_000
+        (allOuts.mapNotNull { it.drainer } + audioThreads).forEach { it.join(((limit - System.nanoTime()) / 1_000_000).coerceAtLeast(1)) }
+        runCatching { audioRecord?.release() }
+        allOuts.forEach { o -> runCatching { o.codec.stop() }; runCatching { o.codec.release() }; runCatching { o.surface.release() } }
+        runCatching { audioEncoder?.stop() }; runCatching { audioEncoder?.release() }
         val parts = allOuts.flatMap { it.muxer.finish() } + synchronized(frontParts) { frontParts.toList() }
         units.clear(); allOuts.clear(); light = null; audioEncoder = null; audioRecord = null
         camThread.quitSafely()

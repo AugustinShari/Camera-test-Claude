@@ -33,6 +33,7 @@ class SegmentMuxer(
     private var nextCutUs = 0L
     private class Seg(val muxer: MediaMuxer, val part: File, val startUs: Long, val v: Int, val a: Int) {
         var samples = 0
+        var sounds = 0
         var lastUs = startUs
     }
 
@@ -62,8 +63,12 @@ class SegmentMuxer(
         pendingOrientation = newOrientation; switchAfterUs = afterUs
     }
 
+    /** Après [finish], une image en retard ne doit pas ouvrir un nouveau morceau que personne ne fermerait. */
+    private var finished = false
+
     @Synchronized
     fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        if (finished) return
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         val pts = info.presentationTimeUs
         val switching = pendingOrientation != null && key && pts >= switchAfterUs
@@ -118,13 +123,14 @@ class SegmentMuxer(
             prev != null && info.presentationTimeUs >= prev.startUs -> prev
             else -> return
         }
-        if (target.a >= 0) { target.muxer.writeSampleData(target.a, buf, info); target.samples++ }
-        whole?.let { w -> if (w.a >= 0 && info.presentationTimeUs >= w.startUs) runCatching { w.muxer.writeSampleData(w.a, buf, info) }.onFailure { abandonWhole() } }
+        if (target.a >= 0) { target.muxer.writeSampleData(target.a, buf, info); target.samples++; target.sounds++ }
+        whole?.let { w -> if (w.a >= 0 && info.presentationTimeUs >= w.startUs) runCatching { w.muxer.writeSampleData(w.a, buf, info); w.sounds++ }.onFailure { abandonWhole() } }
     }
 
     /** Ferme tout ; renvoie les parties du fichier complet, valides et dans l'ordre (vide si une erreur est survenue). */
     @Synchronized
     fun finish(): List<File> {
+        finished = true
         closeSeg(previous); previous = null
         closeSeg(current); current = null
         closeWhole()
@@ -143,7 +149,7 @@ class SegmentMuxer(
     private fun closeWhole() {
         val w = whole ?: return
         whole = null
-        val ok = !wholeFailed && w.samples > 0 && runCatching { w.muxer.stop() }.isSuccess
+        val ok = !wholeFailed && w.samples > 0 && runCatching { fillSilence(w, w.startUs); w.muxer.stop() }.isSuccess
         runCatching { w.muxer.release() }
         if (ok) wholeDone += w.part else { w.part.delete(); if (w.samples > 0) wholeFailed = true }
     }
@@ -178,11 +184,25 @@ class SegmentMuxer(
     companion object {
         /** Instant de coupe suivant pour un morceau commençant à [at] (5 % de tolérance : une image clé un peu en avance suffit). */
         internal fun cutAfter(at: Long, segmentUs: Long): Long { val tol = segmentUs / 20; return ((at + tol) / segmentUs + 1) * segmentUs - tol }
+
+        /** Trame AAC-LC mono muette (1024 échantillons, soit 21,3 ms à 48 kHz). */
+        private val SILENCE = byteArrayOf(0x01, 0x18, 0x20, 0x07)
+        private const val SILENCE_US = 21_333L
+    }
+
+    /**
+     * Micro coupé ou en retard : la piste du son est restée vide, et Android refuse alors de terminer le fichier, donc perd l'IMAGE.
+     * On y met du silence jusqu'à [untilUs].
+     */
+    private fun fillSilence(s: Seg, untilUs: Long) {
+        if (s.a < 0 || s.sounds > 0) return
+        val buf = ByteBuffer.wrap(SILENCE); val info = MediaCodec.BufferInfo(); var t = s.startUs
+        do { buf.position(0); info.set(0, SILENCE.size, t, MediaCodec.BUFFER_FLAG_KEY_FRAME); s.muxer.writeSampleData(s.a, buf, info); s.sounds++; t += SILENCE_US } while (t < untilUs)
     }
 
     private fun closeSeg(s: Seg?) {
         s ?: return
-        val ok = runCatching { if (s.samples > 0) s.muxer.stop() }.isSuccess && s.samples > 0
+        val ok = runCatching { if (s.samples > 0) { fillSilence(s, s.lastUs); s.muxer.stop() } }.onFailure { android.util.Log.w("Temoin", "morceau ${s.part.name} illisible", it) }.isSuccess && s.samples > 0
         runCatching { s.muxer.release() }
         if (ok) {
             val done = File(s.part.path.removeSuffix(".part"))

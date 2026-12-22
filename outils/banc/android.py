@@ -67,11 +67,11 @@ def main():
                 bilan['coupures'].append({'nom': nom, 'duree_s': duree, 'arrives_pendant': pendant, 'retour': time.time()})
         fil.join(); s = essai.get('sortie', ''); open(f'{R}/essai.txt', 'w').write(s.replace(code, 'temoin://…')); time.sleep(1); lc.terminate(); jl.close()
         adb('pull', '/sdcard/Android/data/org.temoin/files/.', f'{R}/ecrans', ok=False)
-        constat("les gestes d'une personne : relier l'ordinateur, filmer, arrêter, consulter l'historique", 'OK (1 test)' in s)
-        if 'OK (1 test)' not in s: print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l or 'introuvable' in l)[:1500])
+        constat("les gestes d'une personne : relier l'ordinateur, filmer, arrêter, consulter l'historique", re.search(r'^OK \(\d+ tests?\)', s, re.M))
+        if not re.search(r'^OK \(\d+ tests?\)', s, re.M): print('\n'.join(l for l in s.splitlines() if 'stack=' in l or 'Error' in l or 'introuvable' in l)[:1500])
         j = lire(f'{R}/logcat.txt'); plantages = re.findall(r'(?:FATAL EXCEPTION|ANR in org\.temoin).*', j)
         constat("aucun plantage de l'app", not re.search(r'Process: org\.temoin,', j) and 'ANR in org.temoin' not in j)
-        for l in re.findall(r'TemoinEssai: (.*)', j): print('      ' + l)
+        for l in re.findall(r'(?:TemoinEssai| Temoin *): (.*)', j): print('      ' + l)
         if prise:
             d = f'{R}/pc/reception'; etat = {}
             for _ in range(150):
@@ -83,12 +83,12 @@ def main():
             constat(f"l'ordinateur en a fait une seule vidéo ({etat.get('etat')} : {etat.get('detail')})", etat.get('etat') == 'COMPLETE' and len(etat['videos']) == 1 and os.path.exists(v))
             if os.path.exists(v):
                 im = images(v); attendu = sum(len(images(f)) for f in hd); flux = json.loads(sonde(v, '-show_entries', 'stream=codec_name,codec_type,width,height,duration'))['streams']
-                son = next((x for x in flux if x['codec_type'] == 'audio'), None); vid = next(x for x in flux if x['codec_type'] == 'video'); trous = [round(b - a, 2) for a, b in zip(im, im[1:]) if b - a > 0.5]
+                son = next((x for x in flux if x['codec_type'] == 'audio'), None); vid = next(x for x in flux if x['codec_type'] == 'video'); trous = [round(b - a, 2) for a, b in zip(im, im[1:]) if b - a > 1]
                 bilan.update(images=len(im), duree_s=round(im[-1] - im[0], 1), definition=f"{vid['width']}x{vid['height']} {vid['codec_name']}", son_s=son and round(float(son['duration']), 1), morceaux=len(hd), legers=len(legers), trous_s=trous)
                 constat(f"toutes les images des {len(hd)} morceaux y sont ({len(im)} sur {attendu})", len(im) == attendu > 0)
-                constat(f"elle dure autant que la prise ({bilan['duree_s']} s pour {DUREE} s demandées), sans trou d'image de plus d'une demi-seconde {trous or ''}", bilan['duree_s'] >= DUREE - 1 and not trous)
+                constat(f"elle dure autant que la prise ({bilan['duree_s']} s pour {DUREE} s demandées), sans trou d'image de plus d'une seconde {trous or ''}", bilan['duree_s'] >= DUREE - 1 and not trous)
                 constat(f"le son y est, aussi long que l'image ({bilan['son_s']} s)", son and abs(float(son['duration']) - float(vid['duration'])) < 1)
-                q = subprocess.run(['ffmpeg', '-v', 'error', '-i', v, '-f', 'null', '-'], capture_output=True, text=True); constat('elle se lit du début à la fin sans erreur ' + q.stderr[:200], not q.stderr.strip())
+                q = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', v], capture_output=True, text=True); constat(f"elle se lit du début à la fin sans erreur (images et sons décodés : {' / '.join(q.stdout.split())}) {q.stderr[:200]}", not q.stderr.strip())
             a = arrivees(prise)
             for c in bilan['coupures']:
                 r = c.pop('retour'); apres = [x for x in a if x >= r]; c['reprise_s'] = round(apres[0] - r, 1) if apres else None

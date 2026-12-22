@@ -47,7 +47,7 @@ jobs:
             [ -f "$f" ] || continue
             n=$(basename "$f" .png); ffmpeg -v error -i "$f" -vf scale=400:-1 -q:v 7 -f mjpeg - | base64 -w 200 | sed "s/^/ECRAN $n /"
           done
-          grep -E "FATAL|AndroidRuntime|E Temoin|TemoinEssai| W Temoin" resultats-android/logcat.txt | tail -60 || true
+          grep -E "FATAL|E AndroidRuntime| Temoin *:|MPEG4Writer|MediaMuxer|AudioRecord|CCodec.*(rror|fail)" resultats-android/logcat.txt | cut -c1-260 | tail -80 || true
           tail -15 emulateur.log || true
       - uses: actions/upload-artifact@v4
         if: always()

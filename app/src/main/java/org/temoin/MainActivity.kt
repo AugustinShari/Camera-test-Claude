@@ -233,7 +233,7 @@ private fun HomeScreen(onSettings: () -> Unit, onHistory: () -> Unit, onSetup: (
             val flags = listOfNotNull(if (encrypted) "chiffré" else null, if (light) "version légère d'abord" else null,
                 if (waitingWifi) "pleine qualité en attente du Wi-Fi" else null).joinToString(" · ")
             Text("Envoyés : $uploaded · en attente : $pending" + if (flags.isNotEmpty()) " · $flags" else "", color = Mute, fontSize = 13.sp)
-            listOfNotNull(err, upErr).forEach { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
+            listOfNotNull(err, upErr.takeUnless { it == Uploader.NO_STORAGE && settings.storageConfigured }).forEach { Text(it, color = Color(0xFFFFB4AB), fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp)) }
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {

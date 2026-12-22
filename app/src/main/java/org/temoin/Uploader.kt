@@ -74,7 +74,7 @@ class Uploader(private val context: Context, private val root: File, private val
             jobs[d.id] = scope.launch(Dispatchers.IO) { loop.run(d.id, ch) }
         }
         scope.launch(Dispatchers.IO) { updateCounts() }
-        if (!settings.storageConfigured) RecorderState.uploadError.value = "Aucun stockage configuré : les vidéos restent sur le téléphone."
+        if (!settings.storageConfigured) RecorderState.uploadError.value = NO_STORAGE
     }
 
     fun stop() { for (w in listOf(defaultWatch, physicalWatch)) runCatching { cm.unregisterNetworkCallback(w) }; watching = false }
@@ -101,6 +101,8 @@ class Uploader(private val context: Context, private val root: File, private val
         RecorderState.pending.value = counts.maxOf { it.first }
         RecorderState.waitingWifi.value = m && !settings.fullOnMobile && counts.any { (all, now) -> now < all }
     }
+
+    companion object { const val NO_STORAGE = "Aucun stockage configuré : les vidéos restent sur le téléphone." }
 
     suspend fun drainThenIdle(onEmpty: () -> Unit) {
         while (true) {
