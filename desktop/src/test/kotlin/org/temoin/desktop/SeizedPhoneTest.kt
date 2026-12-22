@@ -103,6 +103,9 @@ class SeizedPhoneTest {
         put(manifest(hd(1..3))); send("faux", 4..5)
         assertEquals(204, put(manifest(hd(1..3) + hd(4..5, "faux"), end = true)))
         val x = look(); assertEquals(genuine(1..5), from(x.videos.single())); assertEquals(Assembler.State.PARTIAL, x.state); assertTrue(x.detail, "2 morceau(x) contredit(s)" in x.detail)
+        // Le rapport contrôle les mêmes morceaux que la vidéo : les originaux, que le faux manifeste contredit.
+        val report = Verifier(id).verify(dir); assertFalse(report.ok); assertEquals(2, report.lines.count { it.ok == false && "empreinte différente" in it.detail }); assertTrue(report.lines.any { "2 fichier(s) présent(s) à la fois" in it.detail })
+        assertTrue(Verifier(emptyList()).verify(dir).sealed)
     }
 
     /** Un manifeste prolongé qui change la position, la durée ou la date d'un morceau déjà inscrit est rangé à part. */
@@ -168,6 +171,9 @@ class SeizedPhoneTest {
         patch(4, "stsz", 16, -1); patch(5, "stsz", 12, Int.MAX_VALUE); patch(6, "stsz", 8, 1 shl 30); patch(7, "mdhd", 16, 0); patch(8, "stts", 16, Int.MAX_VALUE)
         val huge = seg("faux", 1).also { b -> val p = (4 until b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == "stts" }; java.nio.ByteBuffer.wrap(b).putInt(p + 8, Int.MAX_VALUE).putInt(p + 12, Int.MAX_VALUE) }
         val t = System.nanoTime(); runCatching { Mp4Join.probe(File(cfg, "x.mp4").apply { writeBytes(huge) }) }; assertTrue((System.nanoTime() - t) / 1e9 < 0.5)
+        // Index fait de millions d'éléments vides : refusé sans remplir la mémoire.
+        val boxes = File(cfg, "boites.mp4"); fun index(n: Int) = boxes.outputStream().buffered().use { o -> val d = java.io.DataOutputStream(o); d.writeInt(8 + 8 * n); d.writeBytes("moov"); repeat(n) { d.writeInt(8); d.writeBytes("free") }; d.flush() }
+        for (n in listOf(1_900_000, 4_000_000)) { index(n); assertTrue(runCatching { Mp4Join.probe(boxes) }.exceptionOrNull() is java.io.IOException) }
         val x = look(); assertEquals(genuine(1..3), from(x.videos.single())); assertTrue(x.detail, "5 morceau(x) abîmé(s)" in x.detail)
     }
 
@@ -192,11 +198,21 @@ class SeizedPhoneTest {
 
     /** Envoi refusé, puis réseau perdu : la connexion est fermée au lieu de garder une place pour toujours. */
     @Test fun aRefusedUploadDoesNotKeepItsPlace() {
-        r.refusalS = 1
-        http.sslSocketFactory.createSocket("127.0.0.1", r.port).use { c ->
-            c.soTimeout = 15_000; c.getOutputStream().apply { write(("PUT /interdit.mp4 HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: 100000000\r\n\r\n" + "z".repeat(1000)).toByteArray()); flush() }
+        r.silenceS = 1
+        for (who in listOf(auth, "Basic aW5jb25udTppbmNvbm51")) http.sslSocketFactory.createSocket("127.0.0.1", r.port).use { c -> // le propriétaire, puis un inconnu
+            c.soTimeout = 15_000; c.getOutputStream().apply { write(("PUT /interdit.mp4 HTTP/1.1\r\nHost: x\r\nAuthorization: $who\r\nContent-Length: 20000000\r\n\r\n" + "z".repeat(1000)).toByteArray()); flush() }
             val t = System.nanoTime(); try { while (c.getInputStream().read() >= 0) { /* réponse, puis fermeture */ } } catch (e: java.net.SocketTimeoutException) { throw AssertionError("connexion gardée") } catch (e: java.io.IOException) { /* coupée net */ }
             assertTrue((System.nanoTime() - t) / 1e9 < 10)
+        }
+    }
+
+    /** Envoi refusé sur une liaison lente, mais vivante : le téléphone reçoit la raison du refus. */
+    @Test fun aSlowPhoneSeesWhyItIsRefused() {
+        r.silenceS = 3
+        http.sslSocketFactory.createSocket("127.0.0.1", r.port).use { c ->
+            c.soTimeout = 15_000; val o = c.getOutputStream(); o.write("PUT /interdit.mp4 HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: 600000\r\n\r\n".toByteArray())
+            repeat(6) { o.write(ByteArray(100_000)); o.flush(); Thread.sleep(900) } // 5,4 s en tout : plus que le silence toléré
+            assertEquals("HTTP/1.1 403 Forbidden", c.getInputStream().bufferedReader().readLine())
         }
     }
 

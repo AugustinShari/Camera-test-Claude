@@ -124,18 +124,19 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf("") }
     var keyError by remember { mutableStateOf<String?>(null) }
+    var keyForReport by remember { mutableStateOf(false) } // clé oubliée à la fermeture : la redemander pour contrôler une prise déjà assemblée
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (app.receiver.running) "Chaque enregistrement du téléphone devient ici une seule vidéo, automatiquement." else "La réception est arrêtée (onglet « Relier un téléphone »).", Modifier.weight(1f))
             OutlinedButton(onClick = { app.assembler.videosDir.let { it.mkdirs(); open(it) } }) { Text("Ouvrir le dossier des vidéos") }
         }
         val locked = recordings.count { it.state == Assembler.State.LOCKED }
-        if (locked > 0) Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (locked == 1) "Un enregistrement chiffré attend votre clé de secours" else "$locked enregistrements chiffrés attendent votre clé de secours", fontWeight = FontWeight.Bold)
+        if (locked > 0 || keyForReport) Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (locked == 0) "Cet enregistrement est chiffré : entrez votre clé de secours, puis refaites le rapport" else if (locked == 1) "Un enregistrement chiffré attend votre clé de secours" else "$locked enregistrements chiffrés attendent votre clé de secours", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(key, { key = it; keyError = null }, label = { Text("AGE-SECRET-KEY-…") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.weight(1f))
                 Button(enabled = key.isNotBlank(), onClick = {
-                    runCatching { Age.parseIdentity(key) }.onSuccess { app.assembler.identities += it; key = "" }.onFailure { keyError = "Ce n'est pas une clé de secours Témoin (elle commence par AGE-SECRET-KEY-)." }
+                    runCatching { Age.parseIdentity(key) }.onSuccess { app.assembler.identities += it; key = ""; keyForReport = false }.onFailure { keyError = "Ce n'est pas une clé de secours Témoin (elle commence par AGE-SECRET-KEY-)." }
                 }) { Text("Déverrouiller") }
             }
             Text(keyError ?: "La clé reste en mémoire jusqu'à la fermeture du logiciel ; elle n'est jamais enregistrée sur cet ordinateur.", fontSize = 13.sp, color = if (keyError != null) Rec else Color.Unspecified)
@@ -146,9 +147,9 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
                 scope.launch {
                     done("Vérification…")
                     done(runCatching { withContext(Dispatchers.IO) {
-                        val rep = Verifier(app.assembler.identities).verify(r.dir)
+                        val rep = Verifier(app.assembler.identities).verify(r.dir); if (rep.sealed) keyForReport = true
                         val f = File(app.assembler.videosDir.apply { mkdirs() }, "${r.name} - rapport de preuve.html").apply { writeText(Verifier.html(rep)) }
-                        open(f); if (rep.ok) "Preuves intactes. Rapport : ${f.path}" else "Anomalies ou éléments manquants : voir le rapport ${f.path}"
+                        open(f); if (rep.ok) "Preuves intactes. Rapport : ${f.path}" else if (rep.sealed) "Entrez votre clé de secours ci-dessus pour un contrôle complet. Rapport : ${f.path}" else "Anomalies ou éléments manquants : voir le rapport ${f.path}"
                     } }.getOrElse { "Rapport impossible : ${it.message}" })
                 }
             }) }

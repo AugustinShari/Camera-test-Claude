@@ -24,6 +24,8 @@ class Verifier(private val identities: List<Age.Identity>) {
     data class Line(val ok: Boolean?, val what: String, val detail: String, val media: Boolean = false)
     data class Report(val session: File, val lines: List<Line>) {
         val ok get() = lines.none { it.ok == false } && lines.any { it.media && it.ok == true }
+        /** Des vidéos chiffrées n'ont pas pu être contrôlées, faute de la bonne clé de secours. */
+        var sealed = false
     }
 
     /** Aucune des clés de secours saisies n'ouvre ce fichier : il n'a pas pu être contrôlé, ce qui n'est pas une anomalie. */
@@ -49,9 +51,14 @@ class Verifier(private val identities: List<Age.Identity>) {
         return md.digest()
     }
 
-    /** Fichier désigné par le manifeste, jamais en dehors du dossier de la prise (manifeste falsifié). */
-    private fun find(base: File, dir: File, rel: String): File? = listOf(File(dir, rel), File(dir, "$rel.age"))
-        .map { it.canonicalFile }.firstOrNull { it.isFile && it.path.startsWith(base.path + File.separator) }
+    /**
+     * Fichier désigné par le manifeste, jamais en dehors du dossier de la prise (manifeste falsifié). Présent à la fois chiffré et en clair,
+     * c'est le premier arrivé qui est contrôlé, celui de la vidéo assemblée ; sans journal, le chiffré, qu'on ne peut pas ajouter après coup sans le dire.
+     */
+    private fun find(base: File, dir: File, rel: String, journal: Journal): File? = listOf(File(dir, "$rel.age"), File(dir, rel))
+        .map { it.canonicalFile }.filter { it.isFile && it.path.startsWith(base.path + File.separator) }
+        .also { if (it.size > 1) twice++ }.minByOrNull { journal.rank(it.relativeTo(base).invariantSeparatorsPath) }
+    private var twice = 0
 
     private fun outFor(base: File, decryptDir: File?, f: File): File? {
         decryptDir ?: return null
@@ -61,7 +68,7 @@ class Verifier(private val identities: List<Age.Identity>) {
     }
 
     fun verify(session: File, decryptDir: File? = null, onProgress: (String) -> Unit = {}): Report {
-        val lines = ArrayList<Line>()
+        val lines = ArrayList<Line>(); var closed = false; twice = 0
         val base = session.canonicalFile; val journal = Journal(session)
         val manifests = (session.listFiles().orEmpty().toList() + File(session, "version-legere").listFiles().orEmpty().toList())
             .filter { it.isFile && it.name.startsWith("manifest") && it.name.endsWith(".json") }.sortedBy { it.path }
@@ -77,14 +84,14 @@ class Verifier(private val identities: List<Age.Identity>) {
                 val s = segs!!.getJSONObject(i)
                 val rel = s.getString("file")
                 onProgress("Vérification de $rel")
-                val f = find(base, dir, rel)
+                val f = find(base, dir, rel, journal)
                 val expected = s.getString("sha256")
                 // La chaîne se recalcule à partir des empreintes du manifeste, que le fichier soit présent ou non.
                 chain = MessageDigest.getInstance("SHA-256").run { update(chain); update(unhex(expected)); digest() }
                 if (hex(chain) != s.getString("chain")) { lines += Line(false, label, "chaîne d'empreintes rompue au segment ${i + 1} : manifeste modifié"); bad++; break }
                 if (f == null) { missing++; continue } // morceaux absents : normal si le fichier complet a remplacé la suite
                 val out = outFor(base, decryptDir, f)
-                val got = runCatching { hex(plainSha(f, out)) }.getOrElse { if (it is NoKey) { sealed++; continue }; lines += Line(false, rel, it.message ?: "erreur"); bad++; continue }
+                val got = runCatching { hex(plainSha(f, out)) }.getOrElse { if (it is NoKey) { sealed++; closed = true; continue }; lines += Line(false, rel, it.message ?: "erreur"); bad++; continue }
                 if (got == expected) good++ else { bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu") }
             }
             val total = segs?.length() ?: 0
@@ -95,10 +102,10 @@ class Verifier(private val identities: List<Age.Identity>) {
             val complete = j.optJSONArray("complete")
             for (i in 0 until (complete?.length() ?: 0)) {
                 val c = complete!!.getJSONObject(i)
-                val f = find(base, dir, c.getString("file"))
+                val f = find(base, dir, c.getString("file"), journal)
                 if (f == null) { lines += Line(null, c.getString("file"), "fichier complet absent de ce dossier"); continue }
                 onProgress("Vérification de ${f.name}")
-                val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { lines += Line(null, f.name, "chiffré : non contrôlé, faute de la bonne clé de secours"); continue }; lines += Line(false, f.name, it.message ?: "erreur"); continue }
+                val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { closed = true; lines += Line(null, f.name, "chiffré : non contrôlé, faute de la bonne clé de secours"); continue }; lines += Line(false, f.name, it.message ?: "erreur"); continue }
                 val good1 = got == c.getString("sha256")
                 lines += Line(good1, c.getString("file"),
                     if (good1) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" else "empreinte différente : fichier modifié ou corrompu", media = good1)
@@ -111,7 +118,8 @@ class Verifier(private val identities: List<Age.Identity>) {
         }
         val others = session.walkTopDown().maxDepth(2).count { it.isFile && Receiver.OTHER in it.name }
         if (others > 0) lines += Line(null, Receiver.JOURNAL, "$others fichier(s) reçu(s) ensuite avec un contenu différent, gardé(s) à part (« autre-version ») ; seuls les premiers arrivés sont contrôlés ici")
-        return Report(session, lines)
+        if (twice > 0) lines += Line(null, Receiver.JOURNAL, "$twice fichier(s) présent(s) à la fois chiffré(s) et en clair : seul le premier arrivé est contrôlé ici")
+        return Report(session, lines).also { it.sealed = closed }
     }
 
     /** Horodatage RFC 3161 : l'empreinte datée doit être celle du manifeste, et la signature de l'autorité valide. */

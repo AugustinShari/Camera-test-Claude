@@ -24,6 +24,7 @@ import kotlin.math.abs
 object Mp4Join {
     /** Images ou sons d'une piste : plus de 48 h à 60 images par seconde. */
     private const val MAX_SAMPLES = 12_000_000
+    private const val MAX_BOXES = 1_000
     /** Durée d'une piste : une semaine, en secondes. */
     private const val MAX_S = 604_800L
 
@@ -76,6 +77,7 @@ object Mp4Join {
             var body = p + 8
             if (size == 1L) { size = b.getLong(p + 8); body = p + 16 } else if (size == 0L) size = (to - p).toLong()
             if (size < body - p || p + size > to) throw IOException("structure MP4 invalide ($type)")
+            if (r.size >= MAX_BOXES) throw IOException("structure MP4 invalide (trop d'éléments)") // un objet par élément : des millions rempliraient la mémoire
             r += Box(type, p, body, (p + size).toInt())
             p = (p + size).toInt()
         }
@@ -143,7 +145,7 @@ object Mp4Join {
                     if (size == 1L) { size = raf.readLong(); head = 16 } else if (size == 0L) size = len - pos
                     if (size < head || pos + size > len) throw IOException("${f.name} : fichier tronqué ($t)")
                     when (t) {
-                        "moov" -> { if (size > 256L * 1024 * 1024) throw IOException("${f.name} : index trop grand"); raf.seek(pos + head); moov = ByteArray((size - head).toInt()).also { raf.readFully(it) } }
+                        "moov" -> { if (size > minOf(256L shl 20, maxOf(16L shl 20, len / 20))) throw IOException("${f.name} : index trop grand"); raf.seek(pos + head); moov = ByteArray((size - head).toInt()).also { raf.readFully(it) } }
                         "moof" -> throw IOException("${f.name} : MP4 fragmenté non pris en charge")
                     }
                     pos += size

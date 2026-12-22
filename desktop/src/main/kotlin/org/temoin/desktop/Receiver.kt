@@ -167,8 +167,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         init {
             // À poser avant la première utilisation du serveur intégré de Java.
             if (System.getProperty("jdk.httpserver.maxConnections") == null) System.setProperty("jdk.httpserver.maxConnections", MAX_CONNECTIONS.toString())
-            // Refus (disque plein…) : lire quand même la fin de l'envoi, sinon la connexion est cassée et le téléphone ne voit pas la raison.
-            if (System.getProperty("sun.net.httpserver.drainAmount") == null) System.setProperty("sun.net.httpserver.drainAmount", (32 * 1024 * 1024).toString())
+            // La fin d'un envoi refusé est lue par [answer], sous surveillance : pas par le serveur, qui attendrait sans limite.
+            if (System.getProperty("sun.net.httpserver.drainAmount") == null) System.setProperty("sun.net.httpserver.drainAmount", "65536")
         }
     }
 
@@ -184,7 +184,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         set(v) { props["autostart"] = v.toString(); save() }
 
     /** Une requête en cours : [waitingSince] = attente de données du téléphone depuis cet instant (0 = travail local, jamais interrompu). */
-    private class Work(val thread: Thread) { @Volatile var waitingSince = System.nanoTime(); @Volatile var limitS = SILENCE_S }
+    private class Work(val thread: Thread) { @Volatile var waitingSince = System.nanoTime() }
     private val works = ConcurrentHashMap<Thread, Work>()
     private var pool: ExecutorService? = null
     private var guard: Thread? = null
@@ -217,7 +217,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 if (e !is IOException) log("Erreur : ${e.message}")
                 runCatching { answer(ex, w, 500) }
             }
-            w?.limitS = SILENCE_S; w?.waitingSince = System.nanoTime()
+            w?.waitingSince = System.nanoTime()
             ex.close()
         }
         gate = try { Gate(port, s.address.port, log = log) } catch (e: IOException) { threads.shutdownNow(); throw e } // port déjà pris : à dire à l'utilisateur
@@ -228,8 +228,9 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val since = System.currentTimeMillis()
         guard = Thread({
             // Le port est à nous : aucun autre récepteur n'écrit ici, les restes d'anciens envois interrompus peuvent partir.
-            File(folder, ROOT).walkTopDown().maxDepth(3).filter { it.isFile && it.name.startsWith(".") && it.name.endsWith(TMP) && it.lastModified() < since - 60_000 }.forEach { it.delete() }
-            watch()
+            runCatching { File(folder, ROOT).walkTopDown().maxDepth(3).filter { it.isFile && it.name.startsWith(".") && it.name.endsWith(TMP) && it.lastModified() < since - 60_000 }.forEach { it.delete() } }
+            // Mémoire saturée ou autre imprévu : la surveillance continue, c'est elle qui relance la réception.
+            while (!Thread.currentThread().isInterrupted) try { watch(); break } catch (e: InterruptedException) { break } catch (e: Throwable) { runCatching { Thread.sleep(1_000) }.onFailure { Thread.currentThread().interrupt() } }
         }, "surveillant").apply { isDaemon = true; start() }
         log("Prêt à recevoir (port $port), dossier ${folder.path}")
     }
@@ -249,7 +250,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         while (!Thread.currentThread().isInterrupted) {
             try { Thread.sleep(minOf(2_000, checkEveryMs)) } catch (e: InterruptedException) { return }
             val now = System.nanoTime()
-            for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > w.limitS * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
+            for (w in works.values) { val t = w.waitingSince; if (t != 0L && now - t > silenceS * 1_000_000_000L) w.thread.interrupt() } // interrompre un fil ferme sa connexion
             if (now - checked > checkEveryMs * 1_000_000L) {
                 checked = System.nanoTime()
                 if (answers()) failures = 0 else if (++failures >= 2) { Thread({ restart() }, "relance").apply { isDaemon = true; start() }; return }
@@ -322,12 +323,19 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         return if (!file) rel.size <= 3 else when (rel.size) { 4 -> rel[3].matches(PIECE); 3 -> rel[2].matches(FILE); 2 -> rel[1] == "test-connexion.txt"; else -> false }
     }
 
-    /** Fin d'un envoi refusé, lue pour que le téléphone reçoive la raison : jamais au-delà. */
-    internal var refusalS = 300L
+    internal var silenceS = SILENCE_S
 
-    /** Réponse à un envoi. Refusé, le serveur en lit d'abord la fin : ce temps-là est surveillé aussi, sinon un téléphone qui perd le réseau garderait sa place pour toujours. */
+    /**
+     * Réponse à un envoi. Refusé (disque plein…), sa fin est d'abord lue, sinon la connexion est cassée et le téléphone ne voit pas la raison.
+     * Un téléphone lent mais présent garde sa place ; un appareil muet la perd après 45 s, comme pour tout envoi. Un inconnu n'a droit qu'à peu.
+     */
     private fun answer(ex: HttpExchange, w: Work?, code: Int) {
-        if (code >= 400) { w?.limitS = refusalS; w?.waitingSince = System.nanoTime() }
+        if (code >= 400) {
+            val stranger = code == 401; var left = if (stranger) 8L shl 20 else 32L shl 20
+            val end = System.nanoTime() + (if (stranger) silenceS else 300L) * 1_000_000_000L; val b = ByteArray(1 shl 16)
+            try { while (left > 0 && System.nanoTime() < end) { w?.waitingSince = System.nanoTime(); val k = ex.requestBody.read(b); if (k < 0) break; left -= k } } catch (e: IOException) { /* parti */ }
+        }
+        w?.waitingSince = System.nanoTime()
         ex.sendResponseHeaders(code, -1)
     }
 

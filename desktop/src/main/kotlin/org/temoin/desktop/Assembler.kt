@@ -96,7 +96,7 @@ class Assembler(
                 known.values.filter { it.state == State.RECEIVING }.forEach { dirty += it.name }
                 for (n in dirty.toList().sortedDescending()) { dirty -= n; step(n) }
                 wake.poll(3, TimeUnit.SECONDS); Thread.sleep(300) // laisse arriver les fichiers d'une même rafale
-            } catch (e: InterruptedException) { return }
+            } catch (e: InterruptedException) { return } catch (e: Throwable) { try { Thread.sleep(3_000) } catch (i: InterruptedException) { return } } // mémoire ou disque : on réessaie
         }
     }
 
@@ -276,9 +276,15 @@ class Assembler(
                 if (sealed) notes.sealed++ else notes.bad++
                 return false
             }
-            fun join(pieces: List<Mp4Join.Piece>, file: String, into: ArrayList<Mp4Join.Output> = results) {
+            /** Vrai si tout a été recollé. Un morceau qui fait échouer l'assemblage est écarté, au lieu de bloquer tous les autres. */
+            fun join(pieces: List<Mp4Join.Piece>, file: String, into: ArrayList<Mp4Join.Output> = results): Boolean {
                 val base = known[name]?.progress ?: 0.6f
-                into += Mp4Join.join(pieces, File(work, file)) { i, n -> known.computeIfPresent(name) { _, r -> r.copy(progress = base + (1 - base) * i / n) } }
+                fun once(l: List<Mp4Join.Piece>, f: String) = Mp4Join.join(l, File(work, f)) { i, n -> known.computeIfPresent(name) { _, r -> r.copy(progress = base + (1 - base) * i / n) } }
+                try { into += once(pieces, file); return true } catch (e: InterruptedException) { throw e } catch (e: Exception) {
+                    val sound = pieces.filter { p -> runCatching { once(listOf(p), "essai.mp4") }.isSuccess }
+                    if (sound.isEmpty() || sound.size == pieces.size) throw e // ce n'est pas un morceau : disque plein…
+                    notes.bad += pieces.size - sound.size; into += once(sound, file); return false
+                }
             }
             /** Ce qui manque du morceau léger [l] dans [hd], en microsecondes. */
             fun missing(l: Piece, hd: List<Piece>) = l.durationUs - hd.sumOf { (minOf(it.end, l.end) - maxOf(it.at, l.at)).coerceAtLeast(0) }
@@ -290,11 +296,11 @@ class Assembler(
                     val parts = whole.mapIndexed { i, x -> open(x.file, File(work, "entier-$i.mp4")) { notes.sealed++ }?.takeIf { x.sha.isEmpty() || it.second == x.sha }?.first }
                     if (parts.isNotEmpty() && parts.all { it != null && runCatching { Mp4Join.probe(it) }.isSuccess }) {
                         whole.indices.forEach { i -> if (parts[i] !== whole[i].file) notes.opened++ }
-                        notes.checked += parts.size; join(parts.map { Mp4Join.Piece(it!!) }, file); return State.COMPLETE
+                        notes.checked += parts.size; return if (join(parts.map { Mp4Join.Piece(it!!) }, file)) State.COMPLETE else State.PARTIAL
                     }
                 }
                 val lights = fallback?.pieces.orEmpty()
-                if (mode == Mode.LIGHT) lights.filter { usable(it, "leger") }.let { l -> if (l.isNotEmpty()) { join(l.map { Mp4Join.Piece(it.plain!!, it.startUs) }, file); return State.LIGHT } }
+                if (mode == Mode.LIGHT) lights.filter { usable(it, "leger") }.let { l -> if (l.isNotEmpty()) return if (join(l.map { Mp4Join.Piece(it.plain!!, it.startUs) }, file)) State.LIGHT else State.PARTIAL }
                 val good = t.pieces.filter { usable(it, "hd") }
                 // Haute qualité annoncée comme terminée : la version légère, arrivée avant cette annonce, peut aller plus loin (fin annoncée trop tôt par un tiers).
                 val full = t.complete && good.size == t.pieces.size && good.all { it.verified }
@@ -304,7 +310,7 @@ class Assembler(
                 if (good.isEmpty() && more.isEmpty()) return null
                 fun ready(l: List<Piece>) = l.map { Mp4Join.Piece(it.plain!!, it.startUs) }
                 notes.fromLight += more.size
-                if (more.isEmpty()) { join(ready(good), file); return if (full) State.COMPLETE else State.PARTIAL }
+                if (more.isEmpty()) return if (join(ready(good), file) && full) State.COMPLETE else State.PARTIAL
                 // Deux définitions d'image ne tiennent pas dans une seule vidéo sans réencoder. Une seule vidéo principale, donc : la version qui montre
                 // le plus de la prise, d'un bout à l'autre. L'autre à côté, si elle existe : rien n'est perdu.
                 val light = allowed.filter { it in more || usable(it, "leger") }

@@ -35,11 +35,16 @@ class Gate(port: Int, private val target: Int, private val strangers: Int = OTHE
 
     private fun accept() {
         while (!front.isClosed) {
-            val s = try { front.accept() } catch (e: IOException) { if (front.isClosed) return; Thread.sleep(50); continue }
-            val ip = s.inetAddress.hostAddress.substringBefore('%')
-            val known = Receiver.isTailscale(s.inetAddress) || s.inetAddress.isLoopbackAddress || ip in trusted
-            if (!enter(ip, known)) { runCatching { s.setSoLinger(true, 0); s.close() }; continue }
-            Thread.ofVirtual().name("portier").start { try { serve(s, ip) } finally { leave(ip, known) } }
+            val s = try { front.accept() } catch (e: Throwable) { if (front.isClosed) return; Thread.sleep(50); continue }
+            var entered: Pair<String, Boolean>? = null
+            // Mémoire saturée : cette connexion est perdue, jamais le portier lui-même.
+            try {
+                val ip = s.inetAddress.hostAddress.substringBefore('%')
+                val known = Receiver.isTailscale(s.inetAddress) || s.inetAddress.isLoopbackAddress || ip in trusted
+                if (!enter(ip, known)) { runCatching { s.setSoLinger(true, 0); s.close() }; continue }
+                entered = ip to known
+                Thread.ofVirtual().name("portier").start { try { serve(s, ip) } finally { leave(ip, known) } }
+            } catch (e: Throwable) { runCatching { s.close() }; entered?.let { leave(it.first, it.second) } }
         }
     }
 
