@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Tray
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -31,12 +32,53 @@ import javax.swing.JFileChooser
 
 private val Rec = Color(0xFFFF453A)
 
-fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "Témoin – ordinateur", state = rememberWindowState(width = 900.dp, height = 720.dp)) {
-        MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White)) {
-            Surface(Modifier.fillMaxSize()) { App() }
+private val Ok = Color(0xFF7BD88F)
+private val Warn = Color(0xFFFFB454)
+
+fun main(args: Array<String>) {
+    if ("--sans-fenetre" in args) return Headless.run(args.toList())
+    application {
+        // Récepteur et assembleur vivent au niveau du programme : fermer la fenêtre n'interrompt pas la réception.
+        val app = remember { AppState() }
+        var visible by remember { mutableStateOf(true) }
+        val tray = androidx.compose.ui.window.rememberTrayState()
+        LaunchedEffect(Unit) { app.start() }
+        val quit = { app.stop(); exitApplication() }
+        val canHide = androidx.compose.ui.window.isTraySupported
+        if (canHide) Tray(icon = Dot, state = tray, tooltip = "Témoin", onAction = { visible = true }, menu = {
+            Item("Ouvrir Témoin", onClick = { visible = true }); Item("Quitter (arrête la réception)", onClick = quit)
+        })
+        Window(onCloseRequest = {
+            if (canHide && app.receiver.running) {
+                visible = false
+                tray.sendNotification(androidx.compose.ui.window.Notification("Témoin continue de recevoir", "Les vidéos arrivent en arrière-plan. Pour arrêter : clic droit sur le point rouge, puis Quitter."))
+            } else quit()
+        }, visible = visible, title = "Témoin – ordinateur", icon = Dot, state = rememberWindowState(width = 940.dp, height = 760.dp)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White)) {
+                Surface(Modifier.fillMaxSize()) { App(app) }
+            }
         }
     }
+}
+
+/** Point rouge : icône de la fenêtre et de la zone de notification. */
+private object Dot : androidx.compose.ui.graphics.painter.Painter() {
+    override val intrinsicSize = androidx.compose.ui.geometry.Size(64f, 64f)
+    override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() { drawCircle(Color.White, size.minDimension / 2); drawCircle(Rec, size.minDimension * 0.38f) }
+}
+
+internal class AppState(config: File = File(System.getProperty("user.home"), ".temoin")) {
+    val logs = mutableStateListOf<String>()
+    fun log(m: String) = synchronized(logs) { logs.add(0, "${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m"); if (logs.size > 300) logs.removeRange(300, logs.size) }
+    val receiver: Receiver = Receiver(config, { assembler.onReceived(it) }, ::log)
+    val assembler: Assembler = Assembler({ receiver.folder }, ::log)
+
+    fun startReceiver() = runCatching { receiver.start() }.onFailure {
+        log(if (it is java.net.BindException) "Impossible de démarrer : le port ${receiver.port} est déjà utilisé. Témoin est peut-être déjà ouvert (point rouge près de l'horloge)." else "Impossible de démarrer : ${it.message}")
+    }
+    // Ouvrir le logiciel suffit pour recevoir : la réception démarre toute seule (désactivable).
+    fun start() { if (receiver.autoStart) startReceiver(); assembler.start() }
+    fun stop() { receiver.stop(); assembler.stop() }
 }
 
 /** QR code noir sur blanc, lisible par la caméra du téléphone. */
@@ -53,41 +95,127 @@ private fun chooseFolder(start: File?): File? {
 }
 
 @Composable
-private fun App() {
-    var tab by remember { mutableIntStateOf(0) }
-    // Le récepteur vit au niveau de la fenêtre : changer d'onglet ne l'arrête pas et ne perd pas le journal.
-    val logs = remember { mutableStateListOf<String>() }
-    val receiver = remember { Receiver(File(System.getProperty("user.home"), ".temoin")) { msg -> logs.add(0, msg) } }
-    // Ouvrir le logiciel suffit pour recevoir : la réception démarre toute seule (désactivable).
-    LaunchedEffect(Unit) { if (receiver.autoStart) runCatching { receiver.start() }.onFailure { logs.add(0, "Impossible de démarrer : ${it.message}") } }
-    DisposableEffect(Unit) { onDispose { receiver.stop() } }
+internal fun App(app: AppState) {
+    var recordings by remember { mutableStateOf(app.assembler.recordings) }
+    LaunchedEffect(Unit) { while (true) { recordings = app.assembler.recordings; kotlinx.coroutines.delay(1000) } }
+    var tab by remember { mutableIntStateOf(-1) }
+    // Au premier lancement : relier un téléphone. Ensuite : les vidéos.
+    val current = if (tab >= 0) tab else if (recordings.isEmpty()) 1 else 0
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text("Témoin", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        TabRow(selectedTabIndex = tab, modifier = Modifier.padding(vertical = 12.dp)) {
-            Tab(tab == 0, { tab = 0 }, text = { Text("Recevoir du téléphone") })
-            Tab(tab == 1, { tab = 1 }, text = { Text("Vérifier et déchiffrer") })
+        TabRow(selectedTabIndex = current, modifier = Modifier.padding(vertical = 12.dp)) {
+            listOf("Mes enregistrements", "Relier un téléphone", "Vérifier et déchiffrer").forEachIndexed { i, t -> Tab(current == i, { tab = i }, text = { Text(t) }) }
         }
-        if (tab == 0) ReceiveTab(receiver, logs) else VerifyTab()
+        when (current) { 0 -> RecordingsTab(app, recordings); 1 -> ReceiveTab(app); else -> VerifyTab() }
+    }
+}
+
+private fun open(f: File) = runCatching { Desktop.getDesktop().open(f) }.isSuccess
+private fun browse(url: String) = runCatching { Desktop.getDesktop().browse(java.net.URI(url)) }.isSuccess
+
+/** « 2026-12-21_22-10-05 » → « 21 décembre 2026 à 22:10 ». */
+internal fun niceName(name: String): String = runCatching {
+    java.time.LocalDateTime.parse(name.take(19), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH:mm", java.util.Locale.FRANCE))
+}.getOrDefault(name)
+
+@Composable
+internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>) {
+    val scope = rememberCoroutineScope()
+    var key by remember { mutableStateOf("") }
+    var keyError by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(if (app.receiver.running) "Chaque enregistrement du téléphone devient ici une seule vidéo, automatiquement." else "La réception est arrêtée (onglet « Relier un téléphone »).", Modifier.weight(1f))
+            OutlinedButton(onClick = { app.assembler.videosDir.let { it.mkdirs(); open(it) } }) { Text("Ouvrir le dossier des vidéos") }
+        }
+        val locked = recordings.count { it.state == Assembler.State.LOCKED }
+        if (locked > 0) Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (locked == 1) "Un enregistrement chiffré attend votre clé de secours" else "$locked enregistrements chiffrés attendent votre clé de secours", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(key, { key = it; keyError = null }, label = { Text("AGE-SECRET-KEY-…") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.weight(1f))
+                Button(enabled = key.isNotBlank(), onClick = {
+                    runCatching { Age.parseIdentity(key) }.onSuccess { app.assembler.identities += it; key = "" }.onFailure { keyError = "Ce n'est pas une clé de secours Témoin (elle commence par AGE-SECRET-KEY-)." }
+                }) { Text("Déverrouiller") }
+            }
+            Text(keyError ?: "La clé reste en mémoire jusqu'à la fermeture du logiciel ; elle n'est jamais enregistrée sur cet ordinateur.", fontSize = 13.sp, color = if (keyError != null) Rec else Color.Unspecified)
+        } }
+        if (recordings.isEmpty()) Card { Text("Aucun enregistrement pour l'instant. Reliez un téléphone, puis filmez : la vidéo apparaîtra ici toute seule.", Modifier.fillMaxWidth().padding(20.dp)) }
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(recordings, key = { it.name }) { r -> RecordingCard(r, onNow = { app.assembler.now(r.name) }, onReport = { done ->
+                scope.launch {
+                    done("Vérification…")
+                    done(runCatching { withContext(Dispatchers.IO) {
+                        val rep = Verifier(app.assembler.identities.firstOrNull()).verify(r.dir)
+                        val f = File(app.assembler.videosDir.apply { mkdirs() }, "${r.name} - rapport de preuve.html").apply { writeText(Verifier.html(rep)) }
+                        open(f); if (rep.ok) "Preuves intactes. Rapport : ${f.path}" else "Anomalies ou éléments manquants : voir le rapport ${f.path}"
+                    } }.getOrElse { "Rapport impossible : ${it.message}" })
+                }
+            }) }
+        }
     }
 }
 
 @Composable
-private fun ReceiveTab(receiver: Receiver, logs: List<String>) {
+private fun RecordingCard(r: Assembler.Recording, onNow: () -> Unit, onReport: ((String) -> Unit) -> Unit) {
+    var note by remember { mutableStateOf<String?>(null) }
+    val (label, color) = when (r.state) {
+        Assembler.State.RECEIVING -> "Réception en cours" to Warn
+        Assembler.State.WORKING -> "Assemblage…" to Warn
+        Assembler.State.COMPLETE -> "Complète" to Ok
+        Assembler.State.LIGHT -> "Version légère, HD à venir" to Ok
+        Assembler.State.PARTIAL -> "Incomplète" to Warn
+        Assembler.State.LOCKED -> "Chiffrée" to Warn
+        Assembler.State.REMOVED -> "Vidéo retirée" to Color.Gray
+        Assembler.State.ERROR -> "Problème" to Rec
+    }
+    Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(niceName(r.name), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            if (r.durationMs > 0) Text(Assembler.span(r.durationMs), fontSize = 14.sp)
+            Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+        Text(r.detail, fontSize = 13.sp)
+        if (r.state == Assembler.State.WORKING) r.progress?.let { p -> LinearProgressIndicator({ p }, Modifier.fillMaxWidth()) } ?: LinearProgressIndicator(Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            r.videos.forEachIndexed { i, v ->
+                val text = if (v.name.contains("camera avant")) "Caméra avant" else if (r.videos.count { !it.name.contains("camera avant") } > 1) "Regarder la partie ${i + 1}" else "Regarder"
+                if (i == 0) Button(onClick = { if (!open(v)) note = "Vidéo : ${v.path}" }) { Text(text) } else OutlinedButton(onClick = { if (!open(v)) note = "Vidéo : ${v.path}" }) { Text(text) }
+            }
+            when (r.state) {
+                Assembler.State.RECEIVING -> OutlinedButton(onClick = onNow) { Text("Assembler ce qui est déjà arrivé") }
+                Assembler.State.LIGHT -> TextButton(onClick = onNow) { Text("Utiliser la HD déjà arrivée") }
+                Assembler.State.REMOVED -> OutlinedButton(onClick = onNow) { Text("Recréer la vidéo") }
+                Assembler.State.ERROR -> OutlinedButton(onClick = onNow) { Text("Réessayer") }
+                else -> {}
+            }
+            if (r.state in setOf(Assembler.State.COMPLETE, Assembler.State.PARTIAL, Assembler.State.LIGHT, Assembler.State.REMOVED)) TextButton(onClick = { onReport { note = it } }) { Text("Rapport de preuve") }
+        }
+        note?.let { SelectionContainer { Text(it, fontSize = 13.sp) } }
+    } }
+}
+
+/** Réseau de cet ordinateur, relu en continu : le QR code suit tout seul (Wi-Fi changé, Tailscale installé…). */
+private data class NetState(val tailscale: Tailscale.Status, val addresses: List<Receiver.Address>)
+
+@Composable
+internal fun ReceiveTab(app: AppState) {
+    val receiver = app.receiver
     var running by remember { mutableStateOf(receiver.running) }
-    LaunchedEffect(Unit) { while (true) { running = receiver.running; kotlinx.coroutines.delay(1000) } }
     var code by remember { mutableIntStateOf(0) }
     var folder by remember { mutableStateOf(receiver.folder) }
+    var net by remember { mutableStateOf<NetState?>(null) }
+    LaunchedEffect(Unit) { while (true) {
+        running = receiver.running
+        net = withContext(Dispatchers.IO) { val t = Tailscale.status(); NetState(t, receiver.addresses(t.name.takeIf { t.state == Tailscale.State.CONNECTED })) }
+        kotlinx.coroutines.delay(3000)
+    } }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(if (running) "Prêt à recevoir : laissez ce logiciel ouvert, les vidéos arrivent toutes seules." else "La réception est arrêtée : les vidéos attendent sur le téléphone.")
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { runCatching { if (running) receiver.stop() else receiver.start() }.onFailure { (logs as MutableList<String>).add(0, "Impossible de démarrer : ${it.message}") }; running = receiver.running }) {
-                Text(if (running) "Arrêter la réception" else "Démarrer la réception")
-            }
-            OutlinedButton(onClick = { chooseFolder(folder)?.let { receiver.folder = it; folder = it } }, enabled = !running) { Text("Dossier : ${folder.path}") }
-        }
-        val addrs = remember(running, code) { receiver.addresses() }
-        val pairing = remember(running, code) { receiver.pairingCode() }
-        if (addrs.isEmpty()) Card { Text("Aucun réseau trouvé : reliez cet ordinateur au Wi-Fi ou à la box, puis relancez le logiciel.", Modifier.padding(16.dp)) }
+        Text(if (running) "Prêt à recevoir : les vidéos arrivent toutes seules tant que cet ordinateur est allumé et hors veille." else "La réception est arrêtée : les vidéos attendent sur le téléphone.")
+        val n = net
+        val pairing = remember(n?.addresses, code) { n?.let { receiver.pairingCode(it.addresses) } }
+        if (n == null || pairing == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else if (n.addresses.isEmpty()) Card { Text("Aucun réseau trouvé : reliez cet ordinateur au Wi-Fi ou à la box.", Modifier.padding(16.dp)) }
         else Card { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Box(Modifier.background(Color.White).padding(10.dp)) {
                 Image(remember(pairing) { qrImage(pairing) }, contentDescription = "QR code d'appairage", modifier = Modifier.size(240.dp))
@@ -95,27 +223,60 @@ private fun ReceiveTab(receiver: Receiver, logs: List<String>) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Relier un téléphone", fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Text("1. Ouvrez Témoin sur le téléphone.\n2. Assistant › Mon ordinateur › Scanner le QR code.\n3. Visez ce code : c'est tout.")
-                if (addrs.none { it.tailscale }) Text("Pour recevoir aussi quand le téléphone est dehors (4G) : installez Tailscale (gratuit) sur cet ordinateur ET sur le téléphone, avec le même compte, puis scannez à nouveau.", fontSize = 13.sp)
-                else Text("Tailscale est actif : les vidéos arriveront de partout, même quand le téléphone est en 4G.", fontSize = 13.sp, color = Color(0xFF7BD88F))
                 Text("Ce code contient le mot de passe de réception : ne le montrez qu'à vos téléphones.", fontSize = 12.sp)
             }
         } }
+        if (n != null) OutsideCard(n)
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { if (running) receiver.stop() else app.startReceiver(); running = receiver.running }) { Text(if (running) "Arrêter la réception" else "Démarrer la réception") }
+            OutlinedButton(onClick = { chooseFolder(folder)?.let { receiver.folder = it; folder = it } }, enabled = !running) { Text("Dossier : ${folder.path}") }
+        }
         var details by remember { mutableStateOf(false) }
         TextButton(onClick = { details = !details }) { Text(if (details) "Masquer les détails" else "Le téléphone ne peut pas scanner ? Autres options") }
-        if (details) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (details && n != null && pairing != null) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Code à copier dans l'app (Assistant › Mon ordinateur › Coller le code) :", fontWeight = FontWeight.SemiBold)
             SelectionContainer { Text(pairing, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-            Text("Adresses : " + addrs.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" }, fontSize = 13.sp)
+            Text("Adresses : " + n.addresses.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" }, fontSize = 13.sp)
             Text("Si le pare-feu demande l'autorisation, acceptez (port ${receiver.port}), y compris pour le réseau Tailscale.", fontSize = 13.sp)
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 var auto by remember { mutableStateOf(receiver.autoStart) }
                 Checkbox(auto, { auto = it; receiver.autoStart = it }); Text("Démarrer la réception à l'ouverture du logiciel")
             }
-            OutlinedButton(onClick = { receiver.newPassword(); code++; logs.let { (it as MutableList<String>).add(0, "Nouveau mot de passe : scannez à nouveau le QR code sur vos téléphones") } }) { Text("Changer le mot de passe de réception") }
+            OutlinedButton(onClick = { receiver.newPassword(); code++; app.log("Nouveau mot de passe : scannez à nouveau le QR code sur vos téléphones") }) { Text("Changer le mot de passe de réception (téléphone perdu ou volé)") }
         } }
         Text("Journal", fontWeight = FontWeight.SemiBold)
-        logs.take(200).forEach { Text(it, fontSize = 13.sp) }
+        app.logs.take(200).forEach { Text(it, fontSize = 13.sp) }
     }
+}
+
+/** Recevoir aussi quand le téléphone est dehors : état de Tailscale et prochaine chose à faire, une seule à la fois. */
+@Composable
+private fun OutsideCard(n: NetState) {
+    Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Dehors aussi (4G, autre Wi-Fi)", fontWeight = FontWeight.Bold)
+        val phones = n.tailscale.phones
+        when {
+            n.tailscale.state == Tailscale.State.ABSENT -> {
+                Text("Tailscale (gratuit) relie cet ordinateur et votre téléphone où qu'ils soient, sans rien ouvrir sur votre box.")
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Button(onClick = { browse(Tailscale.DOWNLOAD) }) { Text("1. Installer Tailscale") } }
+                Text("2. Connectez-vous dans Tailscale. Cet encadré et le QR code se mettront à jour tout seuls.", fontSize = 13.sp)
+            }
+            n.tailscale.state == Tailscale.State.DISCONNECTED -> {
+                Text("Tailscale est installé, mais pas connecté sur cet ordinateur.", color = Warn)
+                var linux by remember { mutableStateOf(false) }
+                Button(onClick = { if (!Tailscale.open()) linux = true }) { Text("Ouvrir Tailscale pour se connecter") }
+                if (linux) SelectionContainer { Text("Dans un terminal, tapez : ${Tailscale.LINUX_COMMAND}", fontFamily = FontFamily.Monospace, fontSize = 13.sp) }
+            }
+            phones.isEmpty() -> {
+                Text("✓ Tailscale est connecté sur cet ordinateur.", color = Ok)
+                Text("Il reste le téléphone : installez-y Tailscale avec le même compte (l'app Témoin vous guide), puis scannez le QR code ci-dessus.")
+            }
+            else -> {
+                Text("✓ Tailscale relie cet ordinateur et " + phones.joinToString(", ") { "« ${it.name} »" + if (it.online) "" else " (hors ligne)" } + ".", color = Ok)
+                Text("Si le téléphone a été relié avant l'installation de Tailscale, scannez une nouvelle fois le QR code ci-dessus.", fontSize = 13.sp)
+            }
+        }
+    } }
 }
 
 @Composable

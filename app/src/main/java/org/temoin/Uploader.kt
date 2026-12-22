@@ -48,7 +48,7 @@ class Uploader(private val context: Context, private val root: File, private val
             RecorderState.uploadError.value = errors.values.joinToString("\n").ifEmpty { null }
         }
         override fun hint(d: Destination) =
-            if (Net.isTailscaleHost(d.host) && !Net.vpnActive(context)) " Tailscale n'est pas connecté sur ce téléphone : ouvrez l'app Tailscale." else ""
+            if (Net.isTailscaleHost(d.host) && !Net.tailscaleActive(context)) " Tailscale n'est pas connecté sur ce téléphone : ouvrez l'app Tailscale." else ""
     })
 
     /** Réseau revenu ou changé (Wi-Fi ↔ 4G, Tailscale connecté) : relancer tout de suite, sans attendre le prochain essai. */

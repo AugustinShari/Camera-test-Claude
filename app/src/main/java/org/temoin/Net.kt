@@ -14,9 +14,16 @@ object Net {
         return p.size == 4 && p[0] == 100 && p[1] in 64..127
     }
 
-    /** Un VPN est actif (Tailscale fonctionne comme un VPN sur Android). */
-    fun vpnActive(c: Context): Boolean = runCatching {
+    const val TAILSCALE_APP = "com.tailscale.ipn"
+
+    fun tailscaleInstalled(c: Context): Boolean = runCatching { c.packageManager.getPackageInfo(TAILSCALE_APP, 0) }.isSuccess
+
+    /** Tailscale est connecté : un VPN actif qui porte une adresse Tailscale (un autre VPN ne compte pas). */
+    fun tailscaleActive(c: Context): Boolean = runCatching {
         val cm = c.getSystemService(ConnectivityManager::class.java)
-        cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+        cm.allNetworks.any { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                cm.getLinkProperties(n)?.linkAddresses.orEmpty().any { isTailscaleHost(it.address.hostAddress) }
+        }
     }.getOrDefault(false)
 }

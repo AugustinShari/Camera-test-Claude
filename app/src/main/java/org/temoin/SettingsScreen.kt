@@ -265,7 +265,7 @@ private fun lanHint(url: String, ctx: android.content.Context): String? {
     val u = runCatching { java.net.URI(url) }.getOrNull() ?: return null
     val host = u.host ?: return null
     if (Net.isTailscaleHost(host)) return "Adresse Tailscale : l'envoi fonctionne partout (4G, autre Wi-Fi) tant que l'app Tailscale est connectée sur le téléphone ET sur l'ordinateur, avec le même compte." +
-        if (!Net.vpnActive(ctx)) "\nTailscale ne semble pas connecté sur ce téléphone en ce moment." else ""
+        if (!Net.tailscaleActive(ctx)) "\nTailscale ne semble pas connecté sur ce téléphone en ce moment." else ""
     val lan = host.startsWith("192.168.") || host.startsWith("10.") || Regex("^172\\.(1[6-9]|2\\d|3[01])\\.").containsMatchIn(host) || host.endsWith(".local")
     if (!lan) return null
     val tips = mutableListOf<String>()

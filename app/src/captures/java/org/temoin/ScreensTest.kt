@@ -36,4 +36,12 @@ class ScreensTest {
     @Test fun assistantStop() { show("3-arret") { SetupScreen({}, {}) }; rule.onNodeWithText("Arrêter en sécurité").performClick(); rule.waitForIdle(); rule.onRoot().captureRoboImage("build/outputs/roborazzi/3-arret.png") }
     @Test fun assistantTriggers() { show("4-declencheurs") { SetupScreen({}, {}) }; rule.onNodeWithText("Lancer l'enregistrement en un geste").performClick(); rule.waitForIdle(); rule.onRoot().captureRoboImage("build/outputs/roborazzi/4-declencheurs.png") }
     @Test fun settings() = show("5-reglages") { SettingsScreen({}, {}, {}) }
+    @Test fun outsideCard() {
+        val s = Settings(rule.activity).apply { pcUrl = "https://192.168.1.20:8443" }
+        show("6-dehors-a-faire") { OutsideCard(s) {} }
+    }
+    @Test fun outsideCardReady() {
+        val s = Settings(rule.activity).apply { pcUrl = "https://mon-pc.tail1.ts.net:8443" }
+        show("7-dehors-etapes") { OutsideCard(s) {} }
+    }
 }

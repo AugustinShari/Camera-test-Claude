@@ -36,3 +36,11 @@ compose.desktop {
         }
     }
 }
+
+// Images des écrans, pour les contrôler sans affichage. Paramètre -Petat=nom : suffixe de l'image « relier ».
+tasks.register<JavaExec>("captures") {
+    dependsOn("testClasses")
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("org.temoin.desktop.DesktopScreens")
+    args(providers.gradleProperty("etat").getOrElse("sans-tailscale"))
+}

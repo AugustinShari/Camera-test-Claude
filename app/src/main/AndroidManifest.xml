@@ -20,6 +20,8 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <queries>
+        <!-- Savoir si Tailscale est installé, pour guider l'utilisateur -->
+        <package android:name="com.tailscale.ipn" />
         <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="smsto" /></intent>
     </queries>
 

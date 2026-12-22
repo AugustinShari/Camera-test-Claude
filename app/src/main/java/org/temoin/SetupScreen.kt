@@ -98,6 +98,55 @@ private fun Choice(title: String, sub: String, done: Boolean?, onClick: () -> Un
 
 // ---------------------------------------------------------------- Ordinateur
 
+/**
+ * Envoyer aussi hors de chez soi (4G, autre Wi-Fi) : Tailscale relie le téléphone et l'ordinateur où qu'ils soient.
+ * Chaque étape se coche toute seule ; seule la prochaine à faire montre un bouton.
+ */
+@Composable
+internal fun OutsideCard(s: Settings, onScan: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var installed by remember { mutableStateOf(Net.tailscaleInstalled(ctx)) }
+    var active by remember { mutableStateOf(Net.tailscaleActive(ctx)) }
+    LaunchedEffect(Unit) { while (true) { installed = Net.tailscaleInstalled(ctx); active = Net.tailscaleActive(ctx); kotlinx.coroutines.delay(2000) } } // au retour du Play Store
+    val far = remember { (listOf(s.pcUrl) + s.pcAltUrls).filter { Net.isTailscaleHost(Tls.hostOf(it)) } }
+    var test by remember { mutableStateOf<String?>(null) }
+    var testOk by remember { mutableStateOf(false) }
+    fun open(i: Intent) = runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Envoyer aussi quand je suis dehors (4G, autre Wi-Fi)", color = Color.White, fontWeight = FontWeight.Bold)
+        if (active && far.isNotEmpty()) {
+            Text("✓ Tailscale est connecté et votre ordinateur est relié : l'envoi marche de partout.", color = Ok, fontSize = 15.sp)
+            OutlinedButton(onClick = {
+                test = "Test par Tailscale…"; testOk = false
+                scope.launch {
+                    // Uniquement par les adresses Tailscale : on vérifie bien le chemin utilisé dehors, même depuis la maison.
+                    val r = withContext(Dispatchers.IO) { WebDavClient(far, s.pcUser, s.pcPassword, s.pcPin, id = "pc", label = "Ordinateur").test() }
+                    testOk = !r.startsWith("Échec")
+                    test = if (testOk) "✓ Votre ordinateur répond par Tailscale." else "$r. Vérifiez que l'ordinateur est allumé, avec le logiciel Témoin ouvert et Tailscale connecté."
+                }
+            }) { Text("Tester maintenant") }
+            test?.let { Text(it, color = if (testOk) Ok else Warn, fontSize = 14.sp) }
+            Text("Conseil : dans les réglages VPN d'Android, activez « VPN permanent » pour Tailscale. Il se reconnectera tout seul, même après un redémarrage.", color = Mute, fontSize = 13.sp)
+            TextButton(onClick = { open(Intent(android.provider.Settings.ACTION_VPN_SETTINGS)) }) { Text("Ouvrir les réglages VPN") }
+        } else {
+            Text("Tailscale (gratuit) relie vos deux appareils partout, sans rien ouvrir sur votre box. Même compte sur le téléphone et sur l'ordinateur.", color = Mute, fontSize = 14.sp)
+            Step(1, "Installer Tailscale sur ce téléphone", installed) {
+                if (!open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=${Net.TAILSCALE_APP}")))) open(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://tailscale.com/download/android")))
+            }
+            Step(2, "Ouvrir Tailscale et se connecter", installed && active, enabled = installed) { ctx.packageManager.getLaunchIntentForPackage(Net.TAILSCALE_APP)?.let { open(it) } }
+            Step(3, "Sur l'ordinateur, suivre l'encadré « Dehors aussi », puis scanner le nouveau QR code", far.isNotEmpty(), enabled = installed && active) { onScan() }
+        }
+    } }
+}
+
+@Composable
+private fun Step(n: Int, text: String, done: Boolean, enabled: Boolean = true, action: () -> Unit) {
+    if (done) Text("✓  $text", color = Ok, fontSize = 15.sp)
+    else if (enabled) Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text("$n. $text") }
+    else Text("$n.  $text", color = Mute, fontSize = 15.sp)
+}
+
 @Composable
 private fun PcStep(onBack: () -> Unit) {
     val ctx = LocalContext.current
@@ -108,6 +157,7 @@ private fun PcStep(onBack: () -> Unit) {
     var ok by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
     var paste by remember { mutableStateOf(false) }
+    var paired by remember { mutableIntStateOf(0) }
 
     fun save(code: PairingCode) {
         s.pcUser = code.user; s.pcPassword = code.password; s.pcPin = code.fingerprint
@@ -117,13 +167,9 @@ private fun PcStep(onBack: () -> Unit) {
         scope.launch {
             val r = withContext(Dispatchers.IO) { Destination.configured(s).filter { it.id == "pc" }.joinToString { it.test() } }
             ok = !r.startsWith("Échec")
-            val hasTs = code.urls.any { Net.isTailscaleHost(Tls.hostOf(it)) }
-            status = when {
-                ok && hasTs -> "Ordinateur relié. Vos vidéos y arriveront de partout tant que Tailscale est connecté sur les deux appareils."
-                ok -> "Ordinateur relié. Vos vidéos y arriveront quand le téléphone et l'ordinateur sont sur le même Wi-Fi. Pour envoyer aussi en 4G, installez Tailscale sur les deux, puis scannez à nouveau."
-                hasTs && !Net.vpnActive(ctx) -> "Ordinateur enregistré, mais injoignable pour l'instant. S'il n'est pas sur ce Wi-Fi, ouvrez Tailscale sur ce téléphone. L'envoi démarrera tout seul dès qu'il sera joignable."
-                else -> "Ordinateur enregistré, mais injoignable pour l'instant ($r). Vérifiez que le logiciel est ouvert et que le pare-feu l'autorise. L'envoi démarrera tout seul dès qu'il sera joignable."
-            }
+            paired++
+            status = if (ok) "Ordinateur relié ✓ Chaque enregistrement y deviendra une seule vidéo, automatiquement."
+                else "Ordinateur enregistré, mais il ne répond pas pour l'instant ($r). Vérifiez que le logiciel est ouvert et que le pare-feu l'autorise. L'envoi démarrera tout seul dès qu'il sera joignable."
         }
     }
 
@@ -157,6 +203,7 @@ private fun PcStep(onBack: () -> Unit) {
         Numbered(3, "Scannez-le avec ce téléphone.")
         Button(onClick = { status = null; scanning = true }, modifier = Modifier.fillMaxWidth()) { Text("Scanner le QR code") }
         status?.let { Text(it, color = if (ok) Ok else Warn, fontSize = 15.sp) }
+        if (s.pcConfigured) key(paired) { OutsideCard(s) { status = null; scanning = true } }
         TextButton(onClick = { paste = !paste }) { Text("Pas de caméra ? Coller le code") }
         if (paste) {
             OutlinedTextField(pasted, { pasted = it }, label = { Text("Code temoin://…") }, modifier = Modifier.fillMaxWidth())
