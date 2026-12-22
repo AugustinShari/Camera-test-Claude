@@ -101,8 +101,11 @@ class Uploader(private val context: Context, private val root: File, private val
     private val countsWanted = Channel<Unit>(Channel.CONFLATED)
     private var counter: Job? = null
 
-    /** Compte aussi les vidéos en clair qui attendent d'être chiffrées : elles ne sont pas encore à l'abri. */
-    private fun updateCounts() {
+    /**
+     * Compte aussi les vidéos en clair qui attendent d'être chiffrées : elles ne sont pas encore à l'abri. Un seul calcul à la fois : un ancien,
+     * plus lent, écraserait le dernier. Appelé aussi quand l'envoi se termine : [counter] s'arrête avec lui, et l'accueil dirait « 1 en attente » pour toujours.
+     */
+    fun updateCounts() = synchronized(countsWanted) {
         val dests = destinations(); val m = metered(); val live = RecorderState.currentSession.value
         fun left(d: Destination?, metered: Boolean, mobile: Boolean) =
             UploadPlan.pending(root, d?.id ?: "none", metered, mobile, encrypt = false, live = live, assembling = d?.assembles == true).filter { !it.name.endsWith(".json") }
@@ -130,7 +133,7 @@ class Uploader(private val context: Context, private val root: File, private val
     fun left(metered: Boolean? = null) = left(root, settings, destinations(), metered)
 
     /** Attend que tout soit envoyé : le service reste là et envoie dès le retour du Wi-Fi. */
-    suspend fun drain() { while (true) { val t = System.nanoTime(); if (left() == 0) return; delay(pause(t, 3_000)) } }
+    suspend fun drain() { while (true) { val t = System.nanoTime(); if (left() == 0) { updateCounts(); return }; delay(pause(t, 3_000)) } }
 
     /** Avec des dizaines d'heures en attente, compter prend du temps : jamais plus d'un vingtième du temps à compter. */
     private fun pause(since: Long, least: Long) = maxOf(least, (System.nanoTime() - since) / 50_000)

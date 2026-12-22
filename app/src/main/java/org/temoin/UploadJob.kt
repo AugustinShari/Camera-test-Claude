@@ -47,7 +47,7 @@ class UploadJob : JobService() {
                     if (!upkeep.isActive && (left == 0 || System.nanoTime() - progressAt > 90_000_000_000L)) break
                     delay(2_000)
                 }
-                up.stop()
+                up.stop(); up.updateCounts()
                 empty = up.left() == 0 && !Upkeep.stampsWanted(root, settings.tsaUrl)
             } finally {
                 work.cancel()

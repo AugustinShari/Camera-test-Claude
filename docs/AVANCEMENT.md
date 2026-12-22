@@ -88,6 +88,7 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   - son : 1 s de réserve pour le micro, heure de chaque bloc dans `SoundClock` (testée), et un morceau coupé attend la fin de son son
     (`SegmentMuxer.waiting`, 3 s au plus), blocs de 100 ms (de petits blocs saturaient l'encodeur : jusqu'à 52 s perdues sur 135), écriture des
     fichiers dans un fil à part (« audio-write »). Tout va ensemble. L'app écrit dans son journal « son : … reçues du micro, … de trous » ;
+  - le compteur « en attente » est recalculé quand l'envoi se termine (`Uploader.drain`, `UploadJob`) : le service s'arrête aussitôt après ;
   - le certificat de l'ordinateur n'est recréé que si son contenu est vraiment abîmé, jamais parce qu'il est bloqué un instant.
 - Une prise = une vidéo principale, celle qui montre le plus. Si la HD a des trous que la version légère n'a pas, la légère est la principale et
   les passages HD sont rangés à côté.

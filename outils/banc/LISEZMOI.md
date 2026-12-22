@@ -72,6 +72,7 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | Service caméra du téléphone redémarré, sur Android 11 | la prise ne reprenait jamais | reprise avec des encodeurs neufs |
 | Service du son du téléphone mort, sur Android 11 | la prise ne se terminait jamais, vidéo marquée « interrompue » | arrêt en quelques secondes |
 | Son haché sur un téléphone très chargé (téléphone virtuel, 11 à 15 images par seconde) | 5 à 6 s de trous par minute | 0 à 1,3 s |
+| Tout est arrivé, mais l'accueil du téléphone affiche encore « 1 en attente » | pour toujours, 2 essais sur 4 | jamais (0 en attente) |
 | Au retour du réseau, d'anciennes vidéos passaient devant la prise en cours | 26 fichiers | 1 au plus |
 
 ## Sur un vrai Android
