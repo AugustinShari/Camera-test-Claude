@@ -71,7 +71,22 @@ Plus tard : commande vocale, Dropbox/OneDrive, options audio, iOS, limite 4 Go d
   (`UploadPlanTest`, `UploadLoopTest`, `UpkeepTest`, `WebDavAddressesTest`, `SeizedPhoneTest`).
 - Ordinateur : noms de morceaux exacts seulement ; à numéro égal, le premier arrivé ; un manifeste ne peut plus changer ce qui y est
   déjà inscrit ; pistes ajoutées après la fin mises à part ; manifeste géant refusé pendant l'envoi ; serveur relancé s'il ne répond plus.
-- Reste à faire : nouvelle relecture ciblée du code final, mesures finales du banc, documentation, livraison de l'APK 0.9.0.
+
+## Seconde et troisième relectures (22/12), sur le code corrigé
+- La seconde a été interrompue par la limite d'utilisation : seul le domaine « secrets » a été rendu. Les expériences des trois autres ont été
+  reprises une par une et rejouées. La troisième, courte, n'a porté que sur les corrections : dix points, dont un grave introduit par l'une d'elles.
+- Règles à ne pas défaire :
+  - noms de fichiers toujours en chiffres 0-9 (`SegmentMuxer.pieceName`, `Locale.ROOT`) : un téléphone en arabe n'envoyait rien ;
+  - un manifeste part d'un seul tenant (`FileBody` le lit à la création) ; l'ordinateur refuse un manifeste mal formé (400) ;
+  - un manifeste qui a son `.tsr` ne change plus jamais ;
+  - un fichier en échec laisse passer les autres (`last`), mais après une coupure l'ordre normal revient (`streak`, `retried`) ;
+  - le fichier complet du téléphone ne sert que si aucun morceau n'est là. Ne pas l'accepter sous prétexte qu'il est absent du journal ;
+  - chiffrement activé : plus aucun `.mp4` lisible, y compris les fichiers complets déjà envoyés ;
+  - pendant un faux arrêt, l'historique montre la prise terminée (`SessionSummary.disguised`) ; aucun code n'efface la prise en cours ;
+  - le certificat de l'ordinateur n'est recréé que si son contenu est vraiment abîmé, jamais parce qu'il est bloqué un instant.
+- Une prise = une vidéo principale, celle qui montre le plus. Si la HD a des trous que la version légère n'a pas, la légère est la principale et
+  les passages HD sont rangés à côté.
+- Android : essais automatiques sur Android 11 et 16 (`android.py`, `android_reseaux.py`), voir `outils/banc/LISEZMOI.md`.
 
 ## Journal
 - 0.9.0 / ordinateur 1.3.0 : assemblage automatique sur l'ordinateur (HD, comblée par la version légère), onglet « Mes enregistrements »,

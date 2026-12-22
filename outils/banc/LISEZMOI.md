@@ -34,17 +34,17 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 
 | Essai | Version légère | HD | Tout arrivé après l'arrêt | Résultat |
 |---|---|---|---|---|
-| 4G correcte, liaison directe téléphone ↔ PC, HD en direct (`direct`) | 0,4 / 2,3 | 3,1 / 4,5 | 1,8 | vidéo HD complète, 840 images |
-| Réseau d'opérateur strict, mais option UPnP activée sur la box : liaison directe, HD en direct (`upnp`) | 0,4 / 1,8 | 2,0 / 3,5 | 1,8 | vidéo HD complète, 840 images |
-| 4G correcte, réseau d'opérateur strict (passage par le relais), HD en direct (`relais`) | 1,0 / 2,7 | 13,0 / 18,2 | 18,2 | vidéo HD complète, 840 images |
-| 4G faible (180 ms, 3 % de pertes, 1,5 Mbit/s), version légère seule (`faible`) | 5,1 / 5,9 | – | 5,1 | vidéo complète en version légère, 840 images |
-| Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), liaison directe (`coupures`) | 5,1 / 15,8 | 32,4 / 35,3 | 29,1 | vidéo HD complète, 1020 images ; reprises en 4,6 / 0,8 / 1,7 s |
-| Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), par le relais, version légère seule (réglage d'origine en 4G) (`coupures_relais`) | 13,2 / 26,7 | – | 10,1 | vidéo complète en version légère, 1020 images ; reprises en 3,6 / 15,7 / 8,7 s |
-| Pire cas : mêmes coupures, par le relais, HD en direct (le débit du relais suit à peine) (`coupures_relais_hd`) | 27,3 / 36,4 | 56,3 / 65,6 | 65,6 | vidéo HD complète, 1020 images ; reprises en 27,3 / 17,3 / 10,3 s |
-| Départ en 4G, arrivée sur le Wi-Fi de la maison, puis retour en 4G (`changement`) | 0,4 / 2,9 | 3,8 / 15,3 | 15,4 | vidéo HD complète, 900 images |
-| Logiciel du PC tué brutalement pendant la prise, relancé 10 s plus tard (`pc_arrete`) | 8,0 / 15,8 | 30,4 / 34,4 | 34,4 | vidéo HD complète, 780 images |
-| Tailscale coupé sur le téléphone pendant 10 s, puis reconnecté (`vpn`) | 2,2 / 12,0 | 29,8 / 38,9 | 38,9 | vidéo HD complète, 780 images |
-| Vidéos chiffrées de bout en bout, une coupure de 5 s, assemblées avec la clé de secours (`chiffre`) | 9,8 / 13,8 | 22,3 / 26,5 | 26,6 | vidéo HD complète, 600 images |
+| 4G correcte, liaison directe téléphone ↔ PC, HD en direct (`direct`) | 0,4 / 1,7 | 2,4 / 3,5 | 1,8 | vidéo HD complète, 840 images |
+| Réseau d'opérateur strict, mais option UPnP activée sur la box : liaison directe, HD en direct (`upnp`) | 0,4 / 1,9 | 2,5 / 4,0 | 1,8 | vidéo HD complète, 840 images |
+| 4G correcte, réseau d'opérateur strict (passage par le relais), HD en direct (`relais`) | 0,9 / 2,2 | 17,2 / 23,6 | 23,6 | vidéo HD complète, 840 images |
+| 4G faible (180 ms, 3 % de pertes, 1,5 Mbit/s), version légère seule (`faible`) | 4,4 / 5,7 | – | 5,0 | vidéo complète en version légère, 840 images |
+| Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), liaison directe (`coupures`) | 3,9 / 11,0 | 29,8 / 31,5 | 26,8 | vidéo HD complète, 1020 images ; reprises en 2,0 / 2,4 / 2,0 s |
+| Trois coupures muettes pendant la prise (10 s, 5 s, 3 s), par le relais, version légère seule (réglage d'origine en 4G) (`coupures_relais`) | 12,7 / 25,9 | – | 9,5 | vidéo complète en version légère, 1020 images ; reprises en 3,7 / 14,9 / 7,9 s |
+| Pire cas : mêmes coupures, par le relais, HD en direct (le débit du relais suit à peine) (`coupures_relais_hd`) | 32,6 / 43,2 | 61,6 / 69,3 | 69,3 | vidéo HD complète, 1020 images ; reprises en 29,6 / 19,6 / 12,6 s |
+| Départ en 4G, arrivée sur le Wi-Fi de la maison, puis retour en 4G (`changement`) | 1,1 / 5,2 | 4,4 / 18,5 | 18,5 | vidéo HD complète, 900 images |
+| Logiciel du PC tué brutalement pendant la prise, relancé 10 s plus tard (`pc_arrete`) | 8,7 / 16,3 | 29,9 / 33,3 | 33,3 | vidéo HD complète, 780 images |
+| Tailscale coupé sur le téléphone pendant 10 s, puis reconnecté (`vpn`) | 6,2 / 13,4 | 27,1 / 32,2 | 32,2 | vidéo HD complète, 780 images |
+| Vidéos chiffrées de bout en bout, une coupure de 5 s, assemblées avec la clé de secours (`chiffre`) | 8,7 / 11,7 | 23,7 / 27,5 | 27,5 | vidéo HD complète, 600 images |
 | Téléphone détruit en pleine prise : ce qui est arrivé est assemblé (`detruit`) | – | – | – | tout ce qui est arrivé est assemblé, 600 images, 0,9 s perdue |
 
 ## Attaques
@@ -53,9 +53,10 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 |---|---|
 | Depuis Internet : rien n'est joignable, ni la box, ni le téléphone (`internet`) | ✔ 22104 ports TCP essayés sur la box et sur l'opérateur : aucun ouvert<br>✔ l'ordinateur et le téléphone ne répondent pas à leurs adresses privées<br>✔ pendant ce temps, l'enregistrement est arrivé en entier |
 | Appareil inconnu sur le même Wi-Fi que l'ordinateur, sans le mot de passe (`wifi`) | ✔ aucune demande sans mot de passe valable n'est acceptée<br>✔ anciennes versions de TLS refusées<br>✔ rien n'est servi sans chiffrement<br>✔ force brute : 8 essais/s au plus, soit 1.6e+09 ans pour trouver le mot de passe<br>✔ l'ordinateur signale les essais dans son journal |
-| Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement (`saturation`) | ✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 1.7 s (71343 connexions hostiles) |
+| Appareil hostile sur le Wi-Fi : inondation de connexions pendant un enregistrement (`saturation`) | ✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 1.9 s (57110 connexions hostiles) |
+| Même inondation, mais depuis vingt adresses à la fois, le téléphone étant lui aussi sur ce Wi-Fi, sans Tailscale (`saturation_wifi`) | ✔ avant l'attaque, le téléphone est reconnu par l'ordinateur<br>✔ tout finit par arriver<br>✔ retard maximal pendant l'attaque : 0.8 s (55862 connexions hostiles, 300 gardées à la fin) |
 | Téléphone volé ou saisi : l'attaquant a le mot de passe et vise un enregistrement déjà arrivé (`vole`) | ✔ point de départ : enregistrement complet et assemblé<br>✔ rien ne peut être lu ni listé<br>✔ 15 fichiers déjà arrivés (vidéo assemblée comprise) : aucun modifié, déplacé ou effacé<br>✔ les faux envois sont soit refusés, soit gardés à part sous un autre nom<br>✔ aucun fichier déposé hors du dossier de la prise, aucun programme ni page web accepté<br>✔ tailles absurdes refusées<br>✔ la vidéo assemblée est identique, au bit près, après toutes les attaques<br>✔ l'ordinateur signale les faux envois dans son journal<br>✔ le logiciel fonctionne toujours normalement ensuite |
-| Écoute du réseau : Internet, relais, et même l'intérieur du tunnel Tailscale (`ecoute`) | ✔ écoute « internet » : 53 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « internet » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ écoute « tunnel » : 20 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « tunnel » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ contrôle : ces mêmes extraits sont bien présents dans la vidéo d'origine |
+| Écoute du réseau : Internet, relais, et même l'intérieur du tunnel Tailscale (`ecoute`) | ✔ écoute « internet » : 52 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « internet » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ écoute « tunnel » : 20 Mo captés pour 18 Mo de vidéo, la capture contient bien tout l'envoi<br>✔ écoute « tunnel » : ni mot de passe, ni nom, ni extrait de vidéo en clair<br>✔ contrôle : ces mêmes extraits sont bien présents dans la vidéo d'origine |
 | Un autre serveur prend la place de l'ordinateur (même adresse, autre certificat) (`imposteur`) | ✔ le téléphone a bien frappé à la porte de l'imposteur (7 fois)<br>✔ l'imposteur n'a rien reçu : ni mot de passe, ni nom de fichier, ni vidéo<br>✔ le téléphone affiche que le serveur n'est pas reconnu<br>✔ le vrai ordinateur revenu, tout est envoyé et assemblé |
 
 ## Défauts trouvés grâce au banc, et corrigés
@@ -67,11 +68,13 @@ les durées bougent d'un passage à l'autre, le résultat (tout arrivé, vidéo 
 | L'ordinateur cherchait le nom de chaque appareil avant de répondre | 5 s par connexion avec certaines box | supprimé |
 | Un appareil du Wi-Fi pouvait prendre toutes les connexions | 31,5 s de retard | 1,7 s |
 | Essai de mots de passe à la chaîne | 4 574 par seconde | 8 par seconde |
+| Un manifeste refusé, ou trop lourd pour un réseau très lent, retenait toute la version légère | 0 morceau sur 20 envoyé | tous |
+| Au retour du réseau, d'anciennes vidéos passaient devant la prise en cours | 26 fichiers | 1 au plus |
 
 ## Limites connues
 
 - **Par relais, la reprise après une coupure est lente** : elle peut durer autant que la coupure, et plus encore si plusieurs coupures se
-  suivent (27 s au pire dans ces essais). Mesuré : le relais double son attente à chaque essai manqué, puis l'application repart moins
+  suivent (30 s au pire dans ces essais). Mesuré : le relais double son attente à chaque essai manqué, puis l'application repart moins
   d'une seconde après lui. Rien n'est perdu. Une liaison directe évite ce délai, et l'option UPnP de la box suffit à l'obtenir, même
   quand l'opérateur mobile est strict (essai `upnp`).
 - Les durées varient d'un passage à l'autre, surtout pour la HD après des coupures.

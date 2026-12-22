@@ -62,8 +62,8 @@ Sur un ordinateur sans écran : `Temoin --sans-fenetre --code` affiche le code �
 | Téléphone saisi **pendant** la prise | Ce qui est envoyé après la saisie peut être faux. Le journal de l'ordinateur donne l'heure d'arrivée de chaque morceau. |
 
 **Le faux arrêt, en pratique.** Pendant la prise, un appui long sur le bouton rouge demande un code. Votre *code d'arrêt* arrête vraiment.
-Votre *code de contrainte* affiche l'écran d'une app à l'arrêt, sans la prise en cours dans l'historique, alors qu'elle continue. Pour arrêter
-ensuite, refaites un appui long sur le bouton et entrez votre code d'arrêt. Limite d'Android, qu'aucune application ne peut lever : le **point
+Votre *code de contrainte* affiche l'écran d'une app à l'arrêt alors que la prise continue ; l'historique la montre comme terminée. Si on vous
+oblige à la retirer du téléphone, entrez ce même code : l'écran fait semblant, rien n'est effacé. Pour arrêter ensuite, refaites un appui long sur le bouton et entrez votre code d'arrêt. Limite d'Android, qu'aucune application ne peut lever : le **point
 vert** de la caméra, en haut de l'écran, et la notification permanente restent visibles. Quelqu'un qui les connaît peut comprendre.
 
 **Ce que ces protections ne font pas.** Celui qui tient votre téléphone déverrouillé et connaît le mot de passe de l'ordinateur peut y envoyer
