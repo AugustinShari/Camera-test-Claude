@@ -541,10 +541,11 @@ class CameraRecorder(
         fun urgent() = runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO) }
         audioThreads += thread(name = "audio-feed") {
             urgent()
+            val writer = java.util.concurrent.Executors.newSingleThreadExecutor { job -> Thread({ urgent(); job.run() }, "audio-write").apply { isDaemon = true } }
             var next: MediaCodec? = first
             while (next != null) {
                 val aenc: MediaCodec = next
-                val drainer = thread(name = "audio-drain") { urgent(); drain(aenc, null, muxers) }
+                val drainer = thread(name = "audio-drain") { urgent(); drain(aenc, null, muxers, writer) }
                 runCatching { feed(aenc) }.onFailure { if (running) { Log.w("Temoin", "son", it); onError("Son interrompu : reprise automatique, l'image continue") } }
                 drainer.join(LAST_FRAMES_MS)
                 runCatching { aenc.stop() }; runCatching { aenc.release() }
@@ -552,6 +553,7 @@ class CameraRecorder(
                 while (running && next == null) { Thread.sleep(1_000); next = runCatching { encoder() }.getOrNull() }
                 if (next != null && running) onError(null)
             }
+            writer.shutdown(); writer.awaitTermination(LAST_FRAMES_MS, java.util.concurrent.TimeUnit.MILLISECONDS) // stop() attend ce fil avant de fermer les fichiers
         }
     }
 
@@ -581,12 +583,12 @@ class CameraRecorder(
     }
 
     /** Vide un encodeur (image si [video] est donné, son sinon). Ne laisse sortir aucune erreur : elle fermerait l'app en pleine prise. */
-    private fun drain(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>) {
+    private fun drain(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor? = null) {
         // L'encodeur peut être arrêté à tout instant par un autre fil : chacun de ses appels peut alors échouer.
-        try { drainLoop(codec, video, target) } catch (e: Exception) { Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
+        try { drainLoop(codec, video, target, writer) } catch (e: Exception) { Log.w("Temoin", "encodeur ${video?.name ?: "son"}", e) }
     }
 
-    private fun drainLoop(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>) {
+    private fun drainLoop(codec: MediaCodec, video: VideoOut?, target: List<SegmentMuxer>, writer: java.util.concurrent.Executor?) {
         val info = MediaCodec.BufferInfo()
         var askedUs = 0L
         var idle = 0
@@ -602,7 +604,12 @@ class CameraRecorder(
                     if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                         if (video != null) { video.lastImageNs = System.nanoTime(); video.imageNs = video.lastImageNs; info.presentationTimeUs = onAudioClock(video.name, info.presentationTimeUs) }
                         val z = nowUs(); if (video == null) dN++
-                        for (m in target) {
+                        if (video == null && writer != null) {
+                            // Écrit par un autre fil : fermer un morceau ou attendre le disque ne doit pas retenir l'encodeur du son, donc le micro.
+                            val sound = ByteArray(info.size); buf.position(info.offset); buf.get(sound)
+                            val at = MediaCodec.BufferInfo().apply { set(0, sound.size, info.presentationTimeUs, info.flags) }
+                            writer.execute { for (m in target) runCatching { m.writeAudio(java.nio.ByteBuffer.wrap(sound), at) }.onFailure { Log.e("Temoin", "mux", it) } }
+                        } else for (m in target) {
                             buf.position(info.offset); buf.limit(info.offset + info.size)
                             runCatching { if (video != null) m.writeVideo(buf, info) else m.writeAudio(buf, info) }
                                 .onFailure { Log.e("Temoin", "mux", it) }
