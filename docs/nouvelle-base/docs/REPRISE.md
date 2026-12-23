@@ -13,16 +13,17 @@ Ces pièces réussissent leurs 181 tests automatiques, mais **aucune n'est valid
 | 2 | `ProofChain` | reprendre dans `contrat` | Le format du manifeste n'est écrit nulle part ailleurs que dans le code : le documenter d'abord, en lisant aussi `Receiver`, `Journal`, `Assembler`, `Verifier`. |
 | 2 | `Destination`, `WebDavClient`, `Tls` | reprendre, nettoyer | L'ordinateur parle WebDAV. Garder l'identité vérifiée. Remplacer le test sur le mot « Échec » par un vrai résultat. |
 | 2 | `QrScanner` | reprendre, nettoyer | |
-| 2 | Logiciel d'ordinateur 1.3.1 | garder sans y toucher | On ne modifie pas les deux côtés en même temps. |
+| 2 | Logiciel d'ordinateur 1.3.1 (Windows) | garder sans y toucher | On ne modifie pas les deux côtés en même temps. |
 | 3 | `UploadPlan`, `UploadLoop` | reprendre, nettoyer | Ordre et reprise des envois : 35 tests à conserver. |
 | 3 | `Uploader`, `UploadJob`, `Upkeep` | réécrire | S'appuyer sur `UpkeepTest`. |
 | 4 | `Net`, aide Tailscale | reprendre, nettoyer | |
 | 5 | `QuickRecordTile`, `RecordWidget`, `Triggers` | reprendre, nettoyer | Le bouton du téléphone conseillé ouvre l'app **sans filmer** : à corriger ou à ne pas proposer. |
-| 6 | Tous les écrans, `Settings`, `RecorderState`, `RecorderService` | réécrire | État global partagé partout : c'est l'erreur principale de l'ancienne base. |
+| 6 | `BioGate`, `CodeGuard` | reprendre, nettoyer | Retirer tout ce qui sert au faux arrêt. L'ancienne version n'offre aucune sortie pendant la prise si le code est oublié. |
+| 7 | Tous les écrans, `Settings`, `RecorderState`, `RecorderService` | réécrire | État global partagé partout : c'est l'erreur principale de l'ancienne base. |
 | fin | `outils/signature`, tâche `publication` | reprendre | Même clé, remise par la personne elle-même dans les secrets du nouveau dépôt. Retirer la publication automatique. |
 
 Le réglage, le service et l'état nécessaires à l'étape 1 sont écrits à neuf dès l'étape 1, au minimum.
-En attente avec leur fonction : `BioGate`, `CodeGuard`, `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Alert`, `Mp4Join` (déjà utilisé par l'ordinateur), `Verifier`.
+En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Alert`, `Mp4Join` (déjà utilisé par l'ordinateur), `Verifier`.
 
 ## Pièges déjà payés
 
@@ -33,6 +34,9 @@ En attente avec leur fonction : `BioGate`, `CodeGuard`, `Age`, `S3Client`, `Time
 - À l'arrêt, `AudioRecord.stop()` peut ne jamais revenir : aucun appel à Android n'est attendu sans limite.
 - Micro lu par blocs de 100 ms, écriture des fichiers dans un fil à part, un morceau attend la fin de son son (3 s au plus). Les trois vont ensemble.
 - Noms de fichiers toujours en chiffres 0-9 : un téléphone réglé en arabe n'envoyait rien.
+
+**Samsung (S25 Ultra)**
+- One UI met en veille les applications peu utilisées : à surveiller aux étapes 1 et 3, avec le diagnostic. L'ancienne version n'a jamais été essayée sur ce point.
 
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.

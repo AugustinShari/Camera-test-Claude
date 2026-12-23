@@ -1,6 +1,6 @@
 # Témoin : cahier des charges de la première version (V1)
 
-Proposition du 23/12/2026. Les cinq décisions de la section 9 sont à confirmer avant tout code.
+Établi le 23/12/2026. Les cinq décisions de la section 9 ont été prises par la personne qui dirige le projet.
 
 ## 1. La promesse
 
@@ -10,8 +10,9 @@ Une fonction qui ne sert pas cette phrase n'entre pas dans la V1.
 
 ## 2. Pour qui
 
-Une personne sans connaissances techniques, avec un téléphone Android 11 ou plus récent et un ordinateur à elle. Elle filme une scène dont elle est témoin ou victime.
-Premiers utilisateurs : la personne qui dirige le projet et deux ou trois proches.
+Une personne sans connaissances techniques, avec un téléphone Android 11 ou plus récent et un ordinateur Windows à elle. Elle filme une scène dont elle est témoin ou victime.
+Premiers utilisateurs : la personne qui dirige le projet et ses proches.
+**Matériel de référence**, sur lequel chaque étape est validée : Samsung Galaxy S25 Ultra (version d'Android à noter à l'étape 0) et un ordinateur Windows souvent allumé.
 
 ## 3. Ce que fait la V1
 
@@ -28,13 +29,15 @@ Premiers utilisateurs : la personne qui dirige le projet et deux ou trois proche
 | F9 | Une seule vidéo par prise sur l'ordinateur | un double-clic suffit pour la lire |
 | F10 | Dire clairement si la vidéo est à l'abri | la personne répond juste sans aide |
 | F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées |
+| F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; code oublié : l'empreinte digitale permet toujours d'arrêter |
+| F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
 Par défaut : 1080p, 30 images par seconde. La V1 ne propose pas d'autre qualité.
 
 ## 4. Ce que la V1 ne fait pas
 
 Rien n'est jeté : tout est dans la liste d'attente de `ETAPES.md`.
-Code d'arrêt, faux arrêt, deux caméras à la fois, direct, NAS, Google Drive, S3, alerte aux proches, horodatage certifié, profils, réglages de caméra, commande vocale, iPhone.
+Faux arrêt, deux caméras à la fois, direct, NAS, Google Drive, S3, alerte aux proches, horodatage certifié, profils, réglages de caméra, commande vocale, logiciel pour Mac et Linux, iPhone.
 
 ## 5. Les écrans
 
@@ -42,7 +45,7 @@ Code d'arrêt, faux arrêt, deux caméras à la fois, direct, NAS, Google Drive,
 |---|---|---|
 | Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière, **une** phrase d'état, accès aux deux autres écrans |
 | Mes vidéos | retrouver | date, durée, image, un état, « Lire », « Retirer du téléphone » |
-| Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, aide |
+| Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, code d'arrêt, partager le diagnostic, aide |
 | Premier lancement | être prêt en une fois | quatre pages : autorisations, relier l'ordinateur, vidéo d'essai de 5 secondes « bien arrivée », bouton rapide |
 
 La phrase d'état, pendant la prise, est l'une de celles-ci :
@@ -54,7 +57,18 @@ La phrase d'état, pendant la prise, est l'une de celles-ci :
 **Mots choisis.** Vidéo, à l'abri, mon ordinateur, copie légère, haute qualité, bouton rapide.
 **Mots interdits à l'écran.** Morceau, manifeste, certificat, HTTP, H.264, HEVC, destination, WebDAV, horodatage.
 
-## 6. La sécurité
+## 6. Le fichier de diagnostic
+
+À chaque utilisation, l'application écrit un fichier texte qui raconte ce qui s'est passé. La personne le joint à la conversation ; l'assistant le lit avant de corriger ou de continuer.
+
+- **Écrit au fur et à mesure**, pour rester lisible si l'application plante ou si le téléphone s'éteint. Au lancement suivant, l'application y ajoute la raison d'arrêt donnée par Android.
+- **Contenu :** version de l'application, modèle et version d'Android, heure de chaque événement, délai entre l'appui et la première image, images et sons perdus, orientation, changements de réseau, retard d'envoi, reprises, batterie, température, place libre, erreurs complètes.
+- **Jamais dedans :** image, son, position, mot de passe, code, clé, nom de réseau Wi-Fi, adresse, numéro de téléphone, contact. Un test automatique le vérifie.
+- **Rien n'est envoyé tout seul.** Un bouton « Partager le diagnostic », dans Réglages et sur chaque vidéo. Le fichier est lisible avant le partage. Les 20 derniers sont gardés.
+- **Toujours actif dans les versions d'essai.** Dans la version finale, il reste sur le téléphone et chacun peut le couper.
+- Les fichiers reçus ne sont jamais déposés dans le dépôt, qui est public.
+
+## 7. La sécurité
 
 « Contre tous les types d'attaques » n'est réalisable par aucune application. On s'engage sur une liste fermée, vérifiable.
 
@@ -65,39 +79,42 @@ La phrase d'état, pendant la prise, est l'une de celles-ci :
 | S3 | Wi-Fi ou réseau hostile | personne ne lit l'envoi ; un faux ordinateur est refusé et rien ne lui est envoyé |
 | S4 | Fausse mise à jour de l'application | Android la refuse |
 | S5 | Autre application du téléphone | elle ne peut ni lire les vidéos, ni lancer une prise |
+| S6 | Quelqu'un de pressé veut arrêter la prise | un appui simple n'arrête rien, et le code est demandé s'il a été créé |
 
 **Ce que l'application ne promet pas**, écrit dans l'application et sur la page de téléchargement :
-- empêcher d'éteindre le téléphone ou de forcer l'arrêt de l'application ;
+- empêcher d'éteindre le téléphone ou de forcer l'arrêt de l'application : le code d'arrêt n'y peut rien ;
 - sauver les secondes pas encore envoyées, ni envoyer sans réseau ;
 - cacher qu'on filme : le point vert et la notification d'Android restent visibles ;
 - protéger les vidéos encore présentes sur un téléphone pris déverrouillé ;
-- protéger un ordinateur volé : activer BitLocker (Windows) ou FileVault (Mac) ;
+- protéger un ordinateur volé : activer le chiffrement du disque de Windows ;
 - résister à un téléphone piraté en profondeur ;
 - prouver que la scène est vraie, ni garantir une valeur devant un tribunal.
 
 **Vérifications, sans dépenser :** analyse automatique du code et alertes sur les bibliothèques (gratuites sur GitHub pour un dépôt public), page publique des menaces et des limites, moyen privé de signaler une faille, accord manuel avant chaque signature.
 Après la V1 : compilation reproductible, puis demande de relecture à des personnes extérieures. Jusque-là, l'application affiche « Version non vérifiée par un tiers ».
 
-## 7. Contraintes
+## 8. Contraintes
 
 - Libre et gratuite, licence MPL-2.0. Aucun service payant, aucun compte Témoin, aucun mouchard.
 - Hors de la maison, la liaison passe par Tailscale : gratuit, mais c'est un compte à créer, sur le téléphone et sur l'ordinateur.
 - L'ordinateur doit être allumé. Sinon, la vidéo attend sur le téléphone, et l'application le dit.
 - Nom et logo conservés. Le logo actuel est un rond rouge sur fond sombre.
 
-## 8. Technique
+## 9. Les cinq décisions, prises le 23/12/2026
+
+| N° | Question | Décision |
+|---|---|---|
+| D1 | Pour qui est la V1 ? | La personne qui dirige le projet et ses proches |
+| D2 | Où arrivent les vidéos ? | Son ordinateur. **Windows seulement** pour l'instant |
+| D3 | Qui peut lire les vidéos arrivées ? | Lisibles chez soi. Chiffrement obligatoire le jour où un cloud est ajouté. Remplace la réponse 23B du premier questionnaire |
+| D4 | Que sort-on de la V1 ? | La liste de la section 4. Le code d'arrêt **reste** dans la V1 |
+| D5 | Comment valide-t-on ? | Un essai sur le téléphone à chaque étape, **et** le fichier de diagnostic lu avant de continuer |
+
+Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
+
+## 10. Technique
 
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
-- **Le logiciel d'ordinateur actuel (1.3.1) est gardé tel quel pendant la V1.** On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
+- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1.** On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - Caméra : reprendre le code actuel allégé. Remplacement par la bibliothèque CameraX seulement si l'étape 1 échoue sur le téléphone.
 - Pendant la construction, l'application s'appelle `org.temoin.essai` : elle s'installe **à côté** de la 0.9.1 sans toucher à ses vidéos. Le nom définitif `org.temoin` et la clé de signature actuelle reviennent à la V1 acceptée.
-
-## 9. Les cinq décisions
-
-| N° | Question | Réponse conseillée, retenue par défaut | Confirmée ? |
-|---|---|---|---|
-| D1 | Pour qui est la V1 ? | Vous et quelques proches | |
-| D2 | Où arrivent les vidéos ? | Votre ordinateur, puis un récepteur sur le NAS en V2 | |
-| D3 | Qui peut lire les vidéos arrivées ? | Lisibles chez vous ; chiffrement obligatoire le jour où un cloud est ajouté (revient sur la réponse 23B) | |
-| D4 | Que sort-on de la V1 ? | Toute la liste de la section 4 ; le code d'arrêt est la première fonction de la V2 | |
-| D5 | Comment valide-t-on ? | Un essai de 10 à 15 minutes sur votre téléphone à chaque étape | |

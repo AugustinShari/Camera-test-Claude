@@ -12,10 +12,9 @@ Préparé le 23/12/2026. Tout ce dossier est à copier à la racine d'un **nouve
 
 ## Avant d'ouvrir la nouvelle session
 
-1. Faire l'essai de la 0.9.1 (étape 0 de `docs/ETAPES.md`) et noter les résultats.
-2. Répondre aux cinq décisions. Les réponses conseillées sont déjà écrites dans le cahier des charges, à la section 9 : corriger celles qui ne conviennent pas.
-3. Sur GitHub, créer un dépôt vide, public, nommé par exemple `temoin`.
-4. Ouvrir une nouvelle session avec les **deux** dépôts : le nouveau, et `Camera-test-Claude` comme référence.
+1. Faire l'essai de la 0.9.1 (étape 0 de `docs/ETAPES.md`) et noter les résultats. Les cinq décisions sont déjà prises et écrites.
+2. Sur GitHub, créer un dépôt vide, public, nommé par exemple `temoin`.
+3. Ouvrir une nouvelle session avec les **deux** dépôts : le nouveau, et `Camera-test-Claude` comme référence.
 
 ## Message à coller dans la nouvelle session
 
@@ -24,10 +23,10 @@ Nous construisons Témoin sur une base neuve, dans le nouveau dépôt. L'ancien 
 
 1. Copie le contenu de Camera-test-Claude/docs/nouvelle-base à la racine du nouveau dépôt, sauf LISEZMOI.md.
 2. Lis CLAUDE.md, puis docs/CAHIER-DES-CHARGES.md, docs/ETAPES.md et docs/REPRISE.md.
-3. Voici mes réponses aux cinq décisions : (à compléter)
-   Voici le résultat de mon essai de la 0.9.1 : (à compléter)
-   Mon téléphone, sa version d'Android, mon ordinateur, le modèle de mon NAS : (à compléter)
-4. Mets le cahier des charges à jour avec ces réponses, et dis-moi ce qui se contredit encore.
+3. Mes cinq décisions sont dans le cahier des charges, section 9. Téléphone : Samsung Galaxy S25 Ultra. Ordinateur : Windows, souvent allumé.
+   Version d'Android et de One UI : (à compléter)
+   Résultat de mon essai de la 0.9.1, lignes 1 à 6 : (à compléter)
+4. Note ces résultats dans docs/ETAPES.md, et dis-moi ce qui se contredit encore dans le cahier des charges.
 5. Montre-moi une maquette des écrans. N'écris aucun code de l'application avant que j'aie répondu « validé ».
 
 Ensuite, seulement l'étape 1.
