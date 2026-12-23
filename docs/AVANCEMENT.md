@@ -1,6 +1,6 @@
 # Point d'étape du développement (à lire en premier pour reprendre)
 
-Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, version 0.9.1 (app) / 1.3.1 (ordinateur).
+Mis à jour à chaque étape terminée. Dernière mise à jour : 23/12/2026, version 0.9.1 (app) / 1.3.1 (ordinateur).
 
 ## Consignes permanentes de l'utilisateur
 - Fiabilité d'abord, puis rapidité. Toujours comparer plusieurs façons de faire.
@@ -17,7 +17,7 @@ Mis à jour à chaque étape terminée. Dernière mise à jour : 22/12/2026, ver
 | 2 | Double caméra : 2 fichiers séparés, repli 1 caméra / bascule, coupée en 1er à la chauffe (Q15-17) | fait (0.3.0), non testé sur appareil |
 | 3 | Logiciel d'ordinateur : déchiffrer (age), vérifier empreintes + horodatage, rapport ; + stockage pair à pair | fait (module desktop, Compose Desktop) |
 | 3 bis | Demande du 22/12 : failles corrigées, pair à pair entre réseaux différents (Tailscale) testé en fiabilité et sécurité, une seule vidéo par enregistrement sur l'ordinateur | fait (0.9.0 / 1.3.0), éprouvé sur banc simulé (outils/banc), pas encore sur de vrais appareils |
-| 3 ter | Demande du 22/12 : clé de signature privée, et application durcie contre les attaques | fait (0.9.1 / 1.3.1). Reste à l'utilisateur : créer sa clé (`outils/signature/LISEZMOI.md`) |
+| 3 ter | Demande du 22/12 : clé de signature privée, et application durcie contre les attaques | fait (0.9.1 / 1.3.1). Clé créée par l'utilisateur et 0.9.1 publiée le 23/12/2026 |
 | 4 | Profils Simple / Protégé / Créateur (Q2) | fait (0.5.0) : choix au 1er lancement, liste « à faire » dans les réglages |
 | 5 | Historique local des prises et de leur état d'envoi | fait (0.6.0) |
 | 6 | Direct RTMPS (YouTube, Twitch…), préréglages + automatique, reconnexion, incrustation 2 caméras (Q25-30) | à faire |

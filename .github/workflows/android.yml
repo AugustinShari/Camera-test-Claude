@@ -88,7 +88,16 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           outils/banc/android-emulateur.sh ${{ matrix.api }}
       - name: Essai
-        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/mise_a_jour.py ../ancienne/app/build/outputs/apk/release/app-release.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # La version que les gens téléchargent, une fois signée avec la vraie clé.
+          ENLIGNE=
+          if [ -f outils/signature/empreinte.txt ]; then
+            for i in 1 2 3; do gh release download derniere-version -R "$GITHUB_REPOSITORY" --pattern 'temoin-*.apk' --dir ../enligne --clobber && break; sleep 20; done
+            ENLIGNE=$(ls ../enligne/temoin-*.apk)
+          fi
+          PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/mise_a_jour.py ../ancienne/app/build/outputs/apk/release/app-release.apk $ENLIGNE
 
   # Le téléphone et l'ordinateur sur deux réseaux différents, reliés par la vraie app Tailscale (compilée depuis ses sources officielles).
   app-tailscale:

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Passage de la clé de signature publique à une clé privée, sur un vrai Android, puis fausses mises à jour.
 
-usage : mise_a_jour.py ANCIENNE.apk     (la 0.9.0, signée avec la clé publique)
+usage : mise_a_jour.py ANCIENNE.apk [PUBLIÉE.apk]     (la 0.9.0, signée avec la clé publique ; la version en ligne, signée avec la vraie clé)
 après : android-emulateur.sh NIVEAU_API, et ./gradlew :app:assembleRelease
 Refuse un téléphone réel : l'essai désinstalle l'app, donc efface ses vidéos. Les clés sont jetables, créées ici.
 """
-import base64, glob, hashlib, os, re, subprocess, sys, tempfile, time
+import base64, glob, hashlib, os, re, shutil, subprocess, sys, tempfile, time
 
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SDK = os.environ.get('ANDROID_HOME', '/opt/android-sdk')
@@ -39,10 +39,16 @@ def lancer():
 def droit(app): return 'granted=true' in ''.join(re.findall(r'org\.temoin\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: .*', fiche(app)))
 
 if not adb('shell', 'getprop ro.kernel.qemu') and 'ranchu' not in adb('shell', 'getprop ro.hardware'): sys.exit('téléphone réel : essai refusé')
-ancienne = os.path.abspath(sys.argv[1]); os.chdir(tempfile.mkdtemp()); adb('root', ok=False); time.sleep(3); adb('wait-for-device')
+ancienne = os.path.abspath(sys.argv[1]); publiee = os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None; os.chdir(tempfile.mkdtemp()); adb('root', ok=False); time.sleep(3); adb('wait-for-device')
 publique = f'{RACINE}/app/build/outputs/apk/release/app-release.apk'
 secret, prive, empreinte = cle('Essai'); _, pirate, _ = cle('Pirate')
-print(sh(f'{RACINE}/outils/signature/signer.sh', publique, 'nouvelle.apk', env={'CLE_SIGNATURE': secret}))
+# La clé jetable n'est pas celle de l'empreinte inscrite dans le dépôt : le script doit la refuser. L'essai en utilise donc une copie, sans empreinte.
+EMPREINTE = f'{RACINE}/outils/signature/empreinte.txt'
+if os.path.exists(EMPREINTE):
+    r = sh(f'{RACINE}/outils/signature/signer.sh', publique, 'refusee.apk', ok=False, env={'CLE_SIGNATURE': secret})
+    constat("une autre clé que celle de l'empreinte inscrite ne peut pas signer", "pas la clé habituelle" in r and not os.path.exists('refusee.apk'))
+os.makedirs('copie/outils/signature'); shutil.copy(f'{RACINE}/outils/signature/signer.sh', 'copie/outils/signature/'); shutil.copytree(f'{RACINE}/keystore', 'copie/keystore')
+print(sh('copie/outils/signature/signer.sh', publique, 'nouvelle.apk', env={'CLE_SIGNATURE': secret}))
 # Fausse mise à jour la plus habile possible : l'ancienne clé publique « désigne » la clé du pirate comme sa suite, avec tous les droits.
 sh(f'{OUTILS}apksigner', 'rotate', '--out', 'lignee-pirate', '--old-signer', *TEST, '--set-rollback', 'true', '--new-signer', *pirate, '--set-rollback', 'true')
 sh(f'{OUTILS}apksigner', 'sign', *pirate, '--lineage', 'lignee-pirate', '--rotation-min-sdk-version', '30', '--v1-signing-enabled', 'false', '--v2-signing-enabled', 'false', '--out', 'pirate-lignee.apk', publique)
@@ -69,4 +75,12 @@ adb('shell', 'pm uninstall -k org.temoin', ok=False); r = installer(publique)
 constat(f"désinstallée en gardant les données, puis remplacée par une fausse : refusé ({r})", r != 'Success')
 r = installer('nouvelle.apk'); constat(f"la vraie se réinstalle et retrouve ses données ({r})", r == 'Success' and adb('shell', f'cat {MARQUE}', ok=False) == 'intact' and lancer())
 adb('uninstall', 'org.temoin', ok=False); constat("première installation directe de la version à clé privée", installer('nouvelle.apk') == 'Success' and lancer())
+if publiee:
+    adb('uninstall', 'org.temoin', ok=False); constat("version en ligne : la 0.9.0 est remise", installer(ancienne) == 'Success' and lancer())
+    adb('shell', f'mkdir -p $(dirname {MARQUE}) && echo intact > {MARQUE}'); r = installer(publiee)
+    constat(f"la version en ligne, signée avec la vraie clé, s'installe par-dessus la 0.9.0 ({r})", r == 'Success')
+    constat("rien n'est effacé, et l'app s'ouvre", adb('shell', f'cat {MARQUE}', ok=False) == 'intact' and lancer())
+    attendue = re.search(r'([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{64}', open(EMPREINTE).read()).group(0).replace(':', '').lower()
+    constat("elle porte l'empreinte inscrite dans le dépôt", attendue in sh(f'{OUTILS}apksigner', 'verify', '--print-certs', publiee))
+    r = installer(publique, '-d'); constat(f"fausse mise à jour par-dessus la version en ligne : refusée ({r})", r.startswith('INSTALL_FAILED'))
 print(f'{echecs} échec(s)'); sys.exit(echecs > 0)

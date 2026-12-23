@@ -54,3 +54,4 @@ gh attestation verify temoin-….apk -R AugustinShari/Camera-test-Claude        
 
 `outils/banc/mise_a_jour.py ANCIENNE.apk`, lancé à chaque modification sur Android 11, 13 et 16 : part de la vraie 0.9.0, installe la
 nouvelle version avec une clé privée d'essai, contrôle que rien n'est effacé, puis tente sept fausses installations. Toutes sont refusées.
+La version en ligne, signée avec la vraie clé, est ensuite installée de la même façon par-dessus la 0.9.0.
