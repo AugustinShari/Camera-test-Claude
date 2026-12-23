@@ -1,0 +1,50 @@
+# Ce que l'on reprend de l'ancien dépôt
+
+Référence : `AugustinShari/Camera-test-Claude`, branche `main`, version 0.9.1 / ordinateur 1.3.1. Lecture seule.
+Ces pièces réussissent leurs 181 tests automatiques, mais **aucune n'est validée sur un vrai téléphone dans sa version actuelle**.
+
+## Quoi, et à quelle étape
+
+| Étape | Pièce de l'ancien code | Décision | À savoir |
+|---|---|---|---|
+| 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra. Corriger `orientationFor`, qui ignore le téléphone couché. Aucun test rapide. |
+| 1 | `SegmentMuxer`, `SoundClock` | reprendre, nettoyer | Découpage sans perte, son calé. |
+| 2 | `PairingCode` (core) | reprendre tel quel | Code de liaison du QR code, déjà partagé. |
+| 2 | `ProofChain` | reprendre dans `contrat` | Le format du manifeste n'est écrit nulle part ailleurs que dans le code : le documenter d'abord, en lisant aussi `Receiver`, `Journal`, `Assembler`, `Verifier`. |
+| 2 | `Destination`, `WebDavClient`, `Tls` | reprendre, nettoyer | L'ordinateur parle WebDAV. Garder l'identité vérifiée. Remplacer le test sur le mot « Échec » par un vrai résultat. |
+| 2 | `QrScanner` | reprendre, nettoyer | |
+| 2 | Logiciel d'ordinateur 1.3.1 | garder sans y toucher | On ne modifie pas les deux côtés en même temps. |
+| 3 | `UploadPlan`, `UploadLoop` | reprendre, nettoyer | Ordre et reprise des envois : 35 tests à conserver. |
+| 3 | `Uploader`, `UploadJob`, `Upkeep` | réécrire | S'appuyer sur `UpkeepTest`. |
+| 4 | `Net`, aide Tailscale | reprendre, nettoyer | |
+| 5 | `QuickRecordTile`, `RecordWidget`, `Triggers` | reprendre, nettoyer | Le bouton du téléphone conseillé ouvre l'app **sans filmer** : à corriger ou à ne pas proposer. |
+| 6 | Tous les écrans, `Settings`, `RecorderState`, `RecorderService` | réécrire | État global partagé partout : c'est l'erreur principale de l'ancienne base. |
+| fin | `outils/signature`, tâche `publication` | reprendre | Même clé, remise par la personne elle-même dans les secrets du nouveau dépôt. Retirer la publication automatique. |
+
+Le réglage, le service et l'état nécessaires à l'étape 1 sont écrits à neuf dès l'étape 1, au minimum.
+En attente avec leur fonction : `BioGate`, `CodeGuard`, `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Alert`, `Mp4Join` (déjà utilisé par l'ordinateur), `Verifier`.
+
+## Pièges déjà payés
+
+À transformer en tests nommés au moment où la pièce entre. La liste complète est dans `docs/AVANCEMENT.md` de l'ancien dépôt, sections « Règles à ne pas défaire » et « Durcissement ».
+
+**Capture**
+- Service caméra d'Android redémarré : les encodeurs restent branchés sur l'ancien, il en faut des neufs.
+- À l'arrêt, `AudioRecord.stop()` peut ne jamais revenir : aucun appel à Android n'est attendu sans limite.
+- Micro lu par blocs de 100 ms, écriture des fichiers dans un fil à part, un morceau attend la fin de son son (3 s au plus). Les trois vont ensemble.
+- Noms de fichiers toujours en chiffres 0-9 : un téléphone réglé en arabe n'envoyait rien.
+
+**Envoi**
+- Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
+- Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.
+- Une connexion muette est abandonnée en quelques secondes. Après un changement de réseau, toutes les adresses sont essayées à nouveau.
+- « À l'abri » n'est jamais affiché avant la confirmation du récepteur.
+- Le manifeste annonce dès le premier morceau les autres vidéos de la prise ; sinon, l'ordinateur refuse la suite.
+
+**Sécurité**
+- Le premier arrivé fait foi : rien n'est remplacé sur l'ordinateur.
+- Un serveur dont l'identité a changé n'est jamais accepté d'un simple geste.
+- Aucune autorisation propre à l'app dans le manifeste Android : elle bloquerait la mise à jour depuis la 0.9.0.
+- Retirer du téléphone ne concerne que le dossier interne de Témoin.
+
+**NAS (V2)** : TerraMaster TOS 7, WebDAV en HTTPS, port 474. Vu en vrai avec la 0.2 : certificat inconnu, puis erreur 404 (mauvais dossier), puis connexions fermées en cours d'envoi.
