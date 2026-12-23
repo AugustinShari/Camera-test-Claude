@@ -100,6 +100,7 @@ outils/banc/android_reseaux.py RÉSULTATS PROGRAMMES  # la même chose entre deu
 
 - **Mise à jour vers la clé privée** (`mise_a_jour.py`, Android 11, 13 et 16) : la vraie 0.9.0 est remplacée sans rien effacer. Sept fausses
   installations refusées : ancienne clé publique, clé inconnue, clé qui se dit héritière, avec ou sans retour en arrière, et après désinstallation.
+  La version en ligne, signée avec la vraie clé, s'installe de même par-dessus la 0.9.0.
 
 Ce que ces essais ne disent pas : la caméra est simulée, et un vrai téléphone chauffe, se met en veille et change d'antenne.
 Le téléphone virtuel est lent : le son y commence jusqu'à 0,8 s après l'image, et une prise de services tués y perd environ 3 s par panne.
