@@ -6,6 +6,7 @@ Préparé le 23/12/2026. Tout ce dossier est à copier à la racine d'un **nouve
 |---|---|
 | `CLAUDE.md` | Règles de travail, lues automatiquement au début de chaque session |
 | `docs/CAHIER-DES-CHARGES.md` | Ce que fait la première version, ce qu'elle ne fait pas, ses écrans, sa sécurité |
+| `docs/DIAGRAMMES.md` | Deux diagrammes : ce que fait Témoin, et ce que l'on peut y faire |
 | `docs/ETAPES.md` | Les étapes, l'essai de chacune, le tableau des validations, la liste d'attente |
 | `docs/REPRISE.md` | Ce que l'on reprend de l'ancien code, à quelle étape, et les pièges déjà connus |
 | `logo/ic_rec.xml` | Le logo actuel |
@@ -22,7 +23,7 @@ Préparé le 23/12/2026. Tout ce dossier est à copier à la racine d'un **nouve
 Nous construisons Témoin sur une base neuve, dans le nouveau dépôt. L'ancien dépôt Camera-test-Claude est une référence : lecture seule, on n'y modifie rien.
 
 1. Copie le contenu de Camera-test-Claude/docs/nouvelle-base à la racine du nouveau dépôt, sauf LISEZMOI.md.
-2. Lis CLAUDE.md, puis docs/CAHIER-DES-CHARGES.md, docs/ETAPES.md et docs/REPRISE.md.
+2. Lis CLAUDE.md, puis docs/CAHIER-DES-CHARGES.md, docs/DIAGRAMMES.md, docs/ETAPES.md et docs/REPRISE.md.
 3. Mes cinq décisions sont dans le cahier des charges, section 9. Téléphone : Samsung Galaxy S25 Ultra. Ordinateur : Windows, souvent allumé.
    Version d'Android et de One UI : (à compléter)
    Résultat de mon essai de la 0.9.1, lignes 1 à 6 : (à compléter)

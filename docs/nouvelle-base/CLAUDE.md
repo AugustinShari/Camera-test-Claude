@@ -25,6 +25,7 @@ Lire d'abord `docs/CAHIER-DES-CHARGES.md`, puis `docs/ETAPES.md`. `docs/REPRISE.
 - À chaque modification : tests rapides, contrôle Android (lint), un essai court sur émulateur, avec la même version d'Android que le téléphone de référence (Galaxy S25 Ultra). Les longs essais seulement avant de proposer une étape.
 - Une seule relecture ciblée par étape. Pas de relecture par plusieurs agents sans demande explicite : le quota de la personne est limité.
 - **Rien n'est signé ni publié sans son accord, à chaque fois.** La vraie clé de signature ne passe jamais par une conversation, un conteneur ou un dépôt.
+- `docs/DIAGRAMMES.md` suit le cahier des charges : le mettre à jour dans la même modification quand une fonction change, qu'une étape s'ouvre ou qu'elle est validée. Vérifier le rendu.
 - Point d'étape dans `docs/ETAPES.md`, commit et push à la fin de chaque étape de travail.
 
 ## Parler à la personne
