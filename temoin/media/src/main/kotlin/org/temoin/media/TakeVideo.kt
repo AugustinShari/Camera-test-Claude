@@ -28,7 +28,8 @@ object TakeVideo {
             "assemblage",
             "${sources.size} morceaux en ${(System.nanoTime() - began) / 1_000_000} ms : ${made.size} vidéo, " +
                 "${after.durationMs} ms, ${after.videoSamples} images sur $images, " +
-                "${after.audioSamples} sons sur $sounds, ${video.width}x${video.height}, ${video.gaps} passages manquants " +
+                "${after.audioSamples} sons sur $sounds, ${video.width}x${video.height}, " +
+                "${video.gaps} passages manquants " +
                 "(${video.gapMs} ms), ${video.file.length() / 1000} ko" + if (whole) "" else " : MORCEAUX GARDÉS",
         )
         if (whole) dir.deleteRecursively()

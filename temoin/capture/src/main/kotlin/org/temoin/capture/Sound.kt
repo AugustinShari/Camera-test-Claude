@@ -57,8 +57,11 @@ internal class Sound(
     /** Vrai si le micro n'a rien donné depuis longtemps. */
     fun silent() = running && CameraClock.nowUs() - lastSoundUs > MUTE_US
 
+    /** Plus de nouveau son. À appeler quand l'image s'arrête : [stop] attend ensuite la fin de l'écriture. */
+    fun end() { running = false }
+
     fun stop(waitMs: Long) {
-        running = false
+        end()
         val m = mic
         bounded(journal, "arrêt du micro") { m?.stop() } // peut ne jamais revenir
         feeder?.join(waitMs)

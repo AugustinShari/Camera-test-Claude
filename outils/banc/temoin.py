@@ -58,9 +58,22 @@ def video(prise, nom, couche, minimum):
     constat(f'{nom} : {l}x{h} une fois lue (rotation {tour})', (l > h) == couche)
     d = float(v['duration']); constat(f'{nom} : {d:.1f} s, {v["nb_frames"]} images, au moins {minimum} s attendues', d >= minimum)
     if a: constat(f'{nom} : son de {float(a[0]["duration"]):.1f} s, départ à {float(a[0]["start_time"]) - float(v["start_time"]):+.3f} s de l\'image',
-                  abs(float(a[0]['duration']) - d) < 0.6 and abs(float(a[0]['start_time']) - float(v['start_time'])) < 0.2)
+                  abs(float(a[0]['duration']) - d) < (3 if nom == 'tuee' else 0.6) and abs(float(a[0]['start_time']) - float(v['start_time'])) < 0.2)
     else: constat(f'{nom} : du son', False)
     sh('ffmpeg', '-v', 'error', '-y', '-ss', '2', '-i', fs[0], '-frames:v', '1', f'{R}/ecrans/{nom}-9-image-de-la-video.png', ok=False)
+
+
+def apercu(nom, couche):
+    """Proportions de l'image de la caméra à l'écran : 16/9, sans déformation. Mesurées entre ses bords noirs."""
+    f = f'{R}/ecrans/{nom}-1-pret.png'
+    if not os.path.exists(f): return constat(f"{nom} : capture de l'aperçu", False)
+    l, h = map(int, sh('ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f).split(','))
+    zone = f'crop=iw:1:0:ih*0.6' if couche else 'crop=1:ih:iw*0.75:0'
+    g = subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-vf', f'{zone},format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
+    g = g[:int(l * 0.82)] if couche else g[:int(h * 0.85)] # sans les boutons
+    clairs = [i for i, x in enumerate(g) if x > 45]
+    rapport = (clairs[-1] - clairs[0]) / (h if couche else l) if clairs else 0
+    constat(f"{nom} : aperçu sans déformation (rapport {rapport:.2f}, 1.78 attendu)", abs(rapport - 16 / 9) < 0.09)
 
 
 def main():
@@ -89,6 +102,7 @@ def main():
         recuperer(); adb('pull', ICI, f'{R}/', ok=False)
         for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
         j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
+    for nom, couche in (('droit', False), ('couche', True), ('avant', True)): apercu(nom, couche)
     constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', j))
     for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
     if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))

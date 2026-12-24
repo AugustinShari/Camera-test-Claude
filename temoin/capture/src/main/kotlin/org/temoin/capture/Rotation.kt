@@ -9,6 +9,10 @@ object Rotation {
     fun forVideo(sensor: Int, device: Int, front: Boolean): Int =
         Math.floorMod(sensor + if (front) -device else device, 360)
 
+    /** Sens de l'image par rapport à l'écran, lui-même tourné de [quarterTurns]. */
+    fun forScreen(sensor: Int, quarterTurns: Int, front: Boolean): Int =
+        forVideo(sensor, ofDisplay(quarterTurns), front)
+
     /**
      * Façon dont le téléphone est tenu, au quart de tour près. [degrees] vient du capteur de mouvement, négatif quand
      * le téléphone est à plat : on garde alors [previous]. Il faut dépasser nettement la diagonale pour changer d'avis.

@@ -21,6 +21,14 @@ class RotationTest {
         assertEquals(270, Rotation.forVideo(back, 180, front = false))
     }
 
+    /** Défaut vu en vrai le 24/12/2026, puis sur téléphone virtuel : l'aperçu était écrasé téléphone couché. */
+    @Test fun previewKeepsItsShapeWhenThePhoneLies() {
+        for ((sensor, isFront) in listOf(back to false, front to true)) {
+            for (upright in listOf(0, 2)) assertEquals(90, Rotation.forScreen(sensor, upright, isFront) % 180)
+            for (lying in listOf(1, 3)) assertEquals(0, Rotation.forScreen(sensor, lying, isFront) % 180)
+        }
+    }
+
     @Test fun smallMovesDoNotTurnTheVideo() {
         assertEquals(0, Rotation.snap(50, 0))
         assertEquals(0, Rotation.snap(310, 0))

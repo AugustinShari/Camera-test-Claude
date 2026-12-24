@@ -105,6 +105,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         t.running = false
         val unplugged = CountDownLatch(1)
         handler.post {
+            t.sound?.end() // image et son s'arrêtent ensemble
             aim() // débrancher l'encodeur avant de le fermer
             unplugged.countDown()
         }

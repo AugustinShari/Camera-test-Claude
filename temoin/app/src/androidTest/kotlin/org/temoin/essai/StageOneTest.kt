@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.Manifest
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -29,9 +30,15 @@ class StageOneTest {
     private val name = args.getString("nom") ?: "droit"
 
     private fun need(what: BySelector, ms: Long = 15_000): UiObject2 {
-        val found = device.wait(Until.findObject(what), ms)
-        if (found == null) photo("absent")
-        return checkNotNull(found) { "introuvable à l'écran : $what" }
+        val limit = SystemClock.uptimeMillis() + ms
+        while (SystemClock.uptimeMillis() < limit) {
+            // L'outil d'essai garde une copie périmée de l'écran : redonner ses réglages la vide.
+            tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
+            device.findObject(what)?.let { return it }
+            Thread.sleep(200)
+        }
+        photo("absent")
+        error("introuvable à l'écran : $what")
     }
 
     private fun photo(step: String) { device.executeShellCommand("screencap -p /data/local/tmp/essai/$name-$step.png") }

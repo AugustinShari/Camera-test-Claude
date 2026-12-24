@@ -7,10 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,7 +112,17 @@ fun FilmScreen(
 private fun Picture(
     state: TakeState, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean, actions: FilmActions,
     modifier: Modifier, image: @Composable () -> Unit,
-) = Box(modifier) {
+) = Box(modifier, if (lying) Alignment.Center else Alignment.TopCenter) {
+    Box(Modifier.aspectRatio(if (lying) 16f / 9 else 9f / 16)) {
+        Overlaid(state, facing, facings, short, lying, actions, image)
+    }
+}
+
+@Composable
+private fun BoxScope.Overlaid(
+    state: TakeState, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean, actions: FilmActions,
+    image: @Composable () -> Unit,
+) {
     image()
     Column(
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))

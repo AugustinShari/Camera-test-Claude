@@ -1,5 +1,6 @@
 #!/bin/bash
 # Signe l'APK distribué avec la clé privée de Témoin. usage : CLE_SIGNATURE=… signer.sh ENTRÉE.apk SORTIE.apk [DÉJÀ_PUBLIÉ.apk]
+# NOUVELLE=oui : application jamais installée ailleurs (org.temoin.essai) : signée avec la seule clé privée, sans aucun lien avec l'ancienne.
 # DÉJÀ_PUBLIÉ : version en ligne. Signer avec une autre clé qu'elle bloquerait la mise à jour de tous les téléphones : refusé.
 #
 # L'ancienne clé (keystore/debug.keystore) est publique. Elle ne sert plus qu'à prouver aux téléphones déjà équipés que la nouvelle clé
@@ -36,9 +37,13 @@ if [ -n "$PUBLIE" ]; then
   [ "$AVANT" = "$PUBLIQUE" ] || [ "$AVANT" = "$EMPREINTE" ] || non "la version en ligne est signée avec une autre clé ($AVANT). Les téléphones refuseraient cette mise à jour : reprenez votre première copie de secours."
 fi
 
+LIGNEE=()
+if [ -z "${NOUVELLE:-}" ]; then
 "$SIGNATURE" rotate --out "$T/lignee" --old-signer "${ANCIENNE[@]}" --set-installed-data true --set-shared-uid false --set-permission false --set-rollback false --set-auth false \
   --new-signer --key "$T/cle.pk8" --cert "$T/cert.pem"
-"$SIGNATURE" sign --key "$T/cle.pk8" --cert "$T/cert.pem" --lineage "$T/lignee" --rotation-min-sdk-version 30 \
+LIGNEE=(--lineage "$T/lignee" --rotation-min-sdk-version 30)
+fi
+"$SIGNATURE" sign --key "$T/cle.pk8" --cert "$T/cert.pem" "${LIGNEE[@]}" \
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --out "$T/signe.apk" "$ENTREE"
 
 # Contrôle du résultat, comme le ferait chaque version d'Android prise en charge.
@@ -46,8 +51,10 @@ for api in 30 31 32 33 34 35 36; do
   VU=$("$SIGNATURE" verify --min-sdk-version $api --max-sdk-version $api --print-certs "$T/signe.apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u)
   [ "$VU" = "$EMPREINTE" ] || non "sur Android API $api, l'APK serait reconnu par une autre clé ($VU)."
 done
+if [ -z "${NOUVELLE:-}" ]; then
 RETIRES=$("$SIGNATURE" lineage --in "$T/signe.apk" --print-certs -v | sed '/Signer #2/,$d' | grep -cE "Has (shared UID|permission|rollback|auth) capability *: false" || true)
 [ "$RETIRES" = 4 ] || non "l'ancienne clé garderait des droits."
+fi
 umask 022; cp "$T/signe.apk" "$SORTIE"; chmod 644 "$SORTIE"
 echo "$EMPREINTE" | tr a-f A-F | sed 's/../&:/g; s/:$//' > "$SORTIE.empreinte"
 echo "APK signé. Empreinte de la clé : $(cat "$SORTIE.empreinte")"
