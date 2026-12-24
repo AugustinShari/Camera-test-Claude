@@ -15,7 +15,9 @@ class SoundClockTest {
     }
 
     /** [stalls] : à quel moment (ms) le téléphone se fige, et combien de temps. */
-    private fun record(totalMs: Long, perRead: Int, delay: Long = 0, stalls: Map<Long, Long> = emptyMap()): Result {
+    private fun record(
+        totalMs: Long, perRead: Int, delay: Long = 0, stalls: Map<Long, Long> = emptyMap(), firstStall: Long = 0,
+    ): Result {
         val clock = SoundClock(RATE, BUFFER * 1000, 0)
         val queue = ArrayDeque<Long>()
         val out = ArrayList<Block>()
@@ -34,10 +36,12 @@ class SoundClockTest {
             produceUntil(t)
             val asked = t
             while (queue.size < perRead) produceUntil(++t)
+            if (out.isEmpty()) t += firstStall // figé entre la lecture du premier bloc et la prise de son heure
             val first = queue.first()
             repeat(perRead) { queue.removeFirst() }
             val frames = (perRead * PERIOD * RATE / 1000).toInt()
-            out += Block(first, clock.stamp(frames, t * 1000, (t - asked) * 1000) / 1000)
+            val at: Long? = clock.stamp(frames, t * 1000, (t - asked) * 1000)
+            if (at != null) out += Block(first, at / 1000)
         }
         return Result(out, lost)
     }
@@ -66,6 +70,13 @@ class SoundClockTest {
     @Test fun aSlowMicrophoneStartsAtTheRightTime() {
         val r = record(10_000, 2, delay = 700)
         assertTrue("${r.worst()}", r.worst() <= 21)
+    }
+
+    /** Défaut vu sur téléphone virtuel : une seconde de retard du son sur l'image, du début à la fin de la vidéo. */
+    @Test fun aFreezeOnTheVeryFirstBlockDoesNotDelayTheWholeSound() {
+        val r = record(20_000, 5, firstStall = 900)
+        assertTrue(r.neverBack())
+        assertTrue("${r.worst(from = 1_500)}", r.worst(from = 1_500) <= 60)
     }
 
     @Test fun aPhoneThatIsAlwaysLateStaysInTime() { // figé sans cesse, plus longtemps que la réserve

@@ -33,6 +33,9 @@ internal class Sound(
     @Volatile private var running = false
     @Volatile private var mic: AudioRecord? = null
     @Volatile private var lastSoundUs = 0L
+
+    /** Depuis quand le micro écoute : son premier bloc commence là, pas quand on le lit. */
+    @Volatile private var listeningUs = 0L
     private var clock = SoundClock(RATE, 0, 0)
     private var refused = 0
     private var feeder: Thread? = null
@@ -79,6 +82,7 @@ internal class Sound(
                     AudioFormat.ENCODING_PCM_16BIT, bytes)
                 if (r.state == AudioRecord.STATE_INITIALIZED) {
                     r.startRecording()
+                    listeningUs = CameraClock.nowUs()
                     return r
                 }
                 r.release()
@@ -149,7 +153,8 @@ internal class Sound(
     }
 
     private fun feed(codec: MediaCodec) {
-        clock = newClock(CameraClock.nowUs())
+        // Même micro qu'un encodeur perdu : la suite commence maintenant, pas au début de la prise.
+        clock = newClock(if (clock.receivedUs == 0L) listeningUs else CameraClock.nowUs())
         val data = ByteArray(block)
         while (running) {
             val asked = CameraClock.nowUs()
@@ -179,12 +184,12 @@ internal class Sound(
         mic = null
         Thread.sleep(500)
         if (running) mic = microphone()
-        clock = newClock(maxOf(CameraClock.nowUs(), clock.endUs))
+        clock = newClock(maxOf(listeningUs, clock.endUs))
     }
 
     private fun give(codec: MediaCodec, data: ByteArray, n: Int, waitedUs: Long, patienceUs: Long) {
         // L'heure avance même si ce bloc est perdu : un trou, pas un décalage.
-        val pts = clock.stamp(n / 2, CameraClock.nowUs(), waitedUs)
+        val pts = clock.stamp(n / 2, CameraClock.nowUs(), waitedUs) ?: return
         var done = 0
         while (done < n) { // un encodeur peut n'accepter qu'une partie du bloc
             val i = codec.dequeueInputBuffer(patienceUs)
