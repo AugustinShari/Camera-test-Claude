@@ -6,8 +6,9 @@ ou éteint, ce qui a été filmé est déjà ailleurs : sur votre ordinateur, vo
 Application libre et gratuite (MPL-2.0), dans l'esprit de [Haven](https://guardianproject.github.io/haven/) :
 pas de compte, pas de publicité, pas de mouchard, aucun service payant.
 
-> **Version de test.** Tout est vérifié par des tests automatiques, sur des téléphones Android virtuels et sur un réseau simulé,
-> mais cette version n'a pas encore été essayée sur de vrais appareils. Ne vous y fiez pas pour un usage vital.
+> **Version de test, en cours de refonte.** La 0.9.1 a réussi un premier essai sur un vrai téléphone (Galaxy S25 Ultra) et un ordinateur Windows : filmer, relier,
+> rattraper une coupure. Défaut connu : téléphone couché, l'image est mal orientée. Ne vous y fiez pas pour un usage vital.
+> La nouvelle version se construit par étapes : [cahier des charges](docs/CAHIER-DES-CHARGES.md), [étapes](docs/ETAPES.md), [diagrammes](docs/DIAGRAMMES.md).
 
 ## Installer
 
@@ -116,7 +117,7 @@ les empreintes (`manifest.json`) et l'horodatage (`manifest.tsr`). Les vidéos c
 L'APK que vous compilez est signé avec une clé de test : il ne s'installe pas par-dessus la version publiée. Chaque bibliothèque est comparée
 à l'empreinte notée dans `gradle/verification-metadata.xml` ; une bibliothèque remplacée arrête la compilation.
 
-L'état du développement et la suite prévue sont dans [docs/AVANCEMENT.md](docs/AVANCEMENT.md).
+L'état du développement et la suite prévue sont dans [docs/ETAPES.md](docs/ETAPES.md).
 
 ## Licence
 

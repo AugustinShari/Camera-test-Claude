@@ -1,7 +1,17 @@
 # Règles de travail
 
 Témoin est une application libre (MPL-2.0) qui filme et met la vidéo à l'abri pendant la prise. La personne qui dirige le projet n'est pas développeuse.
-Lire d'abord `docs/CAHIER-DES-CHARGES.md`, puis `docs/ETAPES.md`. `docs/REPRISE.md` se lit au moment de reprendre une pièce.
+**Lire d'abord `docs/REPRENDRE-ICI.md`** : il dit exactement où l'on en est. Puis `docs/CAHIER-DES-CHARGES.md` et `docs/ETAPES.md`. `docs/REPRISE.md` se lit au moment de reprendre une pièce.
+
+## Où est quoi
+| Dossier | Contenu |
+|---|---|
+| `temoin/` | la nouvelle application, à créer à l'étape 1 |
+| `app/` | l'ancienne application, **gelée** : on y prend des pièces, on n'y ajoute rien. Supprimée à la fin de la V1 |
+| `core/`, `desktop/` | code commun et logiciel d'ordinateur, gardés |
+| `docs/ancienne-base/` | l'histoire de l'ancienne base et ses règles à ne pas défaire |
+
+L'ancienne base est marquée `ancienne-base-0.9.1`.
 
 ## Avancer
 1. **Une seule étape ouverte à la fois**, celle marquée « en cours » dans `docs/ETAPES.md`.
@@ -18,15 +28,16 @@ Lire d'abord `docs/CAHIER-DES-CHARGES.md`, puis `docs/ETAPES.md`. `docs/REPRISE.
 - Un état par écran, un seul déroulement pour une prise (prêt, démarrage, enregistrement, finalisation, terminé, échec). Aucune variable globale modifiable.
 - Lignes de 120 caractères et fichiers de 300 lignes au plus. Une erreur ignorée est toujours notée au journal. Textes affichés dans `strings.xml`.
 - Une décision ne dépend jamais du texte d'un message.
-- Une pièce de l'ancien dépôt entre avec ses tests, quand l'étape en a besoin, et jamais en bloc. Chaque piège de `docs/REPRISE.md` devient un test portant son nom.
+- Une pièce de l'ancienne application entre avec ses tests, quand l'étape en a besoin, et jamais en bloc. Chaque piège de `docs/REPRISE.md` devient un test portant son nom.
 - Bibliothèque éprouvée plutôt que code maison, sauf raison écrite.
 
 ## Vérifier et livrer
-- À chaque modification : tests rapides, contrôle Android (lint), un essai court sur émulateur, avec la même version d'Android que le téléphone de référence (Galaxy S25 Ultra). Les longs essais seulement avant de proposer une étape.
+- À chaque modification : tests rapides, contrôle Android (lint), un essai court sur émulateur, avec la plus ancienne version prise en charge et celle du téléphone de référence (Galaxy S25 Ultra, Android 17). Les longs essais seulement avant de proposer une étape.
 - Une seule relecture ciblée par étape. Pas de relecture par plusieurs agents sans demande explicite : le quota de la personne est limité.
-- **Rien n'est signé ni publié sans son accord, à chaque fois.** La vraie clé de signature ne passe jamais par une conversation, un conteneur ou un dépôt.
+- **Rien n'est signé ni publié sans son accord, à chaque fois.** Une publication se lance à la main : tâche « Compilation » sur `main`, avec l'option `publier`. Un simple push ne publie plus. La vraie clé de signature ne passe jamais par une conversation, un conteneur ou un dépôt.
 - `docs/DIAGRAMMES.md` suit le cahier des charges : le mettre à jour dans la même modification quand une fonction change, qu'une étape s'ouvre ou qu'elle est validée. Vérifier le rendu.
-- Point d'étape dans `docs/ETAPES.md`, commit et push à la fin de chaque étape de travail.
+- **Point de reprise : `docs/REPRENDRE-ICI.md` est mis à jour, commité et poussé après chaque morceau de travail terminé**, pas seulement en fin d'étape.
+  Le pourcentage de quota hebdomadaire n'est pas visible depuis une session : le fichier doit donc toujours être juste. Si la personne annonce qu'elle approche de la limite, ou qu'un avertissement s'affiche, finir le morceau en cours, mettre le fichier à jour, pousser, et s'arrêter.
 
 ## Parler à la personne
 - En français, en la vouvoyant, sans jargon. Dire ce qui a été essayé, sur quoi, et ce qui ne l'a pas été.

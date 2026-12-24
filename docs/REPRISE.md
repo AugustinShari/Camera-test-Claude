@@ -1,13 +1,14 @@
-# Ce que l'on reprend de l'ancien dépôt
+# Ce que l'on reprend de l'ancienne application
 
-Référence : `AugustinShari/Camera-test-Claude`, branche `main`, version 0.9.1 / ordinateur 1.3.1. Lecture seule.
-Ces pièces réussissent leurs 181 tests automatiques, mais **aucune n'est validée sur un vrai téléphone dans sa version actuelle**.
+Référence : dossiers `app/`, `core/` et `desktop/`, version 0.9.1 / ordinateur 1.3.1, étiquette `ancienne-base-0.9.1`. `app/` est gelé.
+Ces pièces réussissent leurs 181 tests automatiques. Prise de vue, liaison, rattrapage après coupure et assemblage ont aussi réussi un essai réel le 24/12/2026 (voir `ETAPES.md`, étape 0).
+**Jamais vus en vrai :** extinction forcée, Tailscale en 4G, tuile, code d'arrêt.
 
 ## Quoi, et à quelle étape
 
 | Étape | Pièce de l'ancien code | Décision | À savoir |
 |---|---|---|---|
-| 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra et le changement de caméra pendant la prise. Corriger `orientationFor`, qui ignore le téléphone couché. Aucun test rapide. |
+| 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra et le changement de caméra pendant la prise. Corriger `orientationFor`, qui ignore le téléphone couché, et l'aperçu étiré : défauts vus en vrai. Vérifier aussi que l'assemblage de l'ordinateur garde l'orientation. Aucun test rapide. |
 | 1 | `SegmentMuxer`, `SoundClock` | reprendre, nettoyer | Découpage sans perte, son calé. |
 | 2 | `PairingCode` (core) | reprendre tel quel | Code de liaison du QR code, déjà partagé. |
 | 2 | `ProofChain` | reprendre dans `contrat` | Le format du manifeste n'est écrit nulle part ailleurs que dans le code : le documenter d'abord, en lisant aussi `Receiver`, `Journal`, `Assembler`, `Verifier`. |
@@ -20,14 +21,14 @@ Ces pièces réussissent leurs 181 tests automatiques, mais **aucune n'est valid
 | 5 | `QuickRecordTile`, `RecordWidget`, `Triggers` | reprendre, nettoyer | Le bouton du téléphone conseillé ouvre l'app **sans filmer** : à corriger ou à ne pas proposer. |
 | 6 | `BioGate`, `CodeGuard` | reprendre, nettoyer | Retirer tout ce qui sert au faux arrêt. L'ancienne version n'offre aucune sortie pendant la prise si le code est oublié. |
 | 7 | Tous les écrans, `Settings`, `RecorderState`, `RecorderService` | réécrire | État global partagé partout : c'est l'erreur principale de l'ancienne base. |
-| fin | `outils/signature`, tâche `publication` | reprendre | Même clé, remise par la personne elle-même dans les secrets du nouveau dépôt. Retirer la publication automatique. |
+| fin | `outils/signature`, tâche `publication` | reprendre | Même clé, déjà en place dans les secrets du dépôt. La publication se lance à la main. |
 
 Le réglage, le service et l'état nécessaires à l'étape 1 sont écrits à neuf dès l'étape 1, au minimum.
 En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Alert`, `Mp4Join` (déjà utilisé par l'ordinateur), `Verifier`.
 
 ## Pièges déjà payés
 
-À transformer en tests nommés au moment où la pièce entre. La liste complète est dans `docs/AVANCEMENT.md` de l'ancien dépôt, sections « Règles à ne pas défaire » et « Durcissement ».
+À transformer en tests nommés au moment où la pièce entre. La liste complète est dans `docs/ancienne-base/AVANCEMENT.md`, sections « Règles à ne pas défaire » et « Durcissement ».
 
 **Capture**
 - Service caméra d'Android redémarré : les encodeurs restent branchés sur l'ancien, il en faut des neufs.

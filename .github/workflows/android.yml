@@ -3,8 +3,7 @@ name: Essai sur un vrai Android
 # L'app est installée sur un téléphone virtuel, reliée au logiciel d'ordinateur, puis filme pendant des coupures de réseau.
 # Les deux bouts de la plage prise en charge : Android 11 et Android 16.
 on:
-  push:
-    branches: [main, 'claude/**']
+  # Longs essais : lancés à la main, avant de proposer une étape ou une publication.
   workflow_dispatch:
 
 concurrency:

@@ -1,33 +1,32 @@
 # Étapes, essais et validations
 
 Une étape s'ouvre quand la précédente porte « validé ». Un essai raté se corrige avant tout ajout.
-Matériel de référence : Samsung Galaxy S25 Ultra et ordinateur Windows.
+Matériel de référence : Samsung Galaxy S25 Ultra (Android 17, One UI 9.0) et ordinateur Windows.
 
 **Après chaque essai**, à partir de l'étape 1 : Réglages › « Partager le diagnostic », puis joindre le fichier à la conversation. À partir de l'étape 2, joindre aussi `journal-reception.txt`, qui se trouve sur l'ordinateur dans le dossier de la vidéo (il contient l'adresse réseau interne du téléphone : ne pas le publier). L'assistant les lit avant de corriger ou de proposer la suite.
 
 ## V1
 
-### Étape 0 : savoir d'où l'on part *(en cours)*
-Aucun code. Les décisions sont prises. Il reste l'essai ci-dessous avec la 0.9.1, puis la maquette des écrans à valider.
+### Étape 0 : savoir d'où l'on part *(en cours : il reste la maquette)*
+Les décisions sont prises, l'essai de la 0.9.1 est fait. Il reste la maquette des écrans à valider.
 
-**Essai de la 0.9.1, environ 30 minutes.** Ne rien corriger, seulement noter. Ne pas créer de code d'arrêt pour cet essai.
-Noter d'abord la version d'Android et de One UI : Paramètres › À propos du téléphone › Informations sur le logiciel.
+**Résultats de la 0.9.1, le 24/12/2026, sur Galaxy S25 Ultra (Android 17, One UI 9.0) et ordinateur Windows**
 
-| N° | À faire | À noter |
+| N° | Essai | Résultat |
 |---|---|---|
-| 1 | Filmer 1 minute téléphone droit, puis 1 minute téléphone couché. Relire. | Sens de l'image ? Son calé ? |
-| 2 | Relier l'ordinateur par le QR code, chez soi. Filmer 2 minutes et forcer l'extinction du téléphone à 1 minute. | La vidéo s'ouvre-t-elle sur l'ordinateur ? Combien de secondes manquent ? |
-| 3 | Filmer 3 minutes, dont 1 minute en mode avion au milieu. | Tout arrive sans rien toucher ? |
-| 4 | Filmer 3 minutes, écran éteint. | La vidéo va-t-elle au bout ? |
-| 5 | Téléphone verrouillé, lancer 5 fois avec la tuile « Filmer ». | Combien de réussites ? En combien de secondes ? |
-| 6 | — | Trois lignes : ce qui a le plus gêné |
+| 1 | Téléphone droit, puis couché | ✅ La vidéo est bonne. ❌ Couché : l'aperçu est étiré sur le téléphone, et la vidéo ne se lit pas à l'horizontale sur l'ordinateur |
+| 2 | Relier l'ordinateur, filmer | ✅ Liaison par QR code. ✅ Continue téléphone verrouillé. ✅ Vidéo entière sur l'ordinateur. ❓ Envoi **pendant** la prise non constaté. Extinction forcée non essayée |
+| 3 | Mode avion | ✅ Filme, puis tout arrive une fois le réseau revenu |
+| 4 | Écran verrouillé ou assombri | ✅ Filme toujours |
+| 5 | Tuile, téléphone verrouillé | Pas encore essayé |
 
-Si presque tout réussit et que seuls les écrans gênent, on peut garder le code actuel et refaire seulement les écrans, avec les mêmes règles. C'est à décider ici.
+**Ce que l'on en déduit.** Le moteur fonctionne en vrai : on le garde. On refait ce qui l'entoure, dans un nouveau dossier du même dépôt.
+Causes trouvées dans le code des deux défauts : `CameraRecorder.orientationFor` suppose toujours le téléphone droit ; `CameraPreview` (`MainActivity`) étire l'image à la taille du cadre.
 
 ### Étape 1 : « Je filme et je relis »
 Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic existe dès cette étape. *(F1, F2, F4, F13)*
 **Essai :** filmer 3 minutes téléphone droit, puis 3 minutes couché, en éteignant l'écran au milieu. Relire.
-**Validé si :** image dans le bon sens, son calé, jusqu'au bout, à chaque fois, et le diagnostic s'est partagé en un geste.
+**Validé si :** image dans le bon sens et sans déformation, sur le téléphone et sur l'ordinateur, son calé, jusqu'au bout, à chaque fois, et le diagnostic s'est partagé en un geste.
 
 ### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
@@ -66,7 +65,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 
 | Étape | Version essayée | Téléphone et Android | Date | Résultat | « Validé » |
 |---|---|---|---|---|---|
-| 0 | | | | | |
+| 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché | maquette à valider |
 | 1 | | | | | |
 | 2 | | | | | |
 | 3 | | | | | |

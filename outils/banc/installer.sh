@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installe tout ce qu'il faut au banc d'essai dans /opt/banc. Prérequis : Debian ou Ubuntu, root, JDK 21, Go, SDK Android (voir docs/AVANCEMENT.md).
+# Installe tout ce qu'il faut au banc d'essai dans /opt/banc. Prérequis : Debian ou Ubuntu, root, JDK 21, Go, SDK Android (voir docs/ancienne-base/AVANCEMENT.md).
 set -e
 B=${BANC:-/opt/banc}; mkdir -p "$B/bin" "$B/media"
 apt-get install -y -q iproute2 iptables tcpdump ffmpeg gcc openssl miniupnpd-iptables >/dev/null

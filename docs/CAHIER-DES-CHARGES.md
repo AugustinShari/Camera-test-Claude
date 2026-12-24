@@ -12,13 +12,13 @@ Une fonction qui ne sert pas cette phrase n'entre pas dans la V1.
 
 Une personne sans connaissances techniques, avec un téléphone Android 11 ou plus récent et un ordinateur Windows à elle. Elle filme une scène dont elle est témoin ou victime.
 Premiers utilisateurs : la personne qui dirige le projet et ses proches.
-**Matériel de référence**, sur lequel chaque étape est validée : Samsung Galaxy S25 Ultra (version d'Android à noter à l'étape 0) et un ordinateur Windows souvent allumé.
+**Matériel de référence**, sur lequel chaque étape est validée : Samsung Galaxy S25 Ultra (Android 17, One UI 9.0) et un ordinateur Windows souvent allumé.
 
 ## 3. Ce que fait la V1
 
 | N° | Exigence | Réussie quand… |
 |---|---|---|
-| F1 | Filmer avec la caméra arrière ou avant, choisie avant la prise, son compris, téléphone droit ou couché | l'image est dans le bon sens et le son calé, du début à la fin |
+| F1 | Filmer avec la caméra arrière ou avant, choisie avant la prise, son compris, téléphone droit ou couché | l'image est dans le bon sens et sans déformation, à l'écran comme sur l'ordinateur, et le son calé |
 | F2 | Continuer écran éteint | la vidéo va jusqu'au bout |
 | F3 | Lancer en un geste, même téléphone verrouillé, toujours avec la caméra arrière | 5 départs sur 5, en moins de 3 secondes |
 | F4 | Arrêter par un appui long, pour éviter les erreurs | un appui court n'arrête rien et l'explique |
@@ -110,12 +110,15 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D4 | Que sort-on de la V1 ? | La liste de la section 4. Le code d'arrêt **reste** dans la V1 |
 | D5 | Comment valide-t-on ? | Un essai sur le téléphone à chaque étape, **et** le fichier de diagnostic lu avant de continuer |
 | D6 | Peut-on changer de caméra pendant la prise ? | Non : on la choisit avant de filmer. Une prise donne donc toujours une seule vidéo (24/12/2026) |
+| D7 | Nouveau dépôt ou même dépôt ? | Même dépôt, nouveau dossier. Choix laissé à l'assistant (24/12/2026) |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 ## 10. Technique
 
+- **D'Android 11 à Android 17.** Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
 - **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1.** On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
-- Caméra : reprendre le code actuel allégé. Remplacement par la bibliothèque CameraX seulement si l'étape 1 échoue sur le téléphone.
+- **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.
 - Pendant la construction, l'application s'appelle `org.temoin.essai` : elle s'installe **à côté** de la 0.9.1 sans toucher à ses vidéos. Le nom définitif `org.temoin` et la clé de signature actuelle reviennent à la V1 acceptée.
+- **Même dépôt GitHub**, nouveau dossier `temoin/`. La clé de signature, son réglage et l'historique y sont déjà.

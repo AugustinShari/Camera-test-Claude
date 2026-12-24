@@ -3,8 +3,14 @@ name: Compilation
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**.md']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publier:
+        description: "Signer et publier cette version (seulement avec l'accord du propriétaire)"
+        type: boolean
+        default: false
 
 # Une nouvelle compilation annule la précédente (« concurrency » de chaque travail), sauf une publication, qui ne doit pas être coupée en plein
 # milieu. Une version dépassée ne se publie plus, même si elle attendait un accord : voir la première vérification de « Signature ».
@@ -120,7 +126,8 @@ jobs:
   publication:
     needs: [build, desktop]
     # Même si un installateur manque (GitHub n'a pas toujours de Mac libre) : relancer les travaux en échec publie à nouveau, au complet.
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    # Jamais automatique : seulement lancée à la main, avec l'option « publier ».
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publier && github.ref == 'refs/heads/main' }}
     concurrency:
       group: publication
       cancel-in-progress: false
