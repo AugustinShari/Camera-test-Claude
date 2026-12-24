@@ -45,6 +45,18 @@ Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic ex
 **Essai :** filmer 3 minutes téléphone droit, puis 3 minutes couché, en éteignant l'écran au milieu. Relire.
 **Validé si :** image dans le bon sens et sans déformation, sur le téléphone et sur l'ordinateur, son calé, jusqu'au bout, à chaque fois, et le diagnostic s'est partagé en un geste.
 
+**Essai réel n° 1, le 24/12/2026, sur Galaxy S25 Ultra (Android 17)** : 4 prises, d'après leurs diagnostics
+
+| Prise | Durée | Images perdues | Trous dans le son | Constat |
+|---|---|---|---|---|
+| Droit, écran éteint 15 s | 91 s | 1 sur 2 730 | 0 s | ✅ bon sens, jusqu'au bout |
+| Droit | 6 s | 1 | 0 s | ✅ image et son vérifiés sur le fichier |
+| Couché | 17 s | 1 | 0 s | ✅ vidéo dans le bon sens. ❌ Aperçu absent pendant la prise |
+| Couché, écran éteint 6 s | 38 s | 24 | 0 s | ❌ Au réveil, écran repassé droit, aperçu absent, 0,8 s d'image perdue |
+
+- Cause, lue dans le diagnostic (« liée : écran false, vidéo true ») : quand le téléphone tournait, l'ancien aperçu effaçait le nouveau en partant. Corrigé dans l'essai 2.
+- Première image entre 0,5 et 1 s après l'appui. La durée de 3 minutes par prise n'a pas encore été essayée en vrai.
+
 ### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
 **Essai :** relier, filmer 1 minute, forcer l'extinction du téléphone sans arrêter la prise.

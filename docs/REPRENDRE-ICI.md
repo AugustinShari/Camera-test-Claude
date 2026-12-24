@@ -12,12 +12,13 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-1. **Attendre l'essai réel de l'étape 1.** Version signée et déposée le 24/12/2026 avec l'accord de la personne : https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai (« étape 1, essai 1 », commit `53fc369`). À faire : trois minutes droit, trois minutes couché, écran éteint au milieu, relire, « Partager la vidéo » vers l'ordinateur, « Partager le diagnostic ».
-2. Lire le diagnostic avant toute correction. À regarder d'abord : rotation, images perdues, trous et son écarté, délai de la première image, choix de l'encodeur.
-3. Pour une nouvelle version : augmenter `versionCode` et `versionName` (`temoin/app/build.gradle.kts`), refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
+1. **Essai réel n° 1 fait le 24/12/2026** (résultats dans `ETAPES.md`). Défaut trouvé : aperçu absent téléphone couché. Corrigé dans l'essai 2, commit `e6a7af8`, pas encore signé.
+2. Lire le résultat de la tâche « Nouvelle application » sur ce commit, puis lancer l'essai long.
+3. Prendre en compte les commentaires de la personne sur les trois vidéos que l'assistant n'a pas pu ouvrir (le connecteur Google Drive refuse au-delà de 10 Mo).
+4. **Redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`. Pour toute nouvelle version : augmenter `versionCode` et `versionName`.
 
 ## En attente d'une réponse
-Le résultat de l'essai réel, puis « validé ».
+Les commentaires dits dans les trois autres vidéos, puis l'accord pour signer l'essai 2.
 
 ## Travail non terminé
 Rien.
