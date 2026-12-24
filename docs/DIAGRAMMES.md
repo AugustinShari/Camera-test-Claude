@@ -53,7 +53,8 @@ flowchart TB
     classDef encours fill:#ffe3b3,stroke:#b45309,color:#111827,stroke-width:3px
     classDef valide fill:#c7f0d2,stroke:#15803d,color:#111827,stroke-width:3px
 
-    class lancer,filmer,arreter,code,envoyer,rattraper,videos,diag afaire
+    class lancer,code,envoyer,rattraper,videos afaire
+    class filmer,arreter,diag encours
     class maison,dehors,qr,recevoir,etat,assembler afaire
 ```
 

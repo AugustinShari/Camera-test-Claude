@@ -7,8 +7,8 @@ Matériel de référence : Samsung Galaxy S25 Ultra (Android 17, One UI 9.0) et 
 
 ## V1
 
-### Étape 0 : savoir d'où l'on part *(en cours : il reste la maquette)*
-Les décisions sont prises, l'essai de la 0.9.1 est fait. Il reste la maquette des écrans à valider.
+### Étape 0 : savoir d'où l'on part *(validée le 24/12/2026)*
+Les décisions sont prises, l'essai de la 0.9.1 est fait, la maquette des écrans est validée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée).
 
 **Résultats de la 0.9.1, le 24/12/2026, sur Galaxy S25 Ultra (Android 17, One UI 9.0) et ordinateur Windows**
 
@@ -39,7 +39,7 @@ Les décisions sont prises, l'essai de la 0.9.1 est fait. Il reste la maquette d
 **Ce que l'on en déduit.** Le moteur fonctionne en vrai : on le garde. On refait ce qui l'entoure, dans un nouveau dossier du même dépôt.
 Causes trouvées dans le code des deux défauts : `CameraRecorder.orientationFor` suppose toujours le téléphone droit ; `CameraPreview` (`MainActivity`) étire l'image à la taille du cadre.
 
-### Étape 1 : « Je filme et je relis »
+### Étape 1 : « Je filme et je relis » *(en cours)*
 Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic existe dès cette étape. *(F1, F2, F4, F13)*
 **Essai :** filmer 3 minutes téléphone droit, puis 3 minutes couché, en éteignant l'écran au milieu. Relire.
 **Validé si :** image dans le bon sens et sans déformation, sur le téléphone et sur l'ordinateur, son calé, jusqu'au bout, à chaque fois, et le diagnostic s'est partagé en un geste.
@@ -81,7 +81,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 
 | Étape | Version essayée | Téléphone et Android | Date | Résultat | « Validé » |
 |---|---|---|---|---|---|
-| 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché | maquette à valider |
+| 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché ; maquette acceptée | validé le 24/12/2026 |
 | 1 | | | | | |
 | 2 | | | | | |
 | 3 | | | | | |

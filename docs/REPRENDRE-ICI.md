@@ -3,20 +3,21 @@
 Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
 
 ## Où l'on en est
-- **Étape 0 en cours.** Essai réel de la 0.9.1 fait et noté dans `ETAPES.md` : le moteur est bon, deux défauts téléphone couché.
-- Dépôt rangé : cahier des charges, étapes et règles à la racine de `docs/` ; ancienne application gelée dans `app/`, commit `d71c0a8`.
-- La publication est devenue manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
-- Aucun code de la nouvelle application n'existe encore.
+- **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
+- **Étape 1 ouverte, « Je filme et je relis ». Rien n'est encore écrit** : le dossier `temoin/` n'existe pas. Arrêt volontaire, la personne était à 94 % de sa limite hebdomadaire.
+- Ancienne application gelée dans `app/`, commit `d71c0a8`. Son moteur est bon ; deux défauts téléphone couché, causes notées dans `ETAPES.md`.
+- La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-**Attendre la réponse de la personne sur la maquette**, dessinée le 24/12/2026, pas encore validée :
-https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, visible par elle seule).
-Elle montre les quatre écrans et leurs états, téléphone droit et couché, en 412 × 892 points (taille supposée du S25 Ultra, à confirmer à l'étape 1).
-- Si elle demande des changements : corriger la maquette, la remontrer.
-- Si elle écrit « validé » : noter la date dans `ETAPES.md`, ouvrir l'étape 1 (aussi dans `DIAGRAMMES.md`) et créer `temoin/`, avec la prise de vue, l'orientation corrigée, l'aperçu sans déformation et le fichier de diagnostic.
+**Commencer l'étape 1**, par morceaux, chacun enregistré et poussé dès qu'il est terminé :
+1. Lire `docs/REPRISE.md`, puis créer `temoin/` (nom d'application `org.temoin.essai`), limité aux modules utiles à l'étape.
+2. Le fichier de diagnostic, écrit au fur et à mesure, et son test « jamais dedans ».
+3. La prise de vue : 1080p, 30 images par seconde, son, écran éteint, orientation relevée au départ (l'ancien code supposait toujours le téléphone droit).
+4. L'écran Filmer selon la maquette : aperçu sans déformation, arrêt par appui long. Relire la vidéo et partager le diagnostic. Ne montrer que ce qui marche déjà à cette étape.
+5. Essais courts sur émulateur, Android 11 et la version la plus récente, puis demander l'accord avant toute signature ou publication pour l'essai sur le téléphone.
 
 ## En attente d'une réponse
-« validé » sur la maquette corrigée. Les cinq choix demandés sont faits : décisions D9 à D13 du cahier des charges, déjà reportées dans la maquette.
+Rien.
 
 ## Travail non terminé
 Rien.
