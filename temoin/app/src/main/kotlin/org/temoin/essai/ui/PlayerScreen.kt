@@ -1,5 +1,8 @@
 package org.temoin.essai.ui
 
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.background
@@ -26,7 +29,8 @@ fun PlayerScreen(video: Video, onBack: () -> Unit, onFailed: (String) -> Unit) =
     Modifier.fillMaxSize().background(Color.Black), Alignment.Center,
 ) {
     AndroidView(factory = { context ->
-        VideoView(context).apply {
+        // Le cadre centre la vidéo, qui prend toute la place possible en gardant ses proportions.
+        val player = VideoView(context).apply {
             setMediaController(MediaController(context).also { it.setAnchorView(this) })
             setOnErrorListener { _, what, extra ->
                 onFailed("code $what, $extra")
@@ -35,7 +39,10 @@ fun PlayerScreen(video: Video, onBack: () -> Unit, onFailed: (String) -> Unit) =
             setVideoPath(video.file.path)
             start()
         }
-    }, onRelease = { it.stopPlayback() })
+        FrameLayout(context).apply {
+            addView(player, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
+        }
+    }, Modifier.fillMaxSize(), onRelease = { (it.getChildAt(0) as VideoView).stopPlayback() })
     IconButton(onBack, Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(8.dp).size(48.dp)) {
         Icon(Icons.Back, stringResource(R.string.back), Modifier.size(28.dp), Color.White)
     }

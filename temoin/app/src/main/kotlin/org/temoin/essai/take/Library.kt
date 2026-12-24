@@ -25,9 +25,12 @@ class Library(private val root: File, private val journal: Journal) {
     }
 
     /** Prises interrompues (téléphone éteint, application arrêtée) : leur vidéo est refaite avec ce qui a été gardé. */
-    fun recover(except: String?) {
-        for (dir in takes().filter { it.name != except && !video(it).exists() }) {
-            if (!TakeVideo.hasPieces(dir)) {
+    fun recover(filming: () -> String?) {
+        for (dir in takes()) {
+            // Vidéo présente avec ses morceaux : application arrêtée avant leur contrôle, à refaire aussi.
+            val pieces = TakeVideo.hasPieces(dir)
+            if (!pieces && video(dir).exists() || dir.name == filming()) continue
+            if (!pieces) {
                 journal.note("reprise", "${dir.name} : rien n'avait été filmé")
                 dir.deleteRecursively()
                 continue

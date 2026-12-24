@@ -52,7 +52,7 @@ class TakeController(
     @Volatile private var current: Current? = null
     private var watch: Job? = null
 
-    init { scope.launch { library.recover(except = current?.name) } }
+    init { scope.launch { library.recover { current?.name } } }
 
     fun camera(facing: Facing): CameraInfo? = try {
         cameras.find(facing)

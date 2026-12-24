@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -69,6 +70,12 @@ class MainActivity : ComponentActivity() {
         cameraAllowed = allowed()
         tilt.start()
         app.diagnostics.note("écran", "visible, sens ${turns()}")
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val size = "${newConfig.screenWidthDp}x${newConfig.screenHeightDp}"
+        app.diagnostics.note("écran", "sens ${turns()}, $size, téléphone tenu à ${tilt.degrees(turns())}°")
     }
 
     override fun onStop() {

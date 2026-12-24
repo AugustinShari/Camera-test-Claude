@@ -33,6 +33,9 @@ class SegmentMuxer(
         var images = 0
         var sounds = 0
         var lastUs = startUs
+
+        /** Heure de la première image du morceau suivant, si elle est connue. */
+        var nextUs = 0L
     }
 
     private var videoFormat: MediaFormat? = null
@@ -81,6 +84,7 @@ class SegmentMuxer(
             if (!key || videoFormat == null || waitsForSound(pts)) return
             current = open(pts)
         } else if (key && pts >= nextCutUs) {
+            cur.nextUs = pts
             waiting += cur
             while (waiting.size > MAX_WAITING) close(waiting.removeFirst())
             current = null // si l'ouverture échoue, le morceau terminé ne doit pas rester aussi « en cours »
@@ -189,6 +193,7 @@ class SegmentMuxer(
         piece ?: return
         val ok = try {
             fillSilence(piece)
+            endLastImage(piece)
             piece.muxer.stop()
             piece.images > 0
         } catch (e: Exception) {
@@ -205,6 +210,16 @@ class SegmentMuxer(
             val full = dir.usableSpace < NEARLY_FULL
             if (piece.images > 0) problem(if (full) MuxProblem.STORAGE_FULL else MuxProblem.PIECE_LOST)
         }
+    }
+
+    /**
+     * Dit combien de temps dure la dernière image : jusqu'au morceau suivant. Sinon Android le devine d'après l'image
+     * d'avant, et avec des images irrégulières la vidéo assemblée s'allonge, avec de petits trous dans le son.
+     */
+    private fun endLastImage(piece: Open) {
+        if (piece.images == 0 || piece.nextUs <= piece.lastUs) return
+        val end = MediaCodec.BufferInfo().apply { set(0, 0, piece.nextUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM) }
+        piece.muxer.writeSampleData(piece.video, ByteBuffer.allocate(0), end)
     }
 
     private fun release(muxer: MediaMuxer) {

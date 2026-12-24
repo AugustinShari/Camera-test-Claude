@@ -74,8 +74,9 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         take = t
         try {
             t.encoder = encoder(t)
-            if (withSound) startSound(t)
+            if (withSound) startSound(t) else listener.onProblem(Problem.NO_SOUND)
             handler.post { aim() }
+            handler.removeCallbacks(watch) // celui d'une prise tout juste terminée
             handler.postDelayed(watch, 2_000)
         } catch (e: Exception) {
             stop()
@@ -91,12 +92,17 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         }
     }
 
-    private fun encoder(t: Take) = VideoEncoder(t.camera.size, t.muxer, t.clock, t.frames, journal, onImage = {
-        if (!t.filmed) {
-            t.filmed = true
-            listener.onFirstImage()
-        }
-    }, onDead = { dead -> handler.post { replace(t, dead) } })
+    private fun encoder(t: Take): VideoEncoder {
+        var first = true
+        return VideoEncoder(t.camera.size, t.muxer, t.clock, t.frames, journal, onImage = {
+            if (first && t.filmed) listener.onProblem(null) // un encodeur neuf a pris la suite : incident réparé
+            if (!t.filmed) {
+                t.filmed = true
+                listener.onFirstImage()
+            }
+            first = false
+        }, onDead = { dead -> handler.post { replace(t, dead) } })
+    }
 
     /** Arrête la prise et ferme tous les morceaux. L'image reste à l'écran. Renvoie un résumé pour le diagnostic. */
     @Synchronized
@@ -118,8 +124,8 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     }
 
     /**
-     * Le son s'arrête tout de suite, l'image continue jusqu'à le rejoindre : elle met plus longtemps à être encodée, et la
-     * vidéo finirait sinon par du son sur une image figée.
+     * Le son s'arrête tout de suite, l'image continue jusqu'à le rejoindre : elle met plus longtemps à être encodée,
+     * et la vidéo finirait sinon par du son sur une image figée.
      */
     private fun catchUp(t: Take) {
         val end = CameraClock.nowUs()

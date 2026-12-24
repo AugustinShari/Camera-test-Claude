@@ -108,7 +108,7 @@ class Diagnostics(private val dir: File, private val now: () -> LocalDateTime = 
     private companion object {
         const val PREFIX = "diagnostic_"
         const val KEPT = 20
-        const val BUNDLED = 5
+        const val BUNDLED = 10
         val FILE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)
         val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT)
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.ROOT)

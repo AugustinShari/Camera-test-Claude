@@ -57,9 +57,12 @@ def video(prise, nom, couche, minimum):
     l, h = (v['height'], v['width']) if tour in (90, 270) else (v['width'], v['height'])
     constat(f'{nom} : {l}x{h} une fois lue (rotation {tour})', (l > h) == couche)
     d = float(v['duration']); constat(f'{nom} : {d:.1f} s, {v["nb_frames"]} images, au moins {minimum} s attendues', d >= minimum)
+    if a:
+        trous = float(a[0]['duration']) - int(a[0]['nb_frames']) * 1024 / 48000
+        constat(f'{nom} : son continu ({trous:.2f} s de trous)', abs(trous) < 0.15)
     if a: constat(f'{nom} : son de {float(a[0]["duration"]):.1f} s, départ à {float(a[0]["start_time"]) - float(v["start_time"]):+.3f} s de l\'image',
                   abs(float(a[0]['duration']) - d) < (3 if nom == 'tuee' else 0.6) and abs(float(a[0]['start_time']) - float(v['start_time'])) < 0.2)
-    else: constat(f'{nom} : du son', False)
+    else: constat(f"{nom} : pas de son, seulement parce que le micro est refusé", nom == 'muet')
     sh('ffmpeg', '-v', 'error', '-y', '-ss', '2', '-i', fs[0], '-frames:v', '1', f'{R}/ecrans/{nom}-9-image-de-la-video.png', ok=False)
 
 
@@ -87,6 +90,7 @@ def main():
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; logcat -G 8M; logcat -c')
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
+        constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
         constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit'))
         adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); time.sleep(4)
         constat('téléphone couché : la même chose', essai('filmScreenOffThenWatch', nom='couche', sens='couche'))
@@ -96,8 +100,8 @@ def main():
         adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
         essai('killedWhileFilming', nom='tuee')
         adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
-        prises = recuperer(); constat(f'quatre prises gardées ({len(prises)})', len(prises) == 4)
-        for p, (nom, couche, mini) in zip(prises, (('droit', False, 12), ('couche', True, 12), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
+        prises = recuperer(); constat(f'cinq prises gardées ({len(prises)})', len(prises) == 5)
+        for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, 12), ('couche', True, 12), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
     finally:
         recuperer(); adb('pull', ICI, f'{R}/', ok=False)
         for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')

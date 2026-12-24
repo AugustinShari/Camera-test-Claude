@@ -23,6 +23,7 @@ class SegmentMuxerDeviceTest {
     private class Frame(val data: ByteArray, val pts: Long, val flags: Int)
     private class Filmed(
         val pieces: List<Map<String, Int>>, val whole: Map<String, Int>, val rotation: Int, val leftovers: List<String>,
+        val lastImageUs: Long,
     )
     private val frames = 180 // 6 s à 30 images par seconde
     private val silent = object : Journal { override fun note(topic: String, text: String, error: Throwable?) = Unit }
@@ -86,6 +87,16 @@ class SegmentMuxerDeviceTest {
         return n
     }
 
+    private fun lastImage(f: File): Long {
+        val x = MediaExtractor()
+        x.setDataSource(f.path)
+        x.selectTrack((0 until x.trackCount).first { "video" in x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!! })
+        var last = 0L
+        do last = maxOf(last, x.sampleTime) while (x.advance())
+        x.release()
+        return last
+    }
+
     private fun rotationOf(f: File): Int = MediaMetadataRetriever().run {
         setDataSource(f.path)
         extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)!!.toInt().also { release() }
@@ -94,7 +105,7 @@ class SegmentMuxerDeviceTest {
     /** Filme 6 s avec du son sur [sound] (µs depuis le début), et assemble. */
     private fun film(
         sound: LongRange, track: Boolean = true, lostAt: Int = -1, rotation: Int = 90, crash: Boolean = false,
-        soundAheadUs: Long = 0,
+        soundAheadUs: Long = 0, skip: (Int) -> Boolean = { false },
     ): Filmed {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val take = File(cache, "2026-12-24_10-00-00_abcdefgh").apply { deleteRecursively() }
@@ -110,6 +121,7 @@ class SegmentMuxerDeviceTest {
         val quiet = byteArrayOf(0x01, 0x18, 0x20, 0x07)
         var a = 0L
         for ((n, i) in images.withIndex()) {
+            if (skip(n)) continue
             if (n == lostAt) { m.encoderLost(); m.setVideoFormat(format) }
             while (track && T0 + a < i.pts + soundAheadUs) {
                 if (a in sound) {
@@ -127,7 +139,7 @@ class SegmentMuxerDeviceTest {
         val counts = pieces.map { count(it.file) }
         val video = TakeVideo.assemble(take, if (crash) emptyList() else pieces, silent)
         val left = take.walk().filter { it.isFile }.map { it.name }.toList()
-        return Filmed(counts, count(video), rotationOf(video), left)
+        return Filmed(counts, count(video), rotationOf(video), left, lastImage(video))
     }
 
     private fun check(r: Filmed) {
@@ -146,6 +158,12 @@ class SegmentMuxerDeviceTest {
     @Test fun soundThatComesBeforeTheFirstImageIsKept() = film(0L..Long.MAX_VALUE, soundAheadUs = 500_000).let { r ->
         check(r)
         assertTrue("tout le son est là ${r.whole}", r.whole["audio"]!! >= 6_000_000 / 21_333)
+    }
+
+    /** Défaut vu sur téléphone virtuel : images irrégulières avant une coupe, la vidéo s'allongeait à chaque fois. */
+    @Test fun irregularImagesDoNotStretchTheVideo() = film(0L..Long.MAX_VALUE, skip = { it % 60 in 52..58 }).let { r ->
+        val expected = (frames - 1) * 33_333.0
+        assertEquals("dernière image à sa place ${r.pieces}", expected, r.lastImageUs.toDouble(), 5_000.0)
     }
 
     @Test fun microphoneTakenMidway() = film(0L..2_500_000L).let { r ->

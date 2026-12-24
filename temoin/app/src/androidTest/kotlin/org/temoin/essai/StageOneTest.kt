@@ -47,7 +47,7 @@ class StageOneTest {
         Configurator.getInstance().setWaitForIdleTimeout(0) // le compteur bouge : l'écran n'est jamais immobile
         val app = tools.targetContext
         listOfNotNull(
-            Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA, if (name == "muet") null else Manifest.permission.RECORD_AUDIO,
             if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
         ).forEach { tools.uiAutomation.grantRuntimePermission(app.packageName, it) }
         device.wakeUp()
@@ -101,6 +101,16 @@ class StageOneTest {
         assertTrue("le menu de partage s'ouvre", device.wait(Until.gone(By.text("Lire avant de partager")), 10_000))
         photo("8-partage")
         device.pressBack()
+    }
+
+    /** Micro refusé : la prise se fait, sans son, et l'écran le dit. À lancer avant toute autorisation du micro. */
+    @Test fun withoutMicrophone() {
+        need(By.desc("Filmer")).click()
+        need(By.textStartsWith("Vidéo sans son"))
+        Thread.sleep(5_000)
+        photo("2-sans-micro")
+        need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        need(By.textStartsWith("Dernière vidéo"), 30_000)
     }
 
     /** La fin de l'essai tue l'application en pleine prise : temoin.py vérifie que la vidéo est refaite ensuite. */
