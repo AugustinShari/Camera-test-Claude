@@ -1,6 +1,6 @@
 # Témoin : cahier des charges de la première version (V1)
 
-Établi le 23/12/2026. Les cinq décisions de la section 9 ont été prises par la personne qui dirige le projet.
+Établi le 23/12/2026. Les décisions de la section 9 ont été prises par la personne qui dirige le projet.
 
 ## 1. La promesse
 
@@ -18,9 +18,9 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 
 | N° | Exigence | Réussie quand… |
 |---|---|---|
-| F1 | Filmer avec la caméra arrière ou avant, son compris, téléphone droit ou couché | l'image est dans le bon sens et le son calé, du début à la fin |
+| F1 | Filmer avec la caméra arrière ou avant, choisie avant la prise, son compris, téléphone droit ou couché | l'image est dans le bon sens et le son calé, du début à la fin |
 | F2 | Continuer écran éteint | la vidéo va jusqu'au bout |
-| F3 | Lancer en un geste, même téléphone verrouillé | 5 départs sur 5, en moins de 3 secondes |
+| F3 | Lancer en un geste, même téléphone verrouillé, toujours avec la caméra arrière | 5 départs sur 5, en moins de 3 secondes |
 | F4 | Arrêter par un appui long, pour éviter les erreurs | un appui court n'arrête rien et l'explique |
 | F5 | Relier l'ordinateur en scannant un QR code | aucune adresse à taper |
 | F6 | Envoyer pendant la prise | téléphone éteint de force : il manque moins de 10 secondes |
@@ -37,13 +37,13 @@ Par défaut : 1080p, 30 images par seconde. La V1 ne propose pas d'autre qualit�
 ## 4. Ce que la V1 ne fait pas
 
 Rien n'est jeté : tout est dans la liste d'attente de `ETAPES.md`.
-Faux arrêt, deux caméras à la fois, direct, NAS, Google Drive, S3, alerte aux proches, horodatage certifié, profils, réglages de caméra, commande vocale, logiciel pour Mac et Linux, iPhone.
+Faux arrêt, changement de caméra pendant la prise, deux caméras à la fois, direct, NAS, Google Drive, S3, alerte aux proches, horodatage certifié, profils, réglages de caméra, commande vocale, logiciel pour Mac et Linux, iPhone.
 
 ## 5. Les écrans
 
 | Écran | Son seul but | Contenu |
 |---|---|---|
-| Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière, **une** phrase d'état, accès aux deux autres écrans |
+| Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière (masqué pendant la prise), **une** phrase d'état, accès aux deux autres écrans |
 | Mes vidéos | retrouver | date, durée, image, un état, « Lire », « Retirer du téléphone » |
 | Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, code d'arrêt, partager le diagnostic, aide |
 | Premier lancement | être prêt en une fois | quatre pages : autorisations, relier l'ordinateur, vidéo d'essai de 5 secondes « bien arrivée », bouton rapide |
@@ -100,7 +100,7 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 - L'ordinateur doit être allumé. Sinon, la vidéo attend sur le téléphone, et l'application le dit.
 - Nom et logo conservés. Le logo actuel est un rond rouge sur fond sombre.
 
-## 9. Les cinq décisions, prises le 23/12/2026
+## 9. Les décisions, prises les 23 et 24/12/2026
 
 | N° | Question | Décision |
 |---|---|---|
@@ -109,6 +109,7 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D3 | Qui peut lire les vidéos arrivées ? | Lisibles chez soi. Chiffrement obligatoire le jour où un cloud est ajouté. Remplace la réponse 23B du premier questionnaire |
 | D4 | Que sort-on de la V1 ? | La liste de la section 4. Le code d'arrêt **reste** dans la V1 |
 | D5 | Comment valide-t-on ? | Un essai sur le téléphone à chaque étape, **et** le fichier de diagnostic lu avant de continuer |
+| D6 | Peut-on changer de caméra pendant la prise ? | Non : on la choisit avant de filmer. Une prise donne donc toujours une seule vidéo (24/12/2026) |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 

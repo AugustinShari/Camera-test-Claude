@@ -78,8 +78,9 @@ flowchart TB
     premiere -->|non| accueil["<b>Écran Filmer</b>"]
     accueil --> choix{"Que voulez-vous<br/>faire ?"}
 
-    choix -->|filmer| prise["<b>La prise est en cours</b><br/>caméra arrière ou avant"]
-    geste(["Bouton rapide,<br/>même téléphone verrouillé"]) --> prise
+    choix -->|filmer| camera["Choisir la caméra :<br/>arrière ou avant"]
+    camera --> prise["<b>La prise est en cours</b>"]
+    geste(["Bouton rapide : caméra arrière,<br/>même téléphone verrouillé"]) --> prise
     prise --> reseau{"L'ordinateur<br/>est joignable ?"}
     reseau -->|oui| vert["🟢 À l'abri jusqu'à 01:12"]
     reseau -->|pas en ce moment| orange["🟠 Gardé sur le téléphone,<br/>partira tout seul"]
@@ -119,7 +120,7 @@ flowchart TB
 
     class accueil,prise,liste,reglages ecran
     class premiere,relier,choix,reseau,geste2,aCode,saisie question
-    class droits,qr,essai,rapide,continue,fin,doigt,lire,retirer,partager,r1,r2,r3 action
+    class camera,droits,qr,essai,rapide,continue,fin,doigt,lire,retirer,partager,r1,r2,r3 action
     class debut,geste,regarder depart
     class vert bon
     class orange attente

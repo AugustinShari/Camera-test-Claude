@@ -8,7 +8,7 @@ Matériel de référence : Samsung Galaxy S25 Ultra et ordinateur Windows.
 ## V1
 
 ### Étape 0 : savoir d'où l'on part *(en cours)*
-Aucun code. Les cinq décisions sont prises. Il reste l'essai ci-dessous avec la 0.9.1, puis la maquette des écrans à valider.
+Aucun code. Les décisions sont prises. Il reste l'essai ci-dessous avec la 0.9.1, puis la maquette des écrans à valider.
 
 **Essai de la 0.9.1, environ 30 minutes.** Ne rien corriger, seulement noter. Ne pas créer de code d'arrêt pour cet essai.
 Noter d'abord la version d'Android et de One UI : Paramètres › À propos du téléphone › Informations sur le logiciel.
@@ -82,7 +82,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 2. Remplacement du serveur du logiciel d'ordinateur par un composant éprouvé.
 3. Alerte aux proches par SMS, avec la position.
 4. Zoom, lampe, mise au point au doigt.
-5. Deux caméras à la fois, en deux fichiers.
+5. Changer de caméra pendant la prise en gardant une seule vidéo, puis deux caméras à la fois, en deux fichiers.
 6. Logiciel pour Mac et Linux (déjà compilé, jamais essayé).
 7. Google Drive, avec chiffrement obligatoire et clé de secours que l'application fait relire.
 

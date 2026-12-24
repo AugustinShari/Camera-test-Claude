@@ -7,7 +7,7 @@ Ces pièces réussissent leurs 181 tests automatiques, mais **aucune n'est valid
 
 | Étape | Pièce de l'ancien code | Décision | À savoir |
 |---|---|---|---|
-| 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra. Corriger `orientationFor`, qui ignore le téléphone couché. Aucun test rapide. |
+| 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra et le changement de caméra pendant la prise. Corriger `orientationFor`, qui ignore le téléphone couché. Aucun test rapide. |
 | 1 | `SegmentMuxer`, `SoundClock` | reprendre, nettoyer | Découpage sans perte, son calé. |
 | 2 | `PairingCode` (core) | reprendre tel quel | Code de liaison du QR code, déjà partagé. |
 | 2 | `ProofChain` | reprendre dans `contrat` | Le format du manifeste n'est écrit nulle part ailleurs que dans le code : le documenter d'abord, en lisant aussi `Receiver`, `Journal`, `Assembler`, `Verifier`. |
