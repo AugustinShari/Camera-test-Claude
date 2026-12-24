@@ -13,7 +13,7 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Prochaine action
 1. **Essai réel n° 1 fait le 24/12/2026** (résultats dans `ETAPES.md`). Défaut trouvé : aperçu absent téléphone couché. Corrigé dans l'essai 2, commit `e6a7af8`, pas encore signé.
-2. Lire le résultat de la tâche « Nouvelle application » sur ce commit, puis lancer l'essai long.
+2. Essai court et essai long réussis sur téléphone virtuel, Android 11 et 17 (commit `bec9ba5`), avec le geste réel : ouvrir droit, coucher, filmer, éteindre, rallumer.
 3. Prendre en compte les commentaires de la personne sur les trois vidéos que l'assistant n'a pas pu ouvrir (le connecteur Google Drive refuse au-delà de 10 Mo).
 4. **Redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`. Pour toute nouvelle version : augmenter `versionCode` et `versionName`.
 
