@@ -90,7 +90,8 @@ class SegmentMuxerDeviceTest {
     private fun lastImage(f: File): Long {
         val x = MediaExtractor()
         x.setDataSource(f.path)
-        x.selectTrack((0 until x.trackCount).first { "video" in x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!! })
+        val mimes = (0 until x.trackCount).map { x.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!! }
+        x.selectTrack(mimes.indexOfFirst { it.startsWith("video") })
         var last = 0L
         do last = maxOf(last, x.sampleTime) while (x.advance())
         x.release()
@@ -164,6 +165,12 @@ class SegmentMuxerDeviceTest {
     @Test fun irregularImagesDoNotStretchTheVideo() = film(0L..Long.MAX_VALUE, skip = { it % 60 in 52..58 }).let { r ->
         val expected = (frames - 1) * 33_333.0
         assertEquals("dernière image à sa place ${r.pieces}", expected, r.lastImageUs.toDouble(), 5_000.0)
+    }
+
+    /** Défaut vu sur téléphone virtuel : du silence par-dessus le son déjà rangé, et la fin s'allongeait. */
+    @Test fun silenceNeverOverlapsSoundThatCameEarly() = film(0L..5_000_000L, soundAheadUs = 1_600_000).let { r ->
+        check(r)
+        assertTrue("six secondes de son, pas plus ${r.whole}", r.whole["audio"]!! in 275..285)
     }
 
     @Test fun microphoneTakenMidway() = film(0L..2_500_000L).let { r ->

@@ -124,12 +124,13 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     }
 
     /**
-     * Le son s'arrête tout de suite, l'image continue jusqu'à le rejoindre : elle met plus longtemps à être encodée,
-     * et la vidéo finirait sinon par du son sur une image figée.
+     * La vidéo s'arrête à l'instant de l'appui, image et son ensemble. L'image met plus longtemps à être encodée :
+     * on l'attend, sinon la fin ne serait que du son sur une image figée.
      */
     private fun catchUp(t: Take) {
         val end = CameraClock.nowUs()
         t.sound?.end()
+        t.muxer.endAt(end)
         if (!t.filmed) return
         while (t.frames.lastUs < end && CameraClock.nowUs() - end < CATCH_UP_US) Thread.sleep(20)
         journal.note("prise", "image arrêtée ${(t.frames.lastUs - end) / 1000} ms après le son")

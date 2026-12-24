@@ -52,6 +52,10 @@ class SegmentMuxer(
     private var nextCutUs = 0L
     private var firstKeyWithoutAudioUs = -1L
     private var lastSoundUs = Long.MIN_VALUE / 2
+
+    /** Fin du son déjà rangé : il arrive avant l'image, et déborde donc souvent du morceau en cours. */
+    private var soundEndUs = 0L
+    private var endUs = Long.MAX_VALUE
     private var writtenBytes = 0L
     private var finished = false
     private var toldAtNs = 0L
@@ -71,12 +75,16 @@ class SegmentMuxer(
         videoFormat = null
     }
 
+    /** La prise s'arrête à [us] : les images filmées après, encore dans l'encodeur, ne comptent plus. */
+    @Synchronized fun endAt(us: Long) { endUs = us }
+
     /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
     @Synchronized fun cutDue(ptsUs: Long) = !finished && current != null && ptsUs >= nextCutUs
 
     @Synchronized
     fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
-        if (finished) return // une image en retard n'ouvre pas un morceau que personne ne fermerait
+        // Une image en retard n'ouvre pas un morceau que personne ne fermerait.
+        if (finished || info.presentationTimeUs > endUs) return
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         val pts = info.presentationTimeUs
         val cur = current
@@ -131,6 +139,7 @@ class SegmentMuxer(
         if (pts < target.startUs || target.audio < 0) return
         target.muxer.writeSampleData(target.audio, buf, info)
         target.sounds++
+        soundEndUs = pts + FRAME_US
     }
 
     private fun keepEarly(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
@@ -149,6 +158,7 @@ class SegmentMuxer(
             val info = MediaCodec.BufferInfo().apply { set(0, sound.size, pts, MediaCodec.BUFFER_FLAG_KEY_FRAME) }
             piece.muxer.writeSampleData(piece.audio, ByteBuffer.wrap(sound), info)
             piece.sounds++
+            soundEndUs = pts + FRAME_US
         }
     }
 
@@ -239,19 +249,23 @@ class SegmentMuxer(
         onProblem(p)
     }
 
-    /** Micro coupé ou en retard : Android refuse de terminer un fichier au son vide, et perd l'IMAGE. */
+    /**
+     * Micro coupé ou en retard : Android refuse de terminer un fichier au son vide, et perd l'IMAGE. Le silence
+     * commence après le son déjà rangé dans le morceau d'avant : par-dessus, il décalerait toute la suite.
+     */
     private fun fillSilence(piece: Open) {
         if (piece.audio < 0 || piece.sounds > 0) return
         val buf = ByteBuffer.wrap(SILENCE)
         val info = MediaCodec.BufferInfo()
-        var at = piece.startUs
+        var at = maxOf(piece.startUs, soundEndUs)
         do {
             buf.position(0)
             info.set(0, SILENCE.size, at, MediaCodec.BUFFER_FLAG_KEY_FRAME)
             piece.muxer.writeSampleData(piece.audio, buf, info)
             piece.sounds++
-            at += SILENCE_US
+            at += FRAME_US
         } while (at < piece.lastUs)
+        soundEndUs = at
     }
 
     companion object {
@@ -260,9 +274,11 @@ class SegmentMuxer(
         private const val RESERVE_BYTES = 150L * 1024 * 1024
         private const val NEARLY_FULL = 50L * 1024 * 1024
 
-        /** Trame AAC-LC mono muette (1024 échantillons, soit 21,3 ms à 48 kHz). */
+        /** Trame AAC-LC mono muette. */
         private val SILENCE = byteArrayOf(0x01, 0x18, 0x20, 0x07)
-        private const val SILENCE_US = 21_333L
+
+        /** Durée d'une trame de son : 1024 échantillons à 48 kHz. */
+        private const val FRAME_US = 21_333L
 
         /** Prochaine coupe : multiples fixes de la durée, sans dérive. 5 % de tolérance pour une image clé avancée. */
         internal fun cutAfter(atUs: Long, pieceUs: Long): Long {
