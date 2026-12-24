@@ -10,6 +10,8 @@ import glob, json, os, re, subprocess, sys, time
 
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
+LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes par prise, comme l'essai réel
+ETEINT, MINI = (165, 170) if LONG else (6, 12)
 APP, ICI = 'org.temoin.essai', '/data/local/tmp/essai'
 rates = []
 
@@ -91,9 +93,9 @@ def main():
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
-        constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit'))
+        constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit', eteint=ETEINT))
         adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); time.sleep(4)
-        constat('téléphone couché : la même chose', essai('filmScreenOffThenWatch', nom='couche', sens='couche'))
+        constat('téléphone couché : la même chose', essai('filmScreenOffThenWatch', nom='couche', sens='couche', eteint=ETEINT))
         # Rotation automatique coupée dans les réglages : la vidéo doit quand même suivre la main.
         adb('shell', 'settings put system accelerometer_rotation 0')
         constat('couché, caméra avant, rotation coupée dans les réglages', essai('filmScreenOffThenWatch', nom='avant', sens='couche', camera='avant'))
@@ -101,7 +103,7 @@ def main():
         essai('killedWhileFilming', nom='tuee')
         adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
         prises = recuperer(); constat(f'cinq prises gardées ({len(prises)})', len(prises) == 5)
-        for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, 12), ('couche', True, 12), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
+        for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
     finally:
         recuperer(); adb('pull', ICI, f'{R}/', ok=False)
         for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')

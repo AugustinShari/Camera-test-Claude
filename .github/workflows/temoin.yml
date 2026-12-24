@@ -7,6 +7,11 @@ on:
     branches: [main]
     paths: ['temoin/**', 'core/**', 'outils/banc/temoin.py', 'outils/banc/android-emulateur.sh', '.github/workflows/temoin.yml', '*.gradle.kts', 'gradle/**']
   workflow_dispatch:
+    inputs:
+      long:
+        description: "Essai long : trois minutes par prise"
+        type: boolean
+        default: false
 
 concurrency:
   group: temoin-${{ github.ref }}
@@ -41,6 +46,8 @@ jobs:
           command -v ffmpeg > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
           outils/banc/android-emulateur.sh ${{ matrix.api }}
       - name: Essai
+        env:
+          LONG: ${{ inputs.long && 'oui' || '' }}
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/temoin.py resultats-android
       - name: Écrans et journal
         if: always()

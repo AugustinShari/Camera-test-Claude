@@ -74,7 +74,7 @@ class StageOneTest {
         need(By.textStartsWith("La vidéo continue"), 3_000)
         photo("2-appui-court")
         device.sleep()
-        Thread.sleep(6_000)
+        Thread.sleep((args.getString("eteint") ?: "6").toLong() * 1000)
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
         val stop = need(By.descStartsWith("Arrêter la vidéo"))
