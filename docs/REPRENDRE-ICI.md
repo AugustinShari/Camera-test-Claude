@@ -12,12 +12,12 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-1. **Avec l'accord de la personne seulement**, lancer la tâche « Version d'essai à installer » (`essai-telephone.yml`, option `accord`) : elle signe `org.temoin.essai` avec la clé habituelle et crée la page « Version d'essai ». Jamais lancée à ce jour. La page de la 0.9.1 n'est pas touchée.
-2. Essai réel de l'étape 1 : trois minutes droit, trois minutes couché, écran éteint au milieu, relire, « Partager la vidéo » vers l'ordinateur, « Partager le diagnostic ».
-3. Lire le diagnostic avant toute correction. À regarder d'abord : rotation, images perdues, trous et son écarté, délai de la première image, choix de l'encodeur.
+1. **Attendre l'essai réel de l'étape 1.** Version signée et déposée le 24/12/2026 avec l'accord de la personne : https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai (« étape 1, essai 1 », commit `53fc369`). À faire : trois minutes droit, trois minutes couché, écran éteint au milieu, relire, « Partager la vidéo » vers l'ordinateur, « Partager le diagnostic ».
+2. Lire le diagnostic avant toute correction. À regarder d'abord : rotation, images perdues, trous et son écarté, délai de la première image, choix de l'encodeur.
+3. Pour une nouvelle version : augmenter `versionCode` et `versionName` (`temoin/app/build.gradle.kts`), refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
 
 ## En attente d'une réponse
-L'accord pour signer et déposer la version d'essai.
+Le résultat de l'essai réel, puis « validé ».
 
 ## Travail non terminé
 Rien.
