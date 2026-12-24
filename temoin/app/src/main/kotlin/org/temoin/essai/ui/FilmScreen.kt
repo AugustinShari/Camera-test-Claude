@@ -32,7 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -132,10 +132,10 @@ private fun Picture(
 
 @Composable
 private fun Elapsed(since: Long) {
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var text by remember { mutableStateOf(clockText(0)) }
     LaunchedEffect(since) {
         while (true) {
-            now = SystemClock.elapsedRealtime()
+            text = clockText(SystemClock.elapsedRealtime() - since)
             delay(200)
         }
     }
@@ -144,7 +144,7 @@ private fun Elapsed(since: Long) {
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(12.dp).background(Colors.Record, CircleShape))
-        Text(clockText(now - since), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
     }
 }
 

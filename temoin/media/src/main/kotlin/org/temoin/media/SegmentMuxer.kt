@@ -41,6 +41,9 @@ class SegmentMuxer(
 
     /** Morceaux coupés qui attendent la fin de leur son : il arrive parfois 3 s après l'image. */
     private val waiting = ArrayDeque<Open>()
+
+    /** Sons arrivés avant la première image, qui met plus longtemps à être encodée : gardés, 2 s au plus. */
+    private val early = ArrayDeque<Pair<ByteArray, Long>>()
     private var index = 0
     private var originUs = -1L
     private var nextCutUs = 0L
@@ -92,6 +95,7 @@ class SegmentMuxer(
         piece.muxer.writeSampleData(piece.video, buf, info)
         piece.images++
         piece.lastUs = maxOf(piece.lastUs, pts)
+        writeEarlySounds(piece)
         if (pts - lastSoundUs > SOUND_LATE_US) closeWaiting() // le son ne vient plus : ne pas attendre
     }
 
@@ -109,7 +113,7 @@ class SegmentMuxer(
     fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         val pts = info.presentationTimeUs
         lastSoundUs = pts
-        val cur = current ?: return
+        val cur = current ?: return keepEarly(buf, info)
         if (pts - cur.lastUs > pieceUs * 3) {
             // Plus d'images depuis longtemps (caméra perdue) : fermer ce qui est filmé plutôt que d'y empiler du son.
             closeWaiting()
@@ -123,6 +127,25 @@ class SegmentMuxer(
         if (pts < target.startUs || target.audio < 0) return
         target.muxer.writeSampleData(target.audio, buf, info)
         target.sounds++
+    }
+
+    private fun keepEarly(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        if (finished) return
+        val sound = ByteArray(info.size)
+        buf.position(info.offset)
+        buf.get(sound)
+        early += sound to info.presentationTimeUs
+        while (info.presentationTimeUs - early.first().second > 2_000_000) early.removeFirst()
+    }
+
+    private fun writeEarlySounds(piece: Open) {
+        while (early.isNotEmpty()) {
+            val (sound, pts) = early.removeFirst()
+            if (pts < piece.startUs || piece.audio < 0) continue
+            val info = MediaCodec.BufferInfo().apply { set(0, sound.size, pts, MediaCodec.BUFFER_FLAG_KEY_FRAME) }
+            piece.muxer.writeSampleData(piece.audio, ByteBuffer.wrap(sound), info)
+            piece.sounds++
+        }
     }
 
     @Synchronized

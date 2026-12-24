@@ -45,6 +45,11 @@ jobs:
       - name: Écrans et journal
         if: always()
         run: |
+          # Images réduites dans le journal : consultables sans télécharger les résultats.
+          for f in resultats-android/ecrans/*.png; do
+            [ -f "$f" ] || continue
+            n=$(basename "$f" .png); ffmpeg -v error -i "$f" -vf "scale='if(gt(iw,ih),640,300)':-2" -q:v 7 -f mjpeg - | base64 -w 200 | sed "s/^/ECRAN $n /"
+          done
           grep -E "FATAL|E AndroidRuntime| [WE] (MPEG4Writer|MediaMuxer|AudioRecord|CCodec|Camera)" resultats-android/logcat.txt -h | cut -c1-220 | tail -60 || true
           tail -15 emulateur.log || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

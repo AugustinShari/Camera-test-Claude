@@ -8,12 +8,9 @@ import java.io.IOException
 
 /**
  * Une prise = une seule vidéo. Les morceaux sont recollés sans rien réencoder, avec le même assemblage que
- * l'ordinateur ; ils ne sont supprimés qu'une fois la vidéo relue et sa durée vérifiée.
+ * l'ordinateur ; ils ne sont supprimés qu'une fois la vidéo relue, ses images et ses sons comptés.
  */
 object TakeVideo {
-    /** Écart toléré entre les morceaux et la vidéo : le dernier son dépasse un peu la dernière image. */
-    private const val TOLERANCE_MS = 1_000L
-
     /** [pieces] vide : prise interrompue (téléphone éteint, application arrêtée), on prend ce qui est sur le disque. */
     fun assemble(take: File, pieces: List<Piece>, journal: Journal): File {
         val dir = File(take, Names.PIECES_DIR)
@@ -22,13 +19,16 @@ object TakeVideo {
         val began = System.nanoTime()
         val made = Mp4Join.join(sources, File(take, Names.video(take.name)))
         val video = made.first()
-        val expectedMs = sources.sumOf { Mp4Join.probe(it.file).durationMs }
-        val foundMs = Mp4Join.probe(video.file).durationMs
-        val whole = made.size == 1 && foundMs >= expectedMs - TOLERANCE_MS - sources.size * 40L
+        val before = sources.map { Mp4Join.probe(it.file) }
+        val after = Mp4Join.probe(video.file)
+        val images = before.sumOf { it.videoSamples }
+        val sounds = before.sumOf { it.audioSamples }
+        val whole = made.size == 1 && after.videoSamples == images && after.audioSamples == sounds
         journal.note(
             "assemblage",
             "${sources.size} morceaux en ${(System.nanoTime() - began) / 1_000_000} ms : ${made.size} vidéo, " +
-                "$foundMs ms sur $expectedMs, ${video.width}x${video.height}, ${video.gaps} passages manquants " +
+                "${after.durationMs} ms, ${after.videoSamples} images sur $images, " +
+                "${after.audioSamples} sons sur $sounds, ${video.width}x${video.height}, ${video.gaps} passages manquants " +
                 "(${video.gapMs} ms), ${video.file.length() / 1000} ko" + if (whole) "" else " : MORCEAUX GARDÉS",
         )
         if (whole) dir.deleteRecursively()

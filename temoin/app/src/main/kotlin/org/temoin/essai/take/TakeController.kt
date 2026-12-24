@@ -68,8 +68,8 @@ class TakeController(
         if (flow.value.busy) return
         val c = Current(Names.take(LocalDateTime.now()), camera, device, SystemClock.elapsedRealtime())
         current = c
-        change(TakeEvent.Asked)
         diagnostics.begin(c.name, facts.header())
+        change(TakeEvent.Asked)
         try {
             TakeService.start(context)
         } catch (e: IllegalStateException) { // Android refuse un départ quand l'application n'est plus visible

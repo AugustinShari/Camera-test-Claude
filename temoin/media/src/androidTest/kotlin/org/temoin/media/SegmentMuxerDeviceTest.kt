@@ -94,6 +94,7 @@ class SegmentMuxerDeviceTest {
     /** Filme 6 s avec du son sur [sound] (µs depuis le début), et assemble. */
     private fun film(
         sound: LongRange, track: Boolean = true, lostAt: Int = -1, rotation: Int = 90, crash: Boolean = false,
+        soundAheadUs: Long = 0,
     ): Filmed {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val take = File(cache, "2026-12-24_10-00-00_abcdefgh").apply { deleteRecursively() }
@@ -110,15 +111,15 @@ class SegmentMuxerDeviceTest {
         var a = 0L
         for ((n, i) in images.withIndex()) {
             if (n == lostAt) { m.encoderLost(); m.setVideoFormat(format) }
-            info.set(0, i.data.size, i.pts, i.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
-            m.writeVideo(ByteBuffer.wrap(i.data), info)
-            while (track && T0 + a < i.pts) {
+            while (track && T0 + a < i.pts + soundAheadUs) {
                 if (a in sound) {
                     info.set(0, quiet.size, T0 + a, MediaCodec.BUFFER_FLAG_KEY_FRAME)
                     m.writeAudio(ByteBuffer.wrap(quiet), info)
                 }
                 a += 21_333
             }
+            info.set(0, i.data.size, i.pts, i.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            m.writeVideo(ByteBuffer.wrap(i.data), info)
         }
         if (!crash) m.finish()
         info.set(0, images[0].data.size, T0 + 60_000_000, MediaCodec.BUFFER_FLAG_KEY_FRAME)
@@ -139,6 +140,12 @@ class SegmentMuxerDeviceTest {
     @Test fun soundAllAlong() = film(0L..Long.MAX_VALUE).let { r ->
         check(r)
         assertTrue(r.pieces.all { it["audio"]!! > 80 })
+    }
+
+    /** Défaut vu sur téléphone virtuel : l'image est encodée jusqu'à une demi-seconde après le son, qui était jeté. */
+    @Test fun soundThatComesBeforeTheFirstImageIsKept() = film(0L..Long.MAX_VALUE, soundAheadUs = 500_000).let { r ->
+        check(r)
+        assertTrue("tout le son est là ${r.whole}", r.whole["audio"]!! >= 6_000_000 / 21_333)
     }
 
     @Test fun microphoneTakenMidway() = film(0L..2_500_000L).let { r ->
