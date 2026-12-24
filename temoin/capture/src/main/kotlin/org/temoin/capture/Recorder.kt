@@ -41,22 +41,40 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     private val handler = Handler(thread.looper)
     private val link = CameraLink(context, handler, journal, LinkEvents())
     private var screenCamera: CameraInfo? = null
-    private var screen: Surface? = null
+    private val screen = ScreenSlot<Surface>()
+    private var visible = false
     @Volatile private var take: Take? = null
 
-    /** Montre [camera] sur [surface] ; null pour ne plus rien montrer. Pendant une prise, sa caméra ne change pas. */
-    fun show(camera: CameraInfo?, surface: Surface?) {
+    /** Montre [camera] sur [surface]. Pendant une prise, sa caméra ne change pas. */
+    fun show(camera: CameraInfo, surface: Surface) {
         handler.post {
             screenCamera = camera
-            screen = surface
+            screen.arrive(surface)
+            aim()
+        }
+    }
+
+    /** [surface] n'existe plus. */
+    fun hide(surface: Surface) {
+        handler.post { if (screen.leave(surface)) aim() }
+    }
+
+    /**
+     * Écran éteint ou application quittée : hors prise, la caméra est fermée même si la surface existe encore, ce qui
+     * est le cas sur Samsung téléphone verrouillé. Pendant une prise rien ne change : la relier perdrait des images.
+     */
+    fun visible(on: Boolean) {
+        handler.post {
+            visible = on
             aim()
         }
     }
 
     private fun aim() {
         val t = take
-        if (t == null || !t.running) return link.aim(screenCamera, screen, null)
-        link.aim(t.camera, screen?.takeIf { screenCamera?.id == t.camera.id }, t.encoder?.surface)
+        val surface = screen.current
+        if (t == null || !t.running) return link.aim(screenCamera, surface?.takeIf { visible }, null)
+        link.aim(t.camera, surface?.takeIf { screenCamera?.id == t.camera.id }, t.encoder?.surface)
     }
 
     /**

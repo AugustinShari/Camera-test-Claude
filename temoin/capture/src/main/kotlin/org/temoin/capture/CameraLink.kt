@@ -43,6 +43,7 @@ internal class CameraLink(
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var openingId: String? = null
+    private var lastRefusal: String? = null
 
     /** Numéros de la dernière ouverture et de la dernière liaison : les réponses plus anciennes sont ignorées. */
     private var turn = 0
@@ -115,7 +116,9 @@ internal class CameraLink(
                 }
             })
         } catch (e: Exception) { // caméra occupée, coupée dans les réglages d'Android, pas encore revenue
-            journal.note("caméra", "ouverture refusée", e)
+            // La même erreur revient toutes les 2 s : une seule trace complète suffit.
+            journal.note("caméra", "ouverture refusée : ${e.message}", e.takeIf { it.message != lastRefusal })
+            lastRefusal = e.message
             restart("ouverture refusée")
         }
     }

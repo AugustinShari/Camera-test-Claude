@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -57,6 +58,12 @@ class StageOneTest {
         need(By.desc("Filmer"))
         if (args.getString("camera") == "avant") need(By.text("Avant")).click()
         Thread.sleep(3_000) // l'image de la caméra s'installe
+        if (args.getString("tourner") == "oui") {
+            Log.i("TemoinEssai", "COUCHER") // temoin.py couche alors le téléphone, application ouverte
+            val limit = SystemClock.uptimeMillis() + 15_000
+            while (device.displayWidth < device.displayHeight && SystemClock.uptimeMillis() < limit) Thread.sleep(200)
+            Thread.sleep(3_000)
+        }
         photo("1-pret")
     }
 
@@ -79,6 +86,7 @@ class StageOneTest {
         device.executeShellCommand("wm dismiss-keyguard")
         val stop = need(By.descStartsWith("Arrêter la vidéo"))
         Thread.sleep(3_000)
+        assertEquals("sens gardé après l'écran de verrouillage", lying, device.displayWidth > device.displayHeight)
         photo("3-ecran-rallume")
         stop.click(1_500)
         need(By.textStartsWith("Dernière vidéo"), 30_000)

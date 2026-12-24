@@ -26,8 +26,9 @@ import org.temoin.capture.Rotation
  * composant de Google : l'ancien aperçu étirait l'image (défaut vu en vrai le 24/12/2026).
  */
 @Composable
-fun CameraImage(camera: CameraInfo, onSurface: (CameraInfo, Surface?) -> Unit) {
+fun CameraImage(camera: CameraInfo, onSurface: (CameraInfo, Surface) -> Unit, onGone: (Surface) -> Unit) {
     val show by rememberUpdatedState(onSurface)
+    val hide by rememberUpdatedState(onGone)
     val request = remember(camera.id) {
         ViewfinderSurfaceRequest(camera.size.width, camera.size.height, requestId = camera.id)
     }
@@ -49,7 +50,7 @@ fun CameraImage(camera: CameraInfo, onSurface: (CameraInfo, Surface?) -> Unit) {
             try {
                 awaitCancellation()
             } finally {
-                show(camera, null) // écran éteint ou quitté : la prise continue sans lui
+                hide(surface) // la prise continue sans l'écran
             }
         }
     }

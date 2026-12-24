@@ -61,7 +61,9 @@ class TakeController(
         null
     }
 
-    fun show(camera: CameraInfo?, surface: Surface?) = recorder.show(camera, surface)
+    fun show(camera: CameraInfo, surface: Surface) = recorder.show(camera, surface)
+    fun hide(surface: Surface) = recorder.hide(surface)
+    fun visible(on: Boolean) = recorder.visible(on)
 
     /** Demande une prise. [device] : façon dont le téléphone est tenu, en degrés. À appeler application visible. */
     fun ask(camera: CameraInfo, device: Int) {

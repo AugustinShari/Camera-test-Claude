@@ -6,7 +6,7 @@ usage : temoin.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIV
         ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest
 Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
 """
-import glob, json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, threading, time
 
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
@@ -40,6 +40,17 @@ def essai(methode, paquet=APP, classe=f'{APP}.StageOneTest', **args):
     return bon
 
 
+def coucher_en_route():
+    """Couche le téléphone quand l'essai le demande, application déjà ouverte : le geste réel d'une personne."""
+    fin = time.time() + 60
+    while time.time() < fin:
+        if 'COUCHER' in adb('logcat', '-d', '-s', 'TemoinEssai:I', ok=False): return coucher()
+        time.sleep(0.5)
+
+
+def coucher(): adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0')
+
+
 def recuperer():
     """Copie les prises et les diagnostics ; renvoie les prises, de la plus ancienne à la plus récente."""
     adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False)
@@ -52,6 +63,9 @@ def sonde(f):
 
 
 def video(prise, nom, couche, minimum):
+    d = open(f'{R}/files/diagnostics/diagnostic_{os.path.basename(prise)}.txt', errors='replace').read()
+    liens = re.findall(r'liée : écran (\w+), vidéo true', d.split('| arrêt :')[0])
+    constat(f"{nom} : l'image est à l'écran à la fin de la prise {liens}", liens[-1:] == ['true'])
     fs = glob.glob(f'{prise}/*.mp4')
     if len(fs) != 1: return constat(f'{nom} : une seule vidéo ({len(fs)} trouvées)', False)
     j = sonde(fs[0]); v = next(s for s in j['streams'] if s['codec_type'] == 'video'); a = [s for s in j['streams'] if s['codec_type'] == 'audio']
@@ -71,9 +85,9 @@ def video(prise, nom, couche, minimum):
     sh('ffmpeg', '-v', 'error', '-y', '-ss', '2', '-i', fs[0], '-frames:v', '1', f'{R}/ecrans/{nom}-9-image-de-la-video.png', ok=False)
 
 
-def apercu(nom, couche):
+def apercu(nom, couche, etape='1-pret'):
     """Proportions de l'image de la caméra à l'écran : 16/9, sans déformation. Mesurées entre ses bords noirs."""
-    f = f'{R}/ecrans/{nom}-1-pret.png'
+    f = f'{R}/ecrans/{nom}-{etape}.png'
     if not os.path.exists(f): return constat(f"{nom} : capture de l'aperçu", False)
     l, h = map(int, sh('ffprobe', '-v', 'error', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f).split(','))
     zone = f'crop=iw:1:0:ih*0.6' if couche else 'crop=1:ih:iw*0.75:0'
@@ -81,7 +95,7 @@ def apercu(nom, couche):
     g = g[:int(l * 0.82)] if couche else g[:int(h * 0.85)] # sans les boutons
     clairs = [i for i, x in enumerate(g) if x > 45]
     rapport = (clairs[-1] - clairs[0]) / (h if couche else l) if clairs else 0
-    constat(f"{nom} : aperçu sans déformation (rapport {rapport:.2f}, 1.78 attendu)", abs(rapport - 16 / 9) < 0.09)
+    constat(f"{nom}, {etape} : aperçu présent et sans déformation (rapport {rapport:.2f}, 1.78 attendu)", abs(rapport - 16 / 9) < 0.09)
 
 
 def main():
@@ -97,7 +111,9 @@ def main():
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
         constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit', eteint=ETEINT))
-        adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); time.sleep(4)
+        t = threading.Thread(target=coucher_en_route); t.start()
+        constat('ouvert droit, puis couché avant de filmer', essai('filmScreenOffThenWatch', nom='tourne', sens='couche', tourner='oui'))
+        t.join(); coucher(); time.sleep(4)
         constat('téléphone couché : la même chose', essai('filmScreenOffThenWatch', nom='couche', sens='couche', eteint=ETEINT))
         # Rotation automatique coupée dans les réglages : la vidéo doit quand même suivre la main.
         adb('shell', 'settings put system accelerometer_rotation 0')
@@ -105,13 +121,14 @@ def main():
         adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
         essai('killedWhileFilming', nom='tuee')
         adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
-        prises = recuperer(); constat(f'cinq prises gardées ({len(prises)})', len(prises) == 5)
-        for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
+        prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)
+        for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('tourne', True, 12), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
     finally:
         recuperer(); adb('pull', ICI, f'{R}/', ok=False)
         for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
         j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
-    for nom, couche in (('droit', False), ('couche', True), ('avant', True)): apercu(nom, couche)
+    for nom, couche in (('droit', False), ('tourne', True), ('couche', True), ('avant', True)):
+        for etape in ('1-pret', '2-appui-court', '3-ecran-rallume'): apercu(nom, couche, etape)
     constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', j))
     for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
     if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))

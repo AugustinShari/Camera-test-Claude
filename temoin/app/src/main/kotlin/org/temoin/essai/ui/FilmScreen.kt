@@ -84,24 +84,21 @@ fun FilmScreen(
         }
     }
     val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val picture: @Composable (Modifier) -> Unit = { m ->
-        Picture(state, facing, facings, shorts > 0, lying, actions, m, image)
-    }
-    if (lying) {
-        Row(Modifier.fillMaxSize().background(Colors.Back)) {
-            picture(Modifier.weight(1f).fillMaxHeight())
+    // L'image est au même endroit du code dans les deux sens : tourner le téléphone la déplace sans la recréer.
+    val side = if (lying) WindowInsetsSides.End else WindowInsetsSides.Bottom
+    val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(side))
+    Box(Modifier.fillMaxSize().background(Colors.Back)) {
+        val room = if (lying) edge.padding(end = 160.dp) else edge.padding(bottom = 136.dp)
+        Picture(state, facing, facings, shorts > 0, lying, actions, room.fillMaxSize(), image)
+        if (lying) {
             Column(
-                Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
-                    .width(160.dp).padding(vertical = 24.dp),
+                Modifier.align(Alignment.CenterEnd).then(edge).fillMaxHeight().width(160.dp).padding(vertical = 24.dp),
                 Arrangement.SpaceBetween, Alignment.CenterHorizontally,
             ) { Controls(state, true, actions) { shorts++ } }
-        }
-    } else {
-        Column(Modifier.fillMaxSize().background(Colors.Back)) {
-            picture(Modifier.weight(1f).fillMaxWidth())
+        } else {
             Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                    .height(136.dp).padding(horizontal = 16.dp),
+                Modifier.align(Alignment.BottomCenter).then(edge).fillMaxWidth().height(136.dp)
+                    .padding(horizontal = 16.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically,
             ) { Controls(state, false, actions) { shorts++ } }
         }

@@ -64,7 +64,7 @@ private fun Film(window: MainActivity, onVideos: () -> Unit, onSettings: () -> U
         settings = onSettings,
     )
     FilmScreen(state, camera?.facing ?: facing, cameras.map { it.facing }, actions) {
-        if (camera != null) CameraImage(camera, takes::show)
+        if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
 }
 

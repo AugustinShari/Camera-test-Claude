@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.Surface
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -36,6 +37,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     val app get() = application as TemoinApp
     private lateinit var tilt: DeviceTilt
+    private var held = false
     var cameraAllowed by mutableStateOf(false)
         private set
     var cameraRefused by mutableStateOf(false)
@@ -60,15 +62,23 @@ class MainActivity : ComponentActivity() {
 
     /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */
     private fun holdScreen(state: TakeState) {
-        requestedOrientation = if (state is TakeState.Starting || state is TakeState.Recording) {
-            ActivityInfo.SCREEN_ORIENTATION_LOCKED
-        } else ActivityInfo.SCREEN_ORIENTATION_SENSOR
+        val filming = state is TakeState.Starting || state is TakeState.Recording
+        if (filming == held) return
+        held = filming
+        // Le sens est nommé : « verrouillé » suivrait l'écran de verrouillage, toujours droit (vu en vrai, 24/12/2026).
+        requestedOrientation = if (!filming) ActivityInfo.SCREEN_ORIENTATION_SENSOR else when (turns()) {
+            Surface.ROTATION_90 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            Surface.ROTATION_180 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
+            Surface.ROTATION_270 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
     }
 
     override fun onStart() {
         super.onStart()
         cameraAllowed = allowed()
         tilt.start()
+        app.takes.visible(true)
         app.diagnostics.note("écran", "visible, sens ${turns()}")
     }
 
@@ -80,6 +90,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         tilt.stop()
+        app.takes.visible(false)
         app.diagnostics.note("écran", "quitté ou éteint")
         super.onStop()
     }

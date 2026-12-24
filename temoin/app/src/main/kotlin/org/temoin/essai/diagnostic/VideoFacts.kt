@@ -29,7 +29,9 @@ object VideoFacts {
                 val f = x.getTrackFormat(i)
                 x.selectTrack(i)
                 val first = x.sampleTime / 1000
-                x.seekTo(Long.MAX_VALUE / 2, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                // Près de la fin seulement : au-delà, le Galaxy S25 Ultra ne rend plus rien pour le son.
+                val length = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) else 0
+                x.seekTo(maxOf(0, length - 1_500_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                 var last = x.sampleTime
                 while (x.advance()) last = maxOf(last, x.sampleTime)
                 x.unselectTrack(i)
