@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Essai court de la nouvelle application (dossier temoin/) sur un téléphone Android virtuel : filmer droit, couché, avec la caméra
+avant, écran éteint, puis application tuée en pleine prise. Les vidéos et les diagnostics sont ensuite examinés ici.
+
+usage : temoin.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
+        ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest
+Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
+"""
+import glob, json, os, re, subprocess, sys, time
+
+RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
+APP, ICI = 'org.temoin.essai', '/data/local/tmp/essai'
+rates = []
+
+
+def sh(*c, timeout=180, ok=True):
+    q = subprocess.run(c, capture_output=True, text=True, timeout=timeout, errors='replace')
+    if ok and q.returncode:
+        raise RuntimeError(f"{' '.join(c)[:120]} : {(q.stdout + q.stderr)[-600:]}")
+    return q.stdout.strip()
+
+
+def adb(*c, **k): return sh('adb', *c, **k)
+
+
+def constat(texte, bon):
+    print(('OK    ' if bon else 'RATÉ  ') + texte, flush=True)
+    if not bon: rates.append(texte)
+
+
+def essai(methode, paquet=APP, classe=f'{APP}.StageOneTest', **args):
+    plus = ' '.join(f'-e {k} {v}' for k, v in args.items())
+    cible = classe + (f'#{methode}' if methode else '')
+    s = adb('shell', f'am instrument -w -r {plus} -e class {cible} {paquet}.test/androidx.test.runner.AndroidJUnitRunner', timeout=400, ok=False)
+    bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
+    if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
+    return bon
+
+
+def recuperer():
+    """Copie les prises et les diagnostics ; renvoie les prises, de la plus ancienne à la plus récente."""
+    adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False)
+    return sorted(glob.glob(f'{R}/files/prises/*'))
+
+
+def sonde(f):
+    return json.loads(sh('ffprobe', '-v', 'error', '-show_streams', '-show_format', '-show_entries',
+                         'stream=codec_type,codec_name,width,height,start_time,duration,nb_frames:stream_side_data=rotation:format=duration', '-of', 'json', f))
+
+
+def video(prise, nom, couche, minimum):
+    fs = glob.glob(f'{prise}/*.mp4')
+    if len(fs) != 1: return constat(f'{nom} : une seule vidéo ({len(fs)} trouvées)', False)
+    j = sonde(fs[0]); v = next(s for s in j['streams'] if s['codec_type'] == 'video'); a = [s for s in j['streams'] if s['codec_type'] == 'audio']
+    tour = abs(int(next((d['rotation'] for d in v.get('side_data_list', []) if 'rotation' in d), 0)))
+    l, h = (v['height'], v['width']) if tour in (90, 270) else (v['width'], v['height'])
+    constat(f'{nom} : {l}x{h} une fois lue (rotation {tour})', (l > h) == couche)
+    d = float(v['duration']); constat(f'{nom} : {d:.1f} s, {v["nb_frames"]} images, au moins {minimum} s attendues', d >= minimum)
+    if a: constat(f'{nom} : son de {float(a[0]["duration"]):.1f} s, départ à {float(a[0]["start_time"]) - float(v["start_time"]):+.3f} s de l\'image',
+                  abs(float(a[0]['duration']) - d) < 0.6 and abs(float(a[0]['start_time']) - float(v['start_time'])) < 0.2)
+    else: constat(f'{nom} : du son', False)
+    sh('ffmpeg', '-v', 'error', '-y', '-ss', '2', '-i', fs[0], '-frames:v', '1', f'{R}/ecrans/{nom}-9-image-de-la-video.png', ok=False)
+
+
+def main():
+    if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos.")
+    os.makedirs(f'{R}/ecrans', exist_ok=True)
+    adb('root', ok=False); time.sleep(3); adb('wait-for-device')
+    for p in (APP, f'{APP}.test', 'org.temoin.media.test'): adb('uninstall', p, ok=False)
+    b = f'{RACINE}/temoin'
+    for f in (f'{b}/app/build/outputs/apk/release/*.apk', f'{b}/app/build/outputs/apk/androidTest/release/*.apk', f'{b}/media/build/outputs/apk/androidTest/debug/*.apk'):
+        adb('install', '-r', glob.glob(f)[0], timeout=300)
+    adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; logcat -G 8M; logcat -c')
+    try:
+        constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
+        constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit'))
+        adb('emu', 'sensor', 'set', 'acceleration', '9.81:0:0'); time.sleep(4)
+        constat('téléphone couché : la même chose', essai('filmScreenOffThenWatch', nom='couche', sens='couche'))
+        # Rotation automatique coupée dans les réglages : la vidéo doit quand même suivre la main.
+        adb('shell', 'settings put system accelerometer_rotation 0')
+        constat('couché, caméra avant, rotation coupée dans les réglages', essai('filmScreenOffThenWatch', nom='avant', sens='couche', camera='avant'))
+        adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
+        essai('killedWhileFilming', nom='tuee')
+        adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
+        prises = recuperer(); constat(f'quatre prises gardées ({len(prises)})', len(prises) == 4)
+        for p, (nom, couche, mini) in zip(prises, (('droit', False, 12), ('couche', True, 12), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
+    finally:
+        recuperer(); adb('pull', ICI, f'{R}/', ok=False)
+        for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
+        j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
+    constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', j))
+    for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
+    if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))
+    print('\nTout est bon.')
+
+
+main()

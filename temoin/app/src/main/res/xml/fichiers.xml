@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rien n'est ouvert aux autres applications, sauf le fichier que la personne choisit de partager, en lecture. -->
+<paths>
+    <files-path name="prises" path="prises/" />
+    <files-path name="diagnostics" path="diagnostics/" />
+    <cache-path name="partage" path="partage/" />
+</paths>

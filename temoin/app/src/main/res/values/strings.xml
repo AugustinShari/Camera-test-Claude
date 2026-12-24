@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Témoin essai</string>
+    <string name="back">Retour</string>
+
+    <!-- Filmer -->
+    <string name="film">Filmer</string>
+    <string name="camera_back">Arrière</string>
+    <string name="camera_front">Avant</string>
+    <string name="stop">Arrêter la vidéo : garder le doigt appuyé</string>
+    <string name="stop_hint">Gardez le doigt appuyé pour arrêter</string>
+    <string name="stop_short">La vidéo continue. Pour arrêter, gardez le doigt appuyé.</string>
+    <string name="no_computer">Aucun ordinateur relié : rien ne sera envoyé</string>
+    <string name="nothing_sent">Attention : rien n\'est envoyé</string>
+    <string name="starting">La caméra démarre…</string>
+    <string name="finishing">Fin de la vidéo : gardez le téléphone allumé</string>
+    <string name="done">Dernière vidéo : gardée sur ce téléphone</string>
+    <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
+    <string name="problem_camera">L\'image s\'est coupée : elle revient toute seule</string>
+    <string name="problem_sound">Le son s\'est coupé : l\'image continue</string>
+    <string name="problem_no_sound">Vidéo sans son : le micro n\'est pas autorisé</string>
+    <string name="problem_piece">Deux secondes n\'ont pas été gardées : la vidéo continue</string>
+    <string name="failed_camera">Rien n\'est filmé : la caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
+    <string name="failed_refused">Rien n\'est filmé : Android a refusé. Rouvrez Témoin, puis recommencez.</string>
+    <string name="failed_full">Rien n\'est filmé : téléphone plein. Libérez de la place, puis recommencez.</string>
+    <string name="failed_file">La vidéo n\'a pas pu être terminée. Rouvrez Témoin : il essaiera encore.</string>
+
+    <!-- Autorisations -->
+    <string name="permission_title">Autoriser la caméra et le micro</string>
+    <string name="permission_text">Android va vous poser quelques questions. Choisissez « Autoriser ».</string>
+    <string name="permission_refused">La caméra est refusée. Ouvrez les réglages, puis Autorisations, et choisissez « Autoriser ».</string>
+    <string name="permission_go">Continuer</string>
+    <string name="permission_settings">Ouvrir les réglages</string>
+
+    <!-- Mes vidéos -->
+    <string name="videos">Mes vidéos</string>
+    <string name="videos_none">Aucune vidéo pour l\'instant.</string>
+    <string name="video_here">Sur ce téléphone seulement</string>
+    <string name="play">Lire</string>
+    <string name="share_video">Partager la vidéo</string>
+    <string name="share_diagnostic">Partager le diagnostic</string>
+    <string name="play_failed">Cette vidéo ne se lit pas. Partagez son diagnostic.</string>
+
+    <!-- Réglages -->
+    <string name="settings">Réglages</string>
+    <string name="diagnostic">Diagnostic</string>
+    <string name="diagnostic_text">Il raconte ce que l\'application a fait. Il ne contient ni image, ni son, ni lieu. Rien ne part sans vous.</string>
+    <string name="read_diagnostic">Lire avant de partager</string>
+    <string name="version">Version d\'essai (%1$s), non vérifiée par un tiers</string>
+
+    <!-- Notification -->
+    <string name="channel">Vidéo en cours</string>
+    <string name="notification_recording">Vidéo en cours</string>
+</resources>

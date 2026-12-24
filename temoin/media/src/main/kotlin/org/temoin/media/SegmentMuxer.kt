@@ -1,0 +1,235 @@
+package org.temoin.media
+
+import android.media.MediaCodec
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import org.temoin.contrat.Journal
+import org.temoin.contrat.Names
+import java.io.File
+import java.io.IOException
+import java.nio.ByteBuffer
+
+/** Un morceau terminé : sa place dans la prise ([startUs], depuis la première image) et sa durée. */
+class Piece(val file: File, val startUs: Long, val durationUs: Long)
+
+enum class MuxProblem { STORAGE_FULL, PIECE_LOST }
+
+/**
+ * Découpe le flux encodé en petites vidéos MP4 autonomes, sans trou : chaque morceau commence sur une image clé, et le
+ * précédent reste ouvert le temps de recevoir le son qui lui appartient. Un morceau ne prend son nom définitif qu'une
+ * fois complet : un téléphone arraché laisse au pire un « .part », jamais une vidéo abîmée.
+ */
+class SegmentMuxer(
+    private val dir: File,
+    private val pieceUs: Long,
+    /** Rotation à appliquer à la lecture, la même pour toute la prise. */
+    private val rotation: Int,
+    private var expectAudio: Boolean,
+    private val journal: Journal,
+    private val onProblem: (MuxProblem) -> Unit = {},
+    private val onPiece: (Piece) -> Unit,
+) {
+    private class Open(val muxer: MediaMuxer, val part: File, val startUs: Long, val video: Int, val audio: Int) {
+        var images = 0
+        var sounds = 0
+        var lastUs = startUs
+    }
+
+    private var videoFormat: MediaFormat? = null
+    private var audioFormat: MediaFormat? = null
+    private var current: Open? = null
+
+    /** Morceaux coupés qui attendent la fin de leur son : il arrive parfois 3 s après l'image. */
+    private val waiting = ArrayDeque<Open>()
+    private var index = 0
+    private var originUs = -1L
+    private var nextCutUs = 0L
+    private var firstKeyWithoutAudioUs = -1L
+    private var lastSoundUs = Long.MIN_VALUE / 2
+    private var writtenBytes = 0L
+    private var finished = false
+    private var toldAtNs = 0L
+
+    @Synchronized fun setVideoFormat(f: MediaFormat) { videoFormat = f }
+    @Synchronized fun setAudioFormat(f: MediaFormat) { audioFormat = f }
+
+    /** Micro indisponible : ne plus attendre le son, sinon aucune vidéo ne serait écrite. */
+    @Synchronized fun disableAudio() { expectAudio = false }
+
+    /** L'encodeur va être remplacé : ce qui est filmé est fermé tout de suite, la suite commence un nouveau morceau. */
+    @Synchronized
+    fun encoderLost() {
+        closeWaiting()
+        close(current)
+        current = null
+        videoFormat = null
+    }
+
+    /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
+    @Synchronized fun cutDue(ptsUs: Long) = !finished && current != null && ptsUs >= nextCutUs
+
+    @Synchronized
+    fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        if (finished) return // une image en retard n'ouvre pas un morceau que personne ne fermerait
+        val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+        val pts = info.presentationTimeUs
+        val cur = current
+        if (cur == null) {
+            if (!key || videoFormat == null || waitsForSound(pts)) return
+            current = open(pts)
+        } else if (key && pts >= nextCutUs) {
+            waiting += cur
+            while (waiting.size > MAX_WAITING) close(waiting.removeFirst())
+            current = null // si l'ouverture échoue, le morceau terminé ne doit pas rester aussi « en cours »
+            try {
+                current = open(pts)
+            } catch (e: Exception) {
+                closeWaiting()
+                throw e
+            }
+        }
+        val piece = current ?: return
+        piece.muxer.writeSampleData(piece.video, buf, info)
+        piece.images++
+        piece.lastUs = maxOf(piece.lastUs, pts)
+        if (pts - lastSoundUs > SOUND_LATE_US) closeWaiting() // le son ne vient plus : ne pas attendre
+    }
+
+    /** Le son n'arrive pas : au-delà de 2 s, filmer sans lui plutôt que de ne rien enregistrer. */
+    private fun waitsForSound(pts: Long): Boolean {
+        if (!expectAudio || audioFormat != null) return false
+        if (firstKeyWithoutAudioUs < 0) firstKeyWithoutAudioUs = pts
+        if (pts - firstKeyWithoutAudioUs < 2_000_000) return true
+        expectAudio = false
+        journal.note("morceaux", "le son n'est pas venu en 2 s : la vidéo commence sans lui")
+        return false
+    }
+
+    @Synchronized
+    fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+        val pts = info.presentationTimeUs
+        lastSoundUs = pts
+        val cur = current ?: return
+        if (pts - cur.lastUs > pieceUs * 3) {
+            // Plus d'images depuis longtemps (caméra perdue) : fermer ce qui est filmé plutôt que d'y empiler du son.
+            closeWaiting()
+            close(cur)
+            current = null
+            return
+        }
+        // Le morceau auquel ce son appartient ; ceux d'avant ont tout le leur.
+        while (waiting.isNotEmpty() && pts >= (waiting.getOrNull(1) ?: cur).startUs) close(waiting.removeFirst())
+        val target = waiting.firstOrNull() ?: cur
+        if (pts < target.startUs || target.audio < 0) return
+        target.muxer.writeSampleData(target.audio, buf, info)
+        target.sounds++
+    }
+
+    @Synchronized
+    fun finish() {
+        finished = true
+        closeWaiting()
+        close(current)
+        current = null
+    }
+
+    private fun closeWaiting() { while (waiting.isNotEmpty()) close(waiting.removeFirst()) }
+
+    private fun open(startUs: Long): Open {
+        // La vidéo unique est assemblée à la fin, à côté des morceaux : il faut encore une fois leur place.
+        if (dir.usableSpace < writtenBytes + RESERVE_BYTES) {
+            problem(MuxProblem.STORAGE_FULL)
+            throw IOException("mémoire pleine")
+        }
+        if (originUs < 0) {
+            originUs = startUs
+            lastSoundUs = maxOf(lastSoundUs, startUs) // le premier son aussi peut tarder
+        }
+        nextCutUs = originUs + cutAfter(startUs - originUs, pieceUs)
+        index++
+        val part = File(dir, Names.piece(index) + ".part")
+        val muxer = MediaMuxer(part.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            muxer.setOrientationHint(rotation)
+            val video = muxer.addTrack(videoFormat!!)
+            val audio = audioFormat?.let { muxer.addTrack(it) } ?: -1
+            muxer.start()
+            return Open(muxer, part, startUs, video, audio)
+        } catch (e: Exception) {
+            release(muxer)
+            part.delete()
+            throw e
+        }
+    }
+
+    private fun close(piece: Open?) {
+        piece ?: return
+        val ok = try {
+            fillSilence(piece)
+            piece.muxer.stop()
+            piece.images > 0
+        } catch (e: Exception) {
+            journal.note("morceaux", "${piece.part.name} illisible (${piece.images} images, ${piece.sounds} sons)", e)
+            false
+        }
+        release(piece.muxer)
+        val done = File(piece.part.path.removeSuffix(".part"))
+        if (ok && piece.part.renameTo(done)) {
+            writtenBytes += done.length()
+            onPiece(Piece(done, piece.startUs - originUs, piece.lastUs - piece.startUs))
+        } else {
+            piece.part.delete()
+            val full = dir.usableSpace < NEARLY_FULL
+            if (piece.images > 0) problem(if (full) MuxProblem.STORAGE_FULL else MuxProblem.PIECE_LOST)
+        }
+    }
+
+    private fun release(muxer: MediaMuxer) {
+        try {
+            muxer.release()
+        } catch (e: IllegalStateException) {
+            journal.note("morceaux", "fermeture d'un morceau", e)
+        }
+    }
+
+    /** Une annonce toutes les 20 s au plus : une mémoire pleine échoue à chaque image. */
+    private fun problem(p: MuxProblem) {
+        val now = System.nanoTime()
+        if (toldAtNs != 0L && now - toldAtNs < 20_000_000_000L) return
+        toldAtNs = now
+        journal.note("morceaux", "$p, ${dir.usableSpace / 1_000_000} Mo libres, ${writtenBytes / 1_000_000} Mo écrits")
+        onProblem(p)
+    }
+
+    /** Micro coupé ou en retard : Android refuse de terminer un fichier au son vide, et perd l'IMAGE. */
+    private fun fillSilence(piece: Open) {
+        if (piece.audio < 0 || piece.sounds > 0) return
+        val buf = ByteBuffer.wrap(SILENCE)
+        val info = MediaCodec.BufferInfo()
+        var at = piece.startUs
+        do {
+            buf.position(0)
+            info.set(0, SILENCE.size, at, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+            piece.muxer.writeSampleData(piece.audio, buf, info)
+            piece.sounds++
+            at += SILENCE_US
+        } while (at < piece.lastUs)
+    }
+
+    companion object {
+        private const val MAX_WAITING = 4
+        private const val SOUND_LATE_US = 3_000_000L
+        private const val RESERVE_BYTES = 150L * 1024 * 1024
+        private const val NEARLY_FULL = 50L * 1024 * 1024
+
+        /** Trame AAC-LC mono muette (1024 échantillons, soit 21,3 ms à 48 kHz). */
+        private val SILENCE = byteArrayOf(0x01, 0x18, 0x20, 0x07)
+        private const val SILENCE_US = 21_333L
+
+        /** Prochaine coupe : multiples fixes de la durée, sans dérive. 5 % de tolérance pour une image clé avancée. */
+        internal fun cutAfter(atUs: Long, pieceUs: Long): Long {
+            val tolerance = pieceUs / 20
+            return ((atUs + tolerance) / pieceUs + 1) * pieceUs - tolerance
+        }
+    }
+}

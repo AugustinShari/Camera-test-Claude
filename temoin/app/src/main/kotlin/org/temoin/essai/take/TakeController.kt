@@ -1,0 +1,180 @@
+package org.temoin.essai.take
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import android.view.Surface
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.temoin.capture.CameraInfo
+import org.temoin.capture.Cameras
+import org.temoin.capture.Facing
+import org.temoin.capture.Problem
+import org.temoin.capture.Recorder
+import org.temoin.contrat.Names
+import org.temoin.essai.diagnostic.Diagnostics
+import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.diagnostic.VideoFacts
+import org.temoin.media.Piece
+import java.time.LocalDateTime
+import java.util.Collections
+
+/** Mène une prise de bout en bout. L'écran demande et regarde [state] ; il ne touche ni à la caméra ni aux fichiers. */
+class TakeController(
+    private val context: Context,
+    private val diagnostics: Diagnostics,
+    private val facts: PhoneFacts,
+    val library: Library,
+) : Recorder.Listener {
+    private class Current(val name: String, val camera: CameraInfo, val device: Int, val askedAt: Long) {
+        val pieces: MutableList<Piece> = Collections.synchronizedList(ArrayList())
+        var started = false
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Départ et arrêt ne se croisent jamais. */
+    private val lane = Mutex()
+    private val recorder = Recorder(context, diagnostics, this)
+    private val cameras = Cameras(context)
+    private val flow = MutableStateFlow<TakeState>(TakeState.Ready)
+    val state: StateFlow<TakeState> = flow.asStateFlow()
+    @Volatile private var current: Current? = null
+    private var watch: Job? = null
+
+    init { scope.launch { library.recover(except = current?.name) } }
+
+    fun camera(facing: Facing): CameraInfo? = try {
+        cameras.find(facing)
+    } catch (e: Exception) { // service caméra d'Android absent ou occupé
+        diagnostics.note("caméra", "$facing introuvable", e)
+        null
+    }
+
+    fun show(camera: CameraInfo?, surface: Surface?) = recorder.show(camera, surface)
+
+    /** Demande une prise. [device] : façon dont le téléphone est tenu, en degrés. À appeler application visible. */
+    fun ask(camera: CameraInfo, device: Int) {
+        if (flow.value.busy) return
+        val c = Current(Names.take(LocalDateTime.now()), camera, device, SystemClock.elapsedRealtime())
+        current = c
+        change(TakeEvent.Asked)
+        diagnostics.begin(c.name, facts.header())
+        try {
+            TakeService.start(context)
+        } catch (e: IllegalStateException) { // Android refuse un départ quand l'application n'est plus visible
+            refused(e)
+        }
+    }
+
+    /** Android a refusé le service sans lequel la prise s'arrêterait écran éteint. */
+    fun refused(e: Exception) {
+        diagnostics.note("prise", "service refusé par Android", e)
+        change(TakeEvent.Broken(Failure.ANDROID_REFUSED))
+        current = null
+    }
+
+    /** Le service est au premier plan : filmer. */
+    fun begin() {
+        scope.launch {
+            lane.withLock {
+                val c = current?.takeIf { flow.value is TakeState.Starting && !it.started } ?: return@launch
+                c.started = true
+                try {
+                    val pieces = library.create(c.name)
+                    recorder.start(c.camera, c.device, pieces, microphoneAllowed()) { c.pieces += it }
+                    watch = scope.launch { watch(c) }
+                } catch (e: Exception) {
+                    diagnostics.note("prise", "départ impossible", e)
+                    fail(c, Failure.CAMERA)
+                }
+            }
+        }
+    }
+
+    private fun microphoneAllowed() =
+        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private suspend fun watch(c: Current) {
+        delay(FIRST_IMAGE_MS)
+        if (flow.value is TakeState.Starting) {
+            diagnostics.note("prise", "aucune image en $FIRST_IMAGE_MS ms")
+            stop("aucune image")
+        }
+        while (flow.value is TakeState.Recording) {
+            diagnostics.note("relevé", "${recorder.progress()} ; ${c.pieces.size} morceaux ; ${facts.health()}")
+            delay(10_000)
+        }
+    }
+
+    override fun onFirstImage() {
+        val now = SystemClock.elapsedRealtime()
+        current?.let { diagnostics.note("prise", "première image ${now - it.askedAt} ms après l'appui") }
+        change(TakeEvent.FirstImage(now))
+    }
+
+    override fun onProblem(problem: Problem?) {
+        diagnostics.note("incident", problem?.name ?: "réparé")
+        change(TakeEvent.Trouble(problem))
+        if (problem == Problem.STORAGE_FULL) stop("téléphone plein")
+    }
+
+    /** Arrête et termine la vidéo. Sans effet si rien n'est en cours. */
+    fun stop(why: String) {
+        if (flow.value !is TakeState.Recording && flow.value !is TakeState.Starting) return
+        diagnostics.note("prise", "arrêt : $why")
+        change(TakeEvent.Stopping)
+        scope.launch {
+            lane.withLock {
+                val c = current ?: return@launch
+                watch?.cancel()
+                diagnostics.note("prise", "terminée : ${recorder.stop()} ; ${facts.health()}")
+                finish(c)
+            }
+        }
+    }
+
+    private fun finish(c: Current) {
+        if (c.pieces.isEmpty()) return fail(c, Failure.CAMERA)
+        try {
+            val video = library.finish(c.name, c.pieces.toList())
+            diagnostics.note("prise", VideoFacts.describe(video))
+            current = null
+            change(TakeEvent.Saved(c.name))
+        } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
+            diagnostics.note("prise", "vidéo non terminée", e)
+            fail(c, Failure.FILE)
+        }
+    }
+
+    private fun fail(c: Current, why: Failure) {
+        val full = context.filesDir.usableSpace < FULL_BYTES
+        library.discardEmpty(c.name)
+        current = null
+        change(TakeEvent.Broken(if (full && why == Failure.CAMERA) Failure.STORAGE_FULL else why))
+    }
+
+    /** Le message de fin a été vu. */
+    fun seen() = change(TakeEvent.Seen)
+
+    private fun change(event: TakeEvent) {
+        val before = flow.value
+        flow.update { it.after(event) }
+        if (flow.value != before) diagnostics.note("état", flow.value.toString())
+    }
+
+    private companion object {
+        const val FIRST_IMAGE_MS = 10_000L
+        const val FULL_BYTES = 200L * 1024 * 1024
+    }
+}

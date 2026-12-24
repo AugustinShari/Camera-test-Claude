@@ -4,17 +4,15 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Où l'on en est
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
-- **Étape 1 ouverte, « Je filme et je relis ». Rien n'est encore écrit** : le dossier `temoin/` n'existe pas. Arrêt volontaire, la personne était à 94 % de sa limite hebdomadaire.
+- **Étape 1 en cours, « Je filme et je relis ».** Le code existe dans `temoin/` (`contrat`, `media`, `capture`, `app`) : prise de vue, sens de la vidéo, aperçu, arrêt par appui long, relecture, diagnostic, reprise d'une prise interrompue. 32 tests rapides, contrôle Android sans erreur. **Jamais essayé sur un vrai téléphone.**
+- La vidéo unique est assemblée par `Mp4Join` (`core`), comme sur l'ordinateur : il n'y a plus de second fichier écrit pendant la prise.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. Son moteur est bon ; deux défauts téléphone couché, causes notées dans `ETAPES.md`.
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-**Commencer l'étape 1**, par morceaux, chacun enregistré et poussé dès qu'il est terminé :
-1. Lire `docs/REPRISE.md`, puis créer `temoin/` (nom d'application `org.temoin.essai`), limité aux modules utiles à l'étape.
-2. Le fichier de diagnostic, écrit au fur et à mesure, et son test « jamais dedans ».
-3. La prise de vue : 1080p, 30 images par seconde, son, écran éteint, orientation relevée au départ (l'ancien code supposait toujours le téléphone droit).
-4. L'écran Filmer selon la maquette : aperçu sans déformation, arrêt par appui long. Relire la vidéo et partager le diagnostic. Ne montrer que ce qui marche déjà à cette étape.
-5. Essais courts sur émulateur, Android 11 et la version la plus récente, puis demander l'accord avant toute signature ou publication pour l'essai sur le téléphone.
+1. Obtenir le vert de la tâche GitHub « Nouvelle application » (`.github/workflows/temoin.yml`, `outils/banc/temoin.py`) : essai court sur téléphone virtuel, Android 11 et 17. Lire les diagnostics et regarder les écrans.
+2. Demander l'accord de la personne, puis préparer la version signée à installer (`org.temoin.essai`, à côté de la 0.9.1). La façon de la signer et de la lui remettre reste à écrire : la tâche `publication` ne connaît que l'ancienne application.
+3. Essai réel de l'étape 1, puis lire son diagnostic avant toute correction.
 
 ## En attente d'une réponse
 Rien.
@@ -24,7 +22,9 @@ Rien.
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).
-- `./gradlew :core:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` : 181 tests, 0 échec attendu.
+- Nouvelle application : `./gradlew :temoin:contrat:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease`. Écrans en image : `./gradlew -Pcaptures :temoin:app:testDebugUnitTest --tests '*ScreensTest*'`.
+- Pas de téléphone virtuel dans le conteneur (`/dev/kvm` absent) : il tourne sur GitHub.
+- Ancienne base : `./gradlew :core:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` : 181 tests, 0 échec attendu.
 - Android 17 (API 37) : la plateforme et l'image d'émulateur existent chez Google ; pas encore essayées ici. L'ancienne application vise Android 16.
 
 ## Message pour ouvrir une nouvelle session

@@ -1,0 +1,66 @@
+package org.temoin.essai.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.temoin.essai.R
+
+@Composable
+fun SettingsScreen(version: String, onBack: () -> Unit, onShare: () -> Unit, onRead: () -> Unit) = Column(
+    Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
+) {
+    ScreenTitle(stringResource(R.string.settings), onBack)
+    Column(
+        Modifier.padding(16.dp).fillMaxWidth().background(Colors.Panel, RoundedCornerShape(22.dp)).padding(18.dp),
+        Arrangement.spacedBy(14.dp),
+    ) {
+        Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
+        MainButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), onShare)
+        SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), onRead)
+    }
+    Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 24.dp),
+        color = Colors.Mute, fontSize = 14.sp)
+}
+
+/** Le fichier tel qu'il serait partagé. */
+@Composable
+fun DiagnosticScreen(lines: List<String>, onBack: () -> Unit) =
+    Column(Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding()) {
+        ScreenTitle(stringResource(R.string.diagnostic), onBack)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(lines) { Text(it, fontSize = 13.sp, lineHeight = 17.sp, fontFamily = FontFamily.Monospace) }
+        }
+    }
+
+/** Rien ne peut être filmé sans la caméra. [refused] : Android ne pose plus la question, il faut ses réglages. */
+@Composable
+fun PermissionScreen(refused: Boolean, onAsk: () -> Unit, onSettings: () -> Unit) = Column(
+    Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding()
+        .verticalScroll(rememberScrollState()).padding(24.dp),
+    Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+) {
+    Text(stringResource(R.string.permission_title), fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(if (refused) R.string.permission_refused else R.string.permission_text), fontSize = 18.sp)
+    if (refused) MainButton(stringResource(R.string.permission_settings), Modifier.fillMaxWidth(), onSettings)
+    else MainButton(stringResource(R.string.permission_go), Modifier.fillMaxWidth(), onAsk)
+}

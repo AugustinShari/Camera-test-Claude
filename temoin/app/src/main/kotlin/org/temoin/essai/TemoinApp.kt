@@ -1,0 +1,36 @@
+package org.temoin.essai
+
+import android.app.Application
+import org.temoin.essai.diagnostic.Diagnostics
+import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.take.Library
+import org.temoin.essai.take.TakeController
+import java.io.File
+
+/** Assemble les pièces, une seule fois. */
+class TemoinApp : Application() {
+    lateinit var diagnostics: Diagnostics
+        private set
+    lateinit var takes: TakeController
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        diagnostics = Diagnostics(File(filesDir, "diagnostics"))
+        val facts = PhoneFacts(this)
+        recordCrashes()
+        facts.lastEnds().forEach(diagnostics::noteEnd)
+        diagnostics.begin(null, facts.header())
+        takes = TakeController(this, diagnostics, facts, Library(File(filesDir, "prises"), diagnostics))
+    }
+
+    /** Un plantage est écrit en entier avant que l'application ne tombe. */
+    private fun recordCrashes() {
+        val usual = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            diagnostics.note("PLANTAGE", "fil ${thread.name}", error)
+            diagnostics.flush()
+            usual?.uncaughtException(thread, error)
+        }
+    }
+}

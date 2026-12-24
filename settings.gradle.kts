@@ -15,3 +15,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Temoin"
 include(":app", ":core", ":desktop")
+// La nouvelle application (docs/REPRENDRE-ICI.md) ; « :app » est l'ancienne, gelée.
+include(":temoin:contrat", ":temoin:media", ":temoin:capture", ":temoin:app")

@@ -1,0 +1,117 @@
+package org.temoin.essai
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.temoin.capture.CameraInfo
+import org.temoin.essai.take.DeviceTilt
+import org.temoin.essai.take.TakeState
+import org.temoin.essai.take.Video
+import org.temoin.essai.ui.TemoinScreens
+import org.temoin.essai.ui.TemoinTheme
+import org.temoin.essai.ui.share
+import java.io.File
+
+/** La seule fenêtre. Relie les écrans aux pièces de [TemoinApp] et à Android. */
+class MainActivity : ComponentActivity() {
+    val app get() = application as TemoinApp
+    private lateinit var tilt: DeviceTilt
+    var cameraAllowed by mutableStateOf(false)
+        private set
+    var cameraRefused by mutableStateOf(false)
+        private set
+
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        app.diagnostics.note("autorisations", answers.entries.joinToString {
+            "${it.key.substringAfterLast('.')} ${it.value}"
+        })
+        cameraRefused = answers[Manifest.permission.CAMERA] == false &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
+        cameraAllowed = allowed()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        tilt = DeviceTilt(this)
+        lifecycleScope.launch { app.takes.state.collect(::holdScreen) }
+        setContent { TemoinTheme { TemoinScreens(this) } }
+    }
+
+    /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */
+    private fun holdScreen(state: TakeState) {
+        requestedOrientation = if (state is TakeState.Starting || state is TakeState.Recording) {
+            ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        } else ActivityInfo.SCREEN_ORIENTATION_SENSOR
+    }
+
+    override fun onStart() {
+        super.onStart()
+        cameraAllowed = allowed()
+        tilt.start()
+        app.diagnostics.note("écran", "visible, sens ${turns()}")
+    }
+
+    override fun onStop() {
+        tilt.stop()
+        app.diagnostics.note("écran", "quitté ou éteint")
+        super.onStop()
+    }
+
+    private fun allowed() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun turns(): Int = display?.rotation ?: 0
+
+    fun askPermissions() = ask.launch(
+        listOfNotNull(
+            Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO,
+            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
+        ).toTypedArray(),
+    )
+
+    fun openSettings() =
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+
+    fun film(camera: CameraInfo) = app.takes.ask(camera, tilt.degrees(turns()))
+
+    fun shareVideo(video: Video) = share(this, video.file, "video/mp4", getString(R.string.share_video))
+
+    /** [take] null : les dernières utilisations, réunies en un fichier. */
+    fun shareDiagnostic(take: String?) {
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) { take?.let(app.diagnostics::of) ?: bundle() }
+            share(this@MainActivity, file, "text/plain", getString(R.string.share_diagnostic))
+        }
+    }
+
+    suspend fun readDiagnostic(): List<String> = withContext(Dispatchers.IO) { bundle().readLines() }
+
+    private fun bundle(): File = File(cacheDir, "partage").let { dir ->
+        dir.deleteRecursively()
+        app.diagnostics.bundle(dir)
+    }
+
+    fun playFailed(video: Video, why: String) {
+        app.diagnostics.note("lecture", "${video.take} : $why")
+        Toast.makeText(this, R.string.play_failed, Toast.LENGTH_LONG).show()
+    }
+}

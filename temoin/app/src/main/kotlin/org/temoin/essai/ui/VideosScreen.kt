@@ -1,0 +1,101 @@
+package org.temoin.essai.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.temoin.essai.R
+import org.temoin.essai.take.Video
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class VideoActions(
+    val back: () -> Unit = {},
+    val play: (Video) -> Unit = {},
+    val share: (Video) -> Unit = {},
+    val shareDiagnostic: (Video) -> Unit = {},
+    val picture: suspend (Video) -> Bitmap? = { null },
+)
+
+/** Retrouver ses vidéos. [videos] null : lecture en cours. */
+@Composable
+fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
+    var open by remember(videos) { mutableStateOf(videos?.firstOrNull()?.take) }
+    Column(Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding()) {
+        ScreenTitle(stringResource(R.string.videos), actions.back)
+        if (videos?.isEmpty() == true) {
+            Text(stringResource(R.string.videos_none), Modifier.padding(24.dp), fontSize = 18.sp)
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(videos.orEmpty(), key = { it.take }) { v -> VideoCard(v, v.take == open, { open = v.take }, actions) }
+        }
+    }
+}
+
+@Composable
+private fun VideoCard(video: Video, open: Boolean, onOpen: () -> Unit, actions: VideoActions) = Column(
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Colors.Panel)
+        .clickable(enabled = !open, onClick = onOpen).padding(16.dp),
+    Arrangement.spacedBy(14.dp),
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picture(video, actions)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            Text(DATE.format(video.at), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(clockText(video.durationMs), color = Colors.Mute, fontSize = 16.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Clock, null, Modifier.size(20.dp), Colors.Wait)
+                val here = stringResource(R.string.video_here)
+                Text(here, color = Colors.Wait, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        if (!open) Icon(Icons.Next, null, Modifier.size(22.dp), Colors.Mute)
+    }
+    if (!open) return@Column
+    MainButton(stringResource(R.string.play), Modifier.fillMaxWidth()) { actions.play(video) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
+        SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
+    }
+}
+
+@Composable
+private fun Picture(video: Video, actions: VideoActions) {
+    val picture by produceState<Bitmap?>(null, video.take) { value = actions.picture(video) }
+    Box(Modifier.size(96.dp, 72.dp).clip(RoundedCornerShape(12.dp)).background(Colors.Line), Alignment.Center) {
+        picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            ?: Icon(Icons.Film, null, Modifier.size(28.dp))
+    }
+}
+
+private val DATE = DateTimeFormatter.ofPattern("d MMMM, HH:mm", Locale.FRENCH)
