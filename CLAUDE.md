@@ -11,7 +11,7 @@ Témoin est une application libre (MPL-2.0) qui filme et met la vidéo à l'abri
 | `core/`, `desktop/` | code commun et logiciel d'ordinateur, gardés |
 | `docs/ancienne-base/` | l'histoire de l'ancienne base et ses règles à ne pas défaire |
 
-L'ancienne base est marquée `ancienne-base-0.9.1`.
+L'ancienne base complète est au commit `d71c0a8`, aussi marqué par la version publiée `derniere-version` (jusqu'à la prochaine publication).
 
 ## Avancer
 1. **Une seule étape ouverte à la fois**, celle marquée « en cours » dans `docs/ETAPES.md`.

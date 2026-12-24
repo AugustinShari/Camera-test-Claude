@@ -1,6 +1,6 @@
 # Ce que l'on reprend de l'ancienne application
 
-Référence : dossiers `app/`, `core/` et `desktop/`, version 0.9.1 / ordinateur 1.3.1, étiquette `ancienne-base-0.9.1`. `app/` est gelé.
+Référence : dossiers `app/`, `core/` et `desktop/`, version 0.9.1 / ordinateur 1.3.1, commit `d71c0a8`. `app/` est gelé.
 Ces pièces réussissent leurs 181 tests automatiques. Prise de vue, liaison, rattrapage après coupure et assemblage ont aussi réussi un essai réel le 24/12/2026 (voir `ETAPES.md`, étape 0).
 **Jamais vus en vrai :** extinction forcée, Tailscale en 4G, tuile, code d'arrêt.
 

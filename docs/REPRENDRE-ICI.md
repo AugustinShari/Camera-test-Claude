@@ -4,7 +4,7 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Où l'on en est
 - **Étape 0 en cours.** Essai réel de la 0.9.1 fait et noté dans `ETAPES.md` : le moteur est bon, deux défauts téléphone couché.
-- Dépôt rangé : cahier des charges, étapes et règles à la racine de `docs/` ; ancienne application gelée dans `app/`, étiquette `ancienne-base-0.9.1`.
+- Dépôt rangé : cahier des charges, étapes et règles à la racine de `docs/` ; ancienne application gelée dans `app/`, commit `d71c0a8`.
 - La publication est devenue manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 - Aucun code de la nouvelle application n'existe encore.
 
