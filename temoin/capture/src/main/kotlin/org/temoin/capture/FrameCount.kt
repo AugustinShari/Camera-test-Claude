@@ -3,8 +3,10 @@ package org.temoin.capture
 /** Compte les images reçues et celles qui manquent, d'après leur heure. Sert au diagnostic. */
 class FrameCount(fps: Int = 30) {
     private val stepUs = 1_000_000L / fps
-    private var lastUs = -1L
 
+    /** Heure de la dernière image enregistrée, sur l'horloge du son. */
+    @Volatile var lastUs = -1L
+        private set
     var images = 0L
         private set
     var lost = 0L

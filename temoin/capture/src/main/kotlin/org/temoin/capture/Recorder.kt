@@ -102,10 +102,10 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     @Synchronized
     fun stop(): String {
         val t = take ?: return "aucune prise"
+        catchUp(t)
         t.running = false
         val unplugged = CountDownLatch(1)
         handler.post {
-            t.sound?.end() // image et son s'arrêtent ensemble
             aim() // débrancher l'encodeur avant de le fermer
             unplugged.countDown()
         }
@@ -115,6 +115,18 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         t.muxer.finish()
         take = null
         return "${t.frames} ; son : ${t.sound ?: "aucun"} ; encodeur remplacé ${t.replacements} fois"
+    }
+
+    /**
+     * Le son s'arrête tout de suite, l'image continue jusqu'à le rejoindre : elle met plus longtemps à être encodée, et la
+     * vidéo finirait sinon par du son sur une image figée.
+     */
+    private fun catchUp(t: Take) {
+        val end = CameraClock.nowUs()
+        t.sound?.end()
+        if (!t.filmed) return
+        while (t.frames.lastUs < end && CameraClock.nowUs() - end < CATCH_UP_US) Thread.sleep(20)
+        journal.note("prise", "image arrêtée ${(t.frames.lastUs - end) / 1000} ms après le son")
     }
 
     /** Où en est la prise : images et son reçus, pour le relevé régulier du diagnostic. */
@@ -178,6 +190,8 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         const val PIECE_US = 2_000_000L
         /** Attente des dernières images à l'arrêt : un téléphone chargé a du retard d'encodage. */
         const val LAST_IMAGES_MS = 3_000L
+        /** Au-delà, la caméra ou l'encodeur ne répond plus : ne pas retenir la fin de la prise. */
+        const val CATCH_UP_US = 2_000_000L
         const val BLOCKED_NS = 8_000_000_000L
     }
 }
