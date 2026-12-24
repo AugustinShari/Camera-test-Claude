@@ -96,10 +96,12 @@ flowchart TB
     saisie -->|mauvais code| continue
     saisie -->|code oublié| doigt["Votre empreinte digitale"] --> fin
 
-    fin --> liste
+    fin -->|prêt à recommencer| accueil
     choix -->|retrouver| liste["<b>Mes vidéos</b>"]
     liste --> lire["Lire"]
-    liste --> retirer["Retirer du téléphone :<br/>la copie de l'ordinateur reste"]
+    liste --> abri{"Retirer du téléphone :<br/>déjà à l'abri ?"}
+    abri -->|oui| retirer["Retirée du téléphone,<br/>la copie de l'ordinateur reste"]
+    abri -->|"non, c'est la seule copie"| doigt2["Votre empreinte digitale"] --> perdue["Retirée : elle est perdue"]
     liste --> partager["Partager le diagnostic"]
 
     choix -->|régler| reglages["<b>Réglages</b>"]
@@ -119,8 +121,8 @@ flowchart TB
     classDef alerte fill:#ffd0d0,stroke:#b91c1c,color:#111827
 
     class accueil,prise,liste,reglages ecran
-    class premiere,relier,choix,reseau,geste2,aCode,saisie question
-    class camera,droits,qr,essai,rapide,continue,fin,doigt,lire,retirer,partager,r1,r2,r3 action
+    class premiere,relier,choix,reseau,geste2,aCode,saisie,abri question
+    class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3 action
     class debut,geste,regarder depart
     class vert bon
     class orange attente

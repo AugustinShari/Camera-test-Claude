@@ -71,8 +71,8 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 
 ### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul »
 Mes vidéos, premier lancement en quatre pages. *(F10, F11)*
-**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Puis donner le téléphone à un proche, sans l'aider.
-**Validé si :** en moins de 10 minutes, il filme, relit et sait dire si sa vidéo est à l'abri.
+**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider.
+**Validé si :** la seule copie n'a pas pu être retirée sans l'empreinte et, en moins de 10 minutes, le proche filme, relit et sait dire si sa vidéo est à l'abri.
 
 ### Fin de la V1
 Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif, clé de signature actuelle, accord manuel, publication *(S4)*.

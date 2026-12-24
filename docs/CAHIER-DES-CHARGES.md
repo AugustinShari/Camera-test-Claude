@@ -28,7 +28,7 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 | F8 | Marcher aussi dans la rue, en 4G ou 5G | une copie légère arrive pendant la prise, la haute qualité ensuite |
 | F9 | Une seule vidéo par prise sur l'ordinateur | un double-clic suffit pour la lire |
 | F10 | Dire clairement si la vidéo est à l'abri | la personne répond juste sans aide |
-| F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées |
+| F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées ; la seule copie ne se retire qu'avec l'empreinte digitale |
 | F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; code oublié : l'empreinte digitale permet toujours d'arrêter |
 | F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
@@ -43,7 +43,7 @@ Faux arrêt, changement de caméra pendant la prise, deux caméras à la fois, d
 
 | Écran | Son seul but | Contenu |
 |---|---|---|
-| Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière (masqué pendant la prise), **une** phrase d'état, accès aux deux autres écrans |
+| Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière, **une** phrase d'état, accès aux deux autres écrans. Pendant la prise, seuls restent l'image, l'état, la durée et l'arrêt |
 | Mes vidéos | retrouver | date, durée, image, un état, « Lire », « Retirer du téléphone » |
 | Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, code d'arrêt, partager le diagnostic, aide |
 | Premier lancement | être prêt en une fois | quatre pages : autorisations, relier l'ordinateur, vidéo d'essai de 5 secondes « bien arrivée », bouton rapide |
@@ -52,6 +52,12 @@ La phrase d'état, pendant la prise, est l'une de celles-ci :
 - vert : « À l'abri jusqu'à 01:12 » ;
 - orange : « Pas de réseau : gardé sur ce téléphone, partira tout seul » ;
 - rouge : « Attention : rien n'est envoyé ».
+
+Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé ».
+Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes.
+
+**Retirer une vidéo.** À l'abri : une simple confirmation. Pas encore à l'abri : l'application dit « C'est la seule copie » et demande l'empreinte digitale.
+Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `androidx.biometric`. Essai : étape 7. Limite : désinstaller l'application reste possible sans empreinte.
 
 **Règles d'écriture.** Une action principale et 25 mots d'explication au plus par écran. Aucun « bientôt ». Aucun code d'erreur : dire la conséquence, puis quoi faire. Aucun réglage à deux endroits.
 **Mots choisis.** Vidéo, à l'abri, mon ordinateur, copie légère, haute qualité, bouton rapide.
@@ -112,6 +118,11 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D6 | Peut-on changer de caméra pendant la prise ? | Non : on la choisit avant de filmer. Une prise donne donc toujours une seule vidéo (24/12/2026) |
 | D7 | Nouveau dépôt ou même dépôt ? | Même dépôt, nouveau dossier. Choix laissé à l'assistant (24/12/2026) |
 | D8 | Quelles versions d'Android ? | D'Android 11 à la plus récente (24/12/2026) |
+| D9 | Que voit-on pendant la prise ? | L'image, l'état, la durée et le bouton d'arrêt, rien d'autre (24/12/2026) |
+| D10 | Où arrive-t-on après l'arrêt ? | Sur Filmer, prêt à recommencer (24/12/2026) |
+| D11 | Quelles couleurs ? | Fond sombre partout (24/12/2026) |
+| D12 | Que dit la phrase d'état avant la prise ? | Rien si tout va bien (24/12/2026) |
+| D13 | Peut-on retirer une vidéo pas encore à l'abri ? | Oui, avec l'empreinte digitale (24/12/2026) |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
