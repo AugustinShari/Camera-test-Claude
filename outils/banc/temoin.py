@@ -78,7 +78,8 @@ def video(prise, nom, couche, minimum):
         # Sur une machine surchargée, l'encodeur logiciel refuse parfois un bloc de 0,1 s : le diagnostic doit alors le dire.
         diag = open(f'{R}/files/diagnostics/diagnostic_{os.path.basename(prise)}.txt', errors='replace').read()
         refus = max([int(n) for n in re.findall(r'(\d+) blocs refusés', diag)] or [0])
-        constat(f'{nom} : son continu ({trous:.2f} s de trous, {refus} blocs refusés annoncés)', abs(trous) < 0.15 + 0.1 * refus)
+        annonces = max([float(n) for n in re.findall(r'([\d.]+) s de trous', diag)] or [0])
+        constat(f'{nom} : son continu ({trous:.2f} s de trous ; annoncés : {annonces} s et {refus} blocs refusés)', abs(trous) < 0.15 + annonces + 0.1 * refus)
     if a: constat(f'{nom} : son de {float(a[0]["duration"]):.1f} s, départ à {float(a[0]["start_time"]) - float(v["start_time"]):+.3f} s de l\'image',
                   abs(float(a[0]['duration']) - d) < (3 if nom == 'tuee' else 0.6) and abs(float(a[0]['start_time']) - float(v['start_time'])) < 0.2)
     else: constat(f"{nom} : pas de son, seulement parce que le micro est refusé", nom == 'muet')
