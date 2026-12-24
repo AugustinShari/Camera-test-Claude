@@ -12,13 +12,14 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-1. **Essai réel n° 1 fait le 24/12/2026** (résultats dans `ETAPES.md`). Défaut trouvé : aperçu absent téléphone couché. Corrigé dans l'essai 2, commit `e6a7af8`, pas encore signé.
-2. Essai court et essai long réussis sur téléphone virtuel, Android 11 et 17 (commit `bec9ba5`), avec le geste réel : ouvrir droit, coucher, filmer, éteindre, rallumer.
-3. Prendre en compte les commentaires de la personne sur les trois vidéos que l'assistant n'a pas pu ouvrir (le connecteur Google Drive refuse au-delà de 10 Mo).
-4. **Redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`. Pour toute nouvelle version : augmenter `versionCode` et `versionName`.
+1. **Attendre l'essai réel n° 2 de l'étape 1.** « étape 1, essai 2 » signé et déposé le 24/12/2026 avec l'accord de la personne (commit `bdc7388`) : https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai. À faire : ouvrir droit, coucher, filmer trois minutes avec l'écran éteint au milieu ; puis trois minutes droit ; regarder sur l'ordinateur ; partager le diagnostic.
+2. Lire le diagnostic avant toute correction. À vérifier d'abord : « liée : écran true, vidéo true » après avoir couché le téléphone, aucun « trou de » au réveil de l'écran, sens gardé.
+3. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
+
+Résultats de l'essai réel n° 1 : `ETAPES.md`. Le connecteur Google Drive refuse les fichiers de plus de 10 Mo : demander les remarques par écrit, ou une courte vidéo.
 
 ## En attente d'une réponse
-Les commentaires dits dans les trois autres vidéos, puis l'accord pour signer l'essai 2.
+Le résultat de l'essai n° 2, les remarques dites dans trois vidéos de l'essai n° 1, puis « validé ».
 
 ## Travail non terminé
 Rien.
