@@ -107,6 +107,7 @@ class SegmentMuxerDeviceTest {
     private fun film(
         sound: LongRange, track: Boolean = true, lostAt: Int = -1, rotation: Int = 90, crash: Boolean = false,
         soundAheadUs: Long = 0, skip: (Int) -> Boolean = { false },
+        endAtUs: Long = Long.MAX_VALUE,
     ): Filmed {
         val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val take = File(cache, "2026-12-24_10-00-00_abcdefgh").apply { deleteRecursively() }
@@ -115,6 +116,7 @@ class SegmentMuxerDeviceTest {
         val pieces = ArrayList<Piece>()
         val m = SegmentMuxer(dir, 2_000_000, rotation, expectAudio = track, journal = silent) { pieces += it }
         m.setVideoFormat(format)
+        if (endAtUs < Long.MAX_VALUE) m.endAt(T0 + endAtUs)
         if (track) m.setAudioFormat(MediaFormat.createAudioFormat("audio/mp4a-latm", 48_000, 1).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(0x11, 0x88.toByte())))
         })
@@ -171,6 +173,11 @@ class SegmentMuxerDeviceTest {
     @Test fun silenceNeverOverlapsSoundThatCameEarly() = film(0L..5_000_000L, soundAheadUs = 1_600_000).let { r ->
         check(r)
         assertTrue("six secondes de son, pas plus ${r.whole}", r.whole["audio"]!! in 275..285)
+    }
+
+    @Test fun imageAndSoundStopTogether() = film(0L..9_000_000L, soundAheadUs = 500_000, endAtUs = 5_000_000).let { r ->
+        assertEquals(5_000_000.0, r.lastImageUs.toDouble(), 40_000.0)
+        assertEquals("son jusqu'à cinq secondes", 5_000_000 / 21_333.0, r.whole["audio"]!!.toDouble(), 2.0)
     }
 
     @Test fun microphoneTakenMidway() = film(0L..2_500_000L).let { r ->

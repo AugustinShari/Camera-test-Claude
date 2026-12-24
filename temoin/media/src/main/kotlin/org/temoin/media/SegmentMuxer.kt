@@ -75,7 +75,7 @@ class SegmentMuxer(
         videoFormat = null
     }
 
-    /** La prise s'arrête à [us] : les images filmées après, encore dans l'encodeur, ne comptent plus. */
+    /** La prise s'arrête à [us] : ce qui a été filmé ou entendu après ne compte plus. */
     @Synchronized fun endAt(us: Long) { endUs = us }
 
     /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
@@ -125,6 +125,7 @@ class SegmentMuxer(
     fun writeAudio(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
         val pts = info.presentationTimeUs
         lastSoundUs = pts
+        if (pts > endUs) return
         val cur = current ?: return keepEarly(buf, info)
         if (pts - cur.lastUs > pieceUs * 3) {
             // Plus d'images depuis longtemps (caméra perdue) : fermer ce qui est filmé plutôt que d'y empiler du son.
