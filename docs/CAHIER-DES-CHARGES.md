@@ -32,7 +32,7 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 | F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; code oublié : l'empreinte digitale permet toujours d'arrêter |
 | F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
-Par défaut : 1080p, 30 images par seconde. La V1 ne propose pas d'autre qualité.
+Par défaut : 1080p, 30 images par seconde, envoi par morceaux de 2 secondes, copie légère toujours active. La V1 ne propose pas d'autre qualité.
 
 ## 4. Ce que la V1 ne fait pas
 
@@ -111,12 +111,13 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D5 | Comment valide-t-on ? | Un essai sur le téléphone à chaque étape, **et** le fichier de diagnostic lu avant de continuer |
 | D6 | Peut-on changer de caméra pendant la prise ? | Non : on la choisit avant de filmer. Une prise donne donc toujours une seule vidéo (24/12/2026) |
 | D7 | Nouveau dépôt ou même dépôt ? | Même dépôt, nouveau dossier. Choix laissé à l'assistant (24/12/2026) |
+| D8 | Quelles versions d'Android ? | D'Android 11 à la plus récente (24/12/2026) |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 ## 10. Technique
 
-- **D'Android 11 à Android 17.** Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
+- **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
 - **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1.** On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.

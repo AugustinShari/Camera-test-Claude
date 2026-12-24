@@ -15,10 +15,26 @@ Les décisions sont prises, l'essai de la 0.9.1 est fait. Il reste la maquette d
 | N° | Essai | Résultat |
 |---|---|---|
 | 1 | Téléphone droit, puis couché | ✅ La vidéo est bonne. ❌ Couché : l'aperçu est étiré sur le téléphone, et la vidéo ne se lit pas à l'horizontale sur l'ordinateur |
-| 2 | Relier l'ordinateur, filmer | ✅ Liaison par QR code. ✅ Continue téléphone verrouillé. ✅ Vidéo entière sur l'ordinateur. ❓ Envoi **pendant** la prise non constaté. Extinction forcée non essayée |
+| 2 | Relier l'ordinateur, filmer | ✅ Liaison par QR code. ✅ Continue téléphone verrouillé. ✅ Vidéo entière sur l'ordinateur. 🟡 Envoi **pendant** la prise très probable, voir ci-dessous. Extinction forcée non essayée |
 | 3 | Mode avion | ✅ Filme, puis tout arrive une fois le réseau revenu |
 | 4 | Écran verrouillé ou assombri | ✅ Filme toujours |
 | 5 | Tuile, téléphone verrouillé | Pas encore essayé |
+
+**Ce que disent les fichiers de l'ordinateur** (8 prises, toutes complètes, aucun morceau manquant ni abîmé)
+
+| Prise du 24/12 | Durée | Taille | Vidéo prête après la fin |
+|---|---|---|---|
+| 08:34 | 81 s | 64 Mo | 3,6 s |
+| 08:36 | 35 s | 27 Mo | 2,1 s |
+| 08:39 | 49 s | 39 Mo | 2,5 s |
+| 08:41 | 53 s | 42 Mo | 3,2 s |
+
+- Tout envoyer après la fin demanderait plus de 100 Mbit/s, assemblage compris. C'est possible en très bon Wi-Fi : indice fort, pas preuve. L'extinction forcée de l'étape 2 tranchera.
+- Quatre prises faites avant la liaison (22 et 23/12) sont arrivées en quelques secondes dès l'ordinateur relié.
+- Morceaux d'environ 6 s et **aucune version légère** : ce sont les réglages de l'ancien profil « Créateur ». On perdrait donc jusqu'à 6 s de plus, et rien de léger ne partirait en 4G. La nouvelle application n'a qu'un réglage : morceaux de 2 s, copie légère toujours active.
+- Changer de caméra pendant la prise a bien donné trois vidéos : confirme la décision D6.
+- Deux caméras à la fois : une prise de 10 s a donné deux vidéos complètes. Encourageant pour la V2.
+- Plus longue prise vue : 81 s. Les 3 minutes restent à essayer (étape 1).
 
 **Ce que l'on en déduit.** Le moteur fonctionne en vrai : on le garde. On refait ce qui l'entoure, dans un nouveau dossier du même dépôt.
 Causes trouvées dans le code des deux défauts : `CameraRecorder.orientationFor` suppose toujours le téléphone droit ; `CameraPreview` (`MainActivity`) étire l'image à la taille du cadre.

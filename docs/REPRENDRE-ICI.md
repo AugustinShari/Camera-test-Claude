@@ -13,8 +13,7 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 Ensuite seulement, l'étape 1 : créer `temoin/`, avec la prise de vue, l'orientation corrigée, l'aperçu sans déformation et le fichier de diagnostic.
 
 ## En attente d'une réponse
-- Plus ancienne version d'Android à prendre en charge : Android 11 par défaut.
-- `journal-reception.txt` de l'essai n° 2, pour savoir si l'envoi se fait pendant la prise.
+Rien. Les huit décisions sont prises (cahier des charges, section 9).
 
 ## Travail non terminé
 Rien.
