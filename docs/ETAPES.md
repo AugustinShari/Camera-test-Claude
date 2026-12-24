@@ -41,6 +41,7 @@ Causes trouvées dans le code des deux défauts : `CameraRecorder.orientationFor
 
 ### Étape 1 : « Je filme et je relis » *(en cours)*
 Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic existe dès cette étape. *(F1, F2, F4, F13)*
+« Partager la vidéo » est ajouté pour cette étape : c'est le seul moyen de la voir sur l'ordinateur avant l'étape 2.
 **Essai :** filmer 3 minutes téléphone droit, puis 3 minutes couché, en éteignant l'écran au milieu. Relire.
 **Validé si :** image dans le bon sens et sans déformation, sur le téléphone et sur l'ordinateur, son calé, jusqu'au bout, à chaque fois, et le diagnostic s'est partagé en un geste.
 

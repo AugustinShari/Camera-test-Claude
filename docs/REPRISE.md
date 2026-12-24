@@ -35,6 +35,9 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - À l'arrêt, `AudioRecord.stop()` peut ne jamais revenir : aucun appel à Android n'est attendu sans limite.
 - Micro lu par blocs de 100 ms, écriture des fichiers dans un fil à part, un morceau attend la fin de son son (3 s au plus). Les trois vont ensemble.
 - Noms de fichiers toujours en chiffres 0-9 : un téléphone réglé en arabe n'envoyait rien.
+- Téléphone figé pendant la première lecture du micro : l'horloge du son partait en avance, et le son restait en retard sur l'image jusqu'à la fin. Présent aussi dans la 0.9.1. Corrigé dans `temoin/` le 24/12/2026.
+- Durée de la dernière image de chaque morceau : à écrire soi-même, sinon Android la devine et la vidéo assemblée s'allonge.
+- Aperçu : le composant de Google attend le sens de l'image par rapport à l'écran, pas le montage du capteur.
 
 **Samsung (S25 Ultra)**
 - One UI met en veille les applications peu utilisées : à surveiller aux étapes 1 et 3, avec le diagnostic. L'ancienne version n'a jamais été essayée sur ce point.
