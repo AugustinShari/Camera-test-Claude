@@ -74,6 +74,18 @@ QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9
 **À vérifier en même temps :** une vidéo faite téléphone couché, lue sur l'ordinateur Windows ; si possible, une prise de 3 minutes couchée.
 Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur attendre 2 minutes avant d'assembler ce qu'il a reçu. Et l'envoi application fermée ou téléphone redémarré, sans rouvrir Témoin, est l'étape 3.
 
+**Essai réel n° 1, le 25/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 2, essai 1 ») : d'après trois rapports du logiciel d'ordinateur et le récit de la personne. Diagnostic du téléphone pas encore reçu.
+
+| Prise | Morceaux reçus | Arrivée du premier et du dernier, après le nom de la prise | Constat |
+|---|---|---|---|
+| 18:42:02 | 11 sur 11 | 4 s, 23 s | ✅ complète, rien de modifié |
+| 18:43:53, téléphone éteint en pleine prise | 10 sur 10 | 4 s, 21 s | ✅ lisible sur l'ordinateur, environ 20 s, durée au moment de l'extinction d'après la personne |
+| 18:47:44 | 17 sur 17 | 3 s, 35 s | ✅ complète, rien de modifié |
+
+- D'après la personne : son et image calés, l'enregistrement continue téléphone verrouillé.
+- Prise coupée : aucun morceau n'est arrivé après l'extinction, donc le téléphone n'en gardait aucun de plus. Sa liste a été refermée à la réouverture.
+- Pas précisé ou pas fait : prise d'une minute avant l'extinction (20 s ici), vidéo couchée lue sur Windows, 3 minutes couché.
+
 ### Étape 3 : « Une coupure ne perd rien »
 *(F7, F10)*
 **Essai :** filmer 3 minutes avec 1 minute de mode avion au milieu, arrêter, redémarrer le téléphone.
