@@ -17,8 +17,11 @@ Construire l'étape 2, un morceau commité à la fois :
 3. [x] `envoi` : connexion chiffrée au seul ordinateur reconnu, envoi, file d'attente.
 4. [x] `app` : envoi pendant la prise, morceaux gardés jusqu'à confirmation, diagnostic de l'envoi.
 5. [x] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
-6. [ ] Essai automatique avec le vrai logiciel d'ordinateur, puis téléphone coupé net en pleine prise : écrit (`outils/banc/envoi.py`), premier passage en cours.
-7. [ ] Relecture ciblée, essais longs, **demander l'accord**, puis `essai-telephone.yml` avec l'option `accord`.
+6. [x] Essai automatique avec le vrai logiciel d'ordinateur (`outils/banc/envoi.py`), Android 11 et 17, commit `d424446` : deux coupures de réseau, application tuée, puis téléphone éteint d'un coup : 1,1 à 1,3 s manquantes. **Téléphones virtuels seulement.**
+7. [ ] Relecture ciblée faite par l'assistant seul. Essais longs lancés le 25/12/2026 (commit `3cffaaa`). S'ils réussissent : **demander l'accord**, puis `essai-telephone.yml` avec l'option `accord` (version « étape 2, essai 1 », `versionCode` 3 déjà en place).
+
+Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'envoi depuis un vrai téléphone.
+À surveiller : une fois, sur Android 17 virtuel, la caméra avant s'est figée à l'extinction de l'écran (6,6 s d'image pour 12,6 s de son). Pas revu au passage suivant, cause non établie.
 
 À l'occasion de l'essai réel : lire une vidéo couchée sur l'ordinateur Windows, et une prise de 3 minutes couchée si possible.
 
