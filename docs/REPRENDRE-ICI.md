@@ -1,29 +1,34 @@
 # Reprendre ici
 
-Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
+Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
 
 ## Où l'on en est
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
-- **Étape 1 en cours, « Je filme et je relis ».** Le code est dans `temoin/` (`contrat`, `media`, `capture`, `app`) : prise de vue, sens de la vidéo, aperçu, arrêt par appui long, relecture, diagnostic, reprise d'une prise interrompue.
-- **Essais réussis sur téléphone virtuel, Android 11 et 17** (24/12/2026, commit `30cebc9`) : trois minutes droit, trois minutes couché avec l'écran éteint, caméra avant, micro refusé, application tuée. **Jamais essayé sur un vrai téléphone.**
-- Relecture de l'étape faite une fois, par l'assistant seul.
-- La vidéo unique est assemblée par `Mp4Join` (`core`), comme sur l'ordinateur : il n'y a plus de second fichier écrit pendant la prise.
-- Ancienne application gelée dans `app/`, commit `d71c0a8`. Son moteur est bon ; deux défauts téléphone couché, causes notées dans `ETAPES.md`.
-- La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
+- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Étape 2 en cours, « La vidéo arrive ailleurs pendant que je filme ».** Le code de l'application est dans `temoin/`.
+- Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf défaut prouvé et accord de la personne.
+- La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
+- Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
 ## Prochaine action
-1. **Essai réel n° 2 bon** (résultats dans `ETAPES.md`), y compris 3 min 07 s téléphone droit, écran éteint 1 min 15 s. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-2. **Attendre le mot « validé ».** La personne pense que l'on peut passer à l'étape 2 et a demandé d'abord la liste de ce qui y sera construit : liste donnée le 25/12/2026. La lecture sur l'ordinateur Windows se vérifiera à l'étape 2.
-3. À « validé » : noter la date dans le tableau d'`ETAPES.md`, passer l'étape 1 en vert et ouvrir l'étape 2 dans `DIAGRAMMES.md`, puis commencer l'étape 2.
-4. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
+Construire l'étape 2, un morceau commité à la fois :
+1. [ ] `docs/ECHANGE.md` : comment le téléphone et l'ordinateur se parlent, d'après le logiciel 1.3.1.
+2. [ ] `contrat` : liste des morceaux et code de liaison, avec les tests nommés d'après les pièges.
+3. [ ] `envoi` : connexion chiffrée au seul ordinateur reconnu, envoi, file d'attente.
+4. [ ] `app` : envoi pendant la prise, morceaux gardés jusqu'à confirmation, diagnostic de l'envoi.
+5. [ ] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
+6. [ ] Essai automatique avec le vrai logiciel d'ordinateur, puis téléphone coupé net en pleine prise.
+7. [ ] Relecture ciblée, essais longs, **demander l'accord**, puis `essai-telephone.yml` avec l'option `accord`.
+
+À l'occasion de l'essai réel : lire une vidéo couchée sur l'ordinateur Windows, et une prise de 3 minutes couchée si possible.
 
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-« validé » pour l'étape 1.
+Rien.
 
 ## Travail non terminé
-Rien.
+Étape 2, voir les cases ci-dessus.
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).

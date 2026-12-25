@@ -39,7 +39,7 @@ Les décisions sont prises, l'essai de la 0.9.1 est fait, la maquette des écran
 **Ce que l'on en déduit.** Le moteur fonctionne en vrai : on le garde. On refait ce qui l'entoure, dans un nouveau dossier du même dépôt.
 Causes trouvées dans le code des deux défauts : `CameraRecorder.orientationFor` suppose toujours le téléphone droit ; `CameraPreview` (`MainActivity`) étire l'image à la taille du cadre.
 
-### Étape 1 : « Je filme et je relis » *(en cours)*
+### Étape 1 : « Je filme et je relis » *(validée le 25/12/2026)*
 Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic existe dès cette étape. *(F1, F2, F4, F13)*
 « Partager la vidéo » est ajouté pour cette étape : c'est le seul moyen de la voir sur l'ordinateur avant l'étape 2.
 **Essai :** filmer 3 minutes téléphone droit, puis 3 minutes couché, en éteignant l'écran au milieu. Relire.
@@ -67,7 +67,7 @@ Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic ex
 
 Les défauts de l'essai n° 1 ne sont pas réapparus. Pas encore fait en vrai : 3 minutes couché. Lecture parfaite dans Google Drive d'après la personne ; pas encore ouverte sur l'ordinateur Windows.
 
-### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison
+### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison *(en cours)*
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
 **Essai :** relier, filmer 1 minute, forcer l'extinction du téléphone sans arrêter la prise.
 **Validé si :** la vidéo reçue s'ouvre et il manque moins de 10 secondes.
@@ -105,7 +105,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 | Étape | Version essayée | Téléphone et Android | Date | Résultat | « Validé » |
 |---|---|---|---|---|---|
 | 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché ; maquette acceptée | validé le 24/12/2026 |
-| 1 | | | | | |
+| 1 | étape 1, essai 2 | S25 Ultra, Android 17 | 25/12/2026 | bon ; 3 min couché et lecture sur l'ordinateur Windows à vérifier à l'étape 2 | validé le 25/12/2026 |
 | 2 | | | | | |
 | 3 | | | | | |
 | 4 | | | | | |

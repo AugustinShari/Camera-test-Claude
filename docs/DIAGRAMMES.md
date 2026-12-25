@@ -53,9 +53,10 @@ flowchart TB
     classDef encours fill:#ffe3b3,stroke:#b45309,color:#111827,stroke-width:3px
     classDef valide fill:#c7f0d2,stroke:#15803d,color:#111827,stroke-width:3px
 
-    class lancer,code,envoyer,rattraper,videos afaire
-    class filmer,arreter,diag encours
-    class maison,dehors,qr,recevoir,etat,assembler afaire
+    class lancer,code,rattraper,videos afaire
+    class filmer,arreter,diag valide
+    class envoyer,maison,qr,recevoir,assembler encours
+    class dehors,etat afaire
 ```
 
 ⬜ gris : à faire · 🟧 orange : étape en cours · 🟩 vert : « validé » par vous sur votre téléphone
