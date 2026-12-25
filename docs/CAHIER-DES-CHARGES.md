@@ -50,10 +50,12 @@ Faux arrêt, changement de caméra pendant la prise, deux caméras à la fois, d
 
 La phrase d'état, pendant la prise, est l'une de celles-ci :
 - vert : « À l'abri jusqu'à 01:12 » ;
-- orange : « Pas de réseau : gardé sur ce téléphone, partira tout seul » ;
-- rouge : « Attention : rien n'est envoyé ».
+- orange : « Pas de réseau : gardé sur ce téléphone, partira tout seul » ; « L'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul » quand le réseau, lui, est là ; « Envoi en retard : à l'abri jusqu'à 00:12 » à partir de 15 secondes de retard ;
+- rouge : « Attention : rien n'est envoyé », ou « Ordinateur plein : gardé sur ce téléphone seulement ».
 
-Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé ».
+Un incident de caméra ou de son passe devant. Sans micro : « Sans son, à l'abri jusqu'à 01:12 ».
+
+Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ».
 Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes.
 
 **Retirer une vidéo.** À l'abri : une simple confirmation. Pas encore à l'abri : l'application dit « C'est la seule copie » et demande l'empreinte digitale.

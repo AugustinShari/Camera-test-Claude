@@ -14,7 +14,7 @@ android {
     defaultConfig {
         applicationId = "org.temoin.essai"
         minSdk = 30
-        targetSdk = 36
+        targetSdk = 36 // à partir de 37, joindre l'ordinateur en Wi-Fi demande une autorisation (ACCESS_LOCAL_NETWORK)
         versionCode = 2
         versionName = "étape 1, essai 2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
