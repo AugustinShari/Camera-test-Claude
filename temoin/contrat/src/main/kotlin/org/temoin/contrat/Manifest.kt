@@ -151,9 +151,13 @@ class Manifest private constructor(
         fun begin(take: File, app: String, journal: Journal, now: () -> Long = System::currentTimeMillis) =
             Manifest(take, app, journal, now)
 
-        /** Liste d'une prise finie, ou null si elle ne l'est pas. */
-        fun read(take: File, journal: Journal): Manifest? =
+        /** Liste d'une prise finie, ou null si elle ne l'est pas, ou ne se lit pas. */
+        fun read(take: File, journal: Journal): Manifest? = try {
             Manifest(take, "", journal, System::currentTimeMillis).apply { load() }.takeIf { it.finished }
+        } catch (e: JSONException) {
+            journal.note("liste", "${take.name} incomplète (${e.javaClass.simpleName})")
+            null
+        }
 
         /**
          * Referme la liste d'une prise coupée net : ce qui était noté, puis les morceaux terminés juste avant.

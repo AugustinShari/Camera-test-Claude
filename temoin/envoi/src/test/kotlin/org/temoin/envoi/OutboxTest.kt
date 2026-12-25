@@ -128,6 +128,14 @@ class OutboxTest {
         assertFalse(Receipts.whole(f.dir))
     }
 
+    /** Une liste abîmée ne bloque que sa propre prise. */
+    @Test fun aDamagedListOnlyBlocksItsOwnTake() {
+        val broken = Film("2026-12-24_10-00-00_abcdefgh").piece()
+        File(broken.dir, list).writeText("{\"finishedAtMs\":1,\"segments\":[{}]}")
+        Film("2026-12-23_10-00-00_abcdefgh").piece().list.finish()
+        assertEquals("2026-12-23_10-00-00_abcdefgh", outbox.next()!!.take)
+    }
+
     /** Un ordinateur remplacé reçoit tout depuis le début. */
     @Test fun aReplacedComputerReceivesEverything() {
         follow(1).list.finish()

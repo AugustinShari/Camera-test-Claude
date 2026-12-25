@@ -53,7 +53,7 @@ class TakeService : Service() {
         app.takes.begin()
         scope.launch {
             app.takes.state.first { !it.busy }
-            if (--serving == 0) show(R.string.notification_sending)
+            if (--serving == 0 && app.sending.linked) show(R.string.notification_sending)
             app.sending.finish() // la fin de la vidéo doit encore partir
             stopSelf(startId) // sans effet si une nouvelle prise vient d'être demandée
         }

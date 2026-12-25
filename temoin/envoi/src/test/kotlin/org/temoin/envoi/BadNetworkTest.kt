@@ -131,6 +131,11 @@ class BadNetworkTest {
         assertEquals(Answer.Kept, c.send(path, content()))
     }
 
+    /** Un code dont aucune adresse n'est utilisable ne fait pas tomber l'application. */
+    @Test fun aCodeWithoutUsableAddressIsOnlySilent() = runBlocking {
+        assertTrue(computer("https://pc_salon!:99999").check() is Answer.Silent)
+    }
+
     /** Personne ne répond : c'est dit vite, et sans l'adresse dans le diagnostic. */
     @Test fun silenceIsNamedWithoutTheAddress() = runBlocking {
         val port = ServerSocket(0).use { it.localPort }

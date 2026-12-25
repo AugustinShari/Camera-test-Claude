@@ -30,6 +30,18 @@ class PhoneRobot(val name: String) {
         error("introuvable à l'écran : $what")
     }
 
+    /** Comme [need], en faisant défiler l'écran : téléphone couché, tout n'y tient pas. */
+    fun reach(what: BySelector): UiObject2 {
+        repeat(6) {
+            tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
+            device.findObject(what)?.let { return it }
+            val (x, h) = device.displayWidth / 2 to device.displayHeight
+            device.swipe(x, h * 7 / 10, x, h * 3 / 10, 20)
+            Thread.sleep(500)
+        }
+        return need(what, 1_000)
+    }
+
     fun photo(step: String) { device.executeShellCommand("screencap -p /data/local/tmp/essai/$name-$step.png") }
 
     /** Demande un geste au banc d'essai (outils/banc), qui surveille ce journal. */

@@ -62,7 +62,9 @@ class TakeController(
             library.recover { current?.name }
             sending.poke()
         }
-        scope.launch { sending.state.map { it.arrived }.distinctUntilChanged().collect { it.forEach(library::tidy) } }
+        scope.launch {
+            sending.state.map { it.arrived }.distinctUntilChanged().collect { takes -> takes.forEach { library.tidy(it) } }
+        }
     }
 
     fun camera(facing: Facing): CameraInfo? = try {
@@ -172,7 +174,7 @@ class TakeController(
         try {
             val video = library.finish(c.name, c.pieces.toList())
             diagnostics.note("prise", VideoFacts.describe(video))
-            library.tidy(c.name)
+            library.tidy(c.name, justMade = true)
             current = null
             change(TakeEvent.Saved(c.name))
         } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture

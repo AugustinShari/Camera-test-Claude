@@ -9,7 +9,6 @@ import org.temoin.contrat.Manifest
 import org.temoin.essai.send.Sending
 import org.temoin.media.Piece
 import java.io.File
-import java.io.IOException
 
 /** Inscrit chaque morceau dès qu'il est terminé et le confie à l'envoi, sans jamais retenir l'encodeur. */
 class Listing(
@@ -32,7 +31,7 @@ class Listing(
     private fun inscribe(p: Piece): Boolean = try {
         list.add(p.file, p.startUs, p.durationUs)
         true
-    } catch (e: IOException) { // le morceau reste dans son dossier et dans la vidéo du téléphone
+    } catch (e: Exception) { // la prise continue : le morceau reste dans son dossier et dans la vidéo du téléphone
         journal.note("liste", "${p.file.name} non inscrit", e)
         false
     }

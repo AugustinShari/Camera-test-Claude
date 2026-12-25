@@ -15,6 +15,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
 import org.temoin.envoi.Bench.Companion.until
@@ -143,6 +144,24 @@ class RealComputerTest {
         assertEquals("dossier recréé", Answer.Kept, computer.send(path + Names.piece(2), Content.of(t.piece())))
         val refused = computer.send(path + "seg_1.mp4", Content.of(t.piece()))
         assertEquals("nom que l'ordinateur refuse", Answer.Refused(403), refused)
+    }
+
+    /** Une erreur imprévue dans l'envoi ne ferme pas l'application : elle est racontée, et l'envoi reste en vie. */
+    @Test fun anUnexpectedErrorNeverStopsTheApp() = runBlocking {
+        job.cancelAndJoin()
+        val told = ArrayList<String>()
+        val clumsy = object : Journal {
+            override fun note(topic: String, text: String, error: Throwable?) {
+                told += text
+                check("liaison" !in text) { "panne provoquée" }
+            }
+        }
+        val computer = bench.computer()
+        val t = bench.take().apply { piece() }
+        sender = Sender(computer, bench.outbox(computer).apply { follow(t.dir, t.list) }, clumsy)
+        job = scope.launch { sender.run() }
+        until("erreur racontée") { told.any { "erreur imprévue" in it } }
+        assertTrue(job.isActive)
     }
 
     /** Un faux ordinateur est refusé et ne reçoit rien. */

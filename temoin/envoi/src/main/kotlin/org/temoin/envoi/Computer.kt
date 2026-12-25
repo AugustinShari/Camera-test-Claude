@@ -1,6 +1,7 @@
 package org.temoin.envoi
 
 import okhttp3.Credentials
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -29,7 +30,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     private val client = PinnedClient.build(code.fingerprint, tuner)
     private val asker = client.newBuilder().callTimeout(java.time.Duration.ofSeconds(6)).build()
     private val identity = Credentials.basic(code.user, code.password, Charsets.UTF_8)
-    private val route = Route(code.urls, journal) { base ->
+    private val route = Route(code.urls.filter { it.toHttpUrlOrNull() != null }, journal) { base ->
         asker.newCall(request(base, "").head().build()).reply { it.answer(it.code == 200) }
     }
 

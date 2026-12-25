@@ -66,7 +66,7 @@
     <string name="computer_checking">Vérification…</string>
     <string name="computer_good">Relié et joignable</string>
     <string name="computer_silent">Relié, mais il ne répond pas</string>
-    <string name="computer_silent_help">Allumez-le, ouvrez-y Témoin, et mettez ce téléphone sur le même Wi-Fi.</string>
+    <string name="computer_silent_help">Allumez-le, ouvrez-y Témoin, et mettez ce téléphone sur le même Wi-Fi. Sinon, retirez-le puis reliez-le.</string>
     <string name="computer_offline">Relié. Ce téléphone n\'a pas de réseau.</string>
     <string name="computer_full">Relié, mais il est plein</string>
     <string name="computer_full_help">Faites-y de la place : les vidéos attendent sur ce téléphone.</string>

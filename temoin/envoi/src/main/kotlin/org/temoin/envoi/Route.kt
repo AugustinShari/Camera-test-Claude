@@ -30,6 +30,7 @@ internal class Route(
             good = null
             if (bases.size == 1) return a
         }
+        if (bases.isEmpty()) return Answer.Silent("aucune adresse utilisable")
         val began = System.nanoTime()
         val answers = race()
         val i = answers.indexOfFirst { it != null && !it.elsewhere }

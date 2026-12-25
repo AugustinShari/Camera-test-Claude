@@ -93,7 +93,11 @@ def flux(f):
     return {s['codec_type']: (int(s['nb_read_packets']), float(s['duration'])) for s in j['streams']}
 
 
-def lisible(f): return not subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-f', 'null', '-'], capture_output=True, text=True).stderr.strip()
+def lisible(f):
+    """Décode toutes les images et tous les sons. (« ffmpeg -f null » se plaint aussi d'images irrégulières, qui n'ont rien d'une erreur.)"""
+    e = subprocess.run(['ffprobe', '-v', 'error', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', f], capture_output=True, text=True).stderr.strip()
+    if e: print('      ' + e[:400])
+    return not e
 
 
 def prises(): return sorted(p for p in os.listdir(f'{PC}/reception/Temoin') if re.match(r'\d{4}-', p)) if os.path.isdir(f'{PC}/reception/Temoin') else []

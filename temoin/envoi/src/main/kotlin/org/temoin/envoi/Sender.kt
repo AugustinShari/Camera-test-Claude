@@ -1,5 +1,6 @@
 package org.temoin.envoi
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,12 +59,29 @@ class Sender(
     }
 
     /** « Vérifier », à la demande de la personne. */
-    suspend fun check(): Answer = computer.check().also(::learn)
+    suspend fun check(): Answer = computer.check().also {
+        learn(it)
+        wake.trySend(Unit)
+    }
 
     /** Résumé des envois depuis le précédent résumé, pour le diagnostic. */
     fun figures(): String = "${figures.take()} ; à l'abri jusqu'à ${flow.value.safeUntilMs} ms, ${flow.value.link}"
 
+    /** Ne s'arrête jamais de lui-même : une erreur imprévue est racontée, puis l'envoi reprend. */
     suspend fun run() {
+        while (true) {
+            try {
+                send()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                journal.note("envoi", "erreur imprévue, nouvel essai dans $LONG_PAUSE_MS ms", e)
+                delay(LONG_PAUSE_MS)
+            }
+        }
+    }
+
+    private suspend fun send() {
         var pause = FIRST_PAUSE_MS
         var failingSince = 0L
         while (true) {

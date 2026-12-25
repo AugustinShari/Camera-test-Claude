@@ -39,11 +39,16 @@ class Library(
 
     fun finish(take: String, pieces: List<Piece>): File = TakeVideo.assemble(folder(take), pieces, journal)
 
-    /** Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur s'il y en a un. */
+    /**
+     * Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur. [justMade] : elle vient d'être
+     * faite, et sans ordinateur relié ils ne serviront pas. Plus tard, ils restent : un ordinateur retiré puis relié
+     * doit encore recevoir ce qui l'attendait.
+     */
     @Synchronized
-    fun tidy(take: String) {
+    fun tidy(take: String, justMade: Boolean = false) {
         val dir = folder(take)
-        if (!video(dir).exists() || !TakeVideo.hasPieces(dir) || linked() && !Receipts.whole(dir)) return
+        if (!video(dir).exists() || !TakeVideo.hasPieces(dir)) return
+        if (!Receipts.whole(dir) && (linked() || !justMade)) return
         try {
             TakeVideo.removePieces(dir, listed(dir), journal)
         } catch (e: Exception) { // illisible : tout est gardé
@@ -67,16 +72,17 @@ class Library(
                 dir.deleteRecursively()
                 continue
             }
+            val made = video(dir).exists()
             try {
                 Manifest.close(dir, app, journal) { TakeVideo.durationUs(it, journal) }
-                if (!video(dir).exists()) {
+                if (!made) {
                     TakeVideo.assemble(dir, listed(dir), journal)
                     journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
                 }
             } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
                 journal.note("reprise", "${dir.name} : vidéo pas encore refaite", e)
             }
-            tidy(dir.name)
+            tidy(dir.name, justMade = !made)
         }
     }
 
