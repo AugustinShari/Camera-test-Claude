@@ -12,14 +12,15 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-1. **Attendre l'essai réel n° 2 de l'étape 1.** « étape 1, essai 2 » signé et déposé le 24/12/2026 avec l'accord de la personne (commit `bdc7388`) : https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai. À faire : ouvrir droit, coucher, filmer trois minutes avec l'écran éteint au milieu ; puis trois minutes droit ; regarder sur l'ordinateur ; partager le diagnostic.
-2. Lire le diagnostic avant toute correction. À vérifier d'abord : « liée : écran true, vidéo true » après avoir couché le téléphone, aucun « trou de » au réveil de l'écran, sens gardé.
-3. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
+1. **Essai réel n° 2 fait le 25/12/2026, bon** (résultats dans `ETAPES.md`), mais avec des prises de quelques secondes seulement. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+2. Attendre deux prises de 3 minutes, dans les deux sens, écran éteint au milieu : le diagnostic suffit, pas besoin des vidéos. Le lire.
+3. Si la personne écrit « validé » : noter la date dans le tableau d'`ETAPES.md`, passer l'étape 1 en vert et ouvrir l'étape 2 dans `DIAGRAMMES.md`, puis commencer l'étape 2.
+4. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
 
-Résultats de l'essai réel n° 1 : `ETAPES.md`. Le connecteur Google Drive refuse les fichiers de plus de 10 Mo : demander les remarques par écrit, ou une courte vidéo.
+Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Le résultat de l'essai n° 2, les remarques dites dans trois vidéos de l'essai n° 1, puis « validé ».
+Le diagnostic des prises de 3 minutes, l'avis sur l'aperçu, le son et la lecture sur l'ordinateur, puis « validé ».
 
 ## Travail non terminé
 Rien.

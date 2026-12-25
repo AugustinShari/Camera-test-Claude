@@ -57,6 +57,15 @@ Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic ex
 - Cause, lue dans le diagnostic (« liée : écran false, vidéo true ») : quand le téléphone tournait, l'ancien aperçu effaçait le nouveau en partant. Corrigé dans l'essai 2.
 - Première image entre 0,5 et 1 s après l'appui. La durée de 3 minutes par prise n'a pas encore été essayée en vrai.
 
+**Essai réel n° 2, le 25/12/2026, même téléphone** (« étape 1, essai 2 ») : 2 prises courtes, diagnostics et vidéos examinés par l'assistant
+
+| Prise | Durée | Images perdues | Trous dans le son | Constat |
+|---|---|---|---|---|
+| Couché, écran éteint 1,7 s | 8,2 s | 1 | 0 s | ✅ Bon sens. Au réveil, aperçu toujours relié, sens couché repris, aucune coupure |
+| Droit, écran éteint 1,7 s | 6,5 s | 1 | 0 s | ✅ Bon sens, aucune coupure |
+
+Les défauts de l'essai n° 1 ne sont pas réapparus. **Reste à faire en vrai avant « validé » :** une prise de 3 minutes dans chaque sens (la plus longue à ce jour : 91 s, droit), et l'avis de la personne sur l'aperçu, le son calé et la lecture sur l'ordinateur.
+
 ### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
 **Essai :** relier, filmer 1 minute, forcer l'extinction du téléphone sans arrêter la prise.
