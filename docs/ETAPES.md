@@ -94,6 +94,19 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 **Essai :** filmer 3 minutes avec 1 minute de mode avion au milieu, arrêter, redémarrer le téléphone.
 **Validé si :** une seule vidéo complète arrive sans rien toucher, et « à l'abri » ne s'affiche qu'à ce moment.
 
+**Essai réel n° 1, le 25/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 3, essai 1 ») : diagnostic du téléphone et trois rapports de l'ordinateur
+
+| Prise | Durée | Coupure | Constat |
+|---|---|---|---|
+| 20:15, couché | 161 s | 46 s de mode avion au milieu | ✅ 81 morceaux sur 81. Envoi repris 8 s après le retour du Wi-Fi, tout arrivé 2,5 s après l'arrêt |
+| 23:19, droit | 51 s | réseau coupé après 21 s, arrêt sans réseau, téléphone redémarré vers 23:21:08 | ✅ 26 sur 26. Réveillé par Android à 23:22:02, tout arrivé à 23:22:07, **Témoin jamais affiché** |
+| 23:24, caméra avant | 25 s | aucune, écran éteint 10 s | ✅ 13 sur 13, l'image continue. Le gel vu sur téléphone virtuel n'est pas apparu |
+
+- 1 image perdue par prise, aucun trou dans le son. Le redémarrage se lit dans l'horloge du téléphone (7 307 s, puis 190 s).
+- Batterie : de 20:20 à 23:19, Témoin fermé sans rien à envoyer, aucune ligne au diagnostic : ni réveil, ni contact avec l'ordinateur. Chiffre d'Android pas encore donné.
+- À l'ouverture de 20:14, l'ordinateur n'a pas répondu en 4 s ; joint 16 s plus tard. Sans suite.
+- Pas fait : ordinateur éteint plusieurs heures avec une vidéo en attente.
+
 ### Étape 4 : « Ça marche dans la rue »
 Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
