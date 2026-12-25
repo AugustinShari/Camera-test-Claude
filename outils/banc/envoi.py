@@ -55,7 +55,12 @@ def couper(oui):
     adb('shell', '; '.join(f'iptables -{"I" if oui else "D"} {c} -p tcp --{p} 8443 -j DROP' for c, p in (('OUTPUT', 'dport'), ('INPUT', 'sport'))))
 
 
-def avion(oui): adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable' if oui else 'disable')
+def avion(oui):
+    """Cette commande reste parfois bloquée : redemandée jusqu'à ce que le téléphone dise l'avoir faite."""
+    for _ in range(4):
+        try: sh('adb', 'shell', 'cmd', 'connectivity', 'airplane-mode', 'enable' if oui else 'disable', timeout=10, ok=False)
+        except subprocess.TimeoutExpired: print('      mode avion : commande bloquée, nouvel essai', flush=True)
+        if adb('shell', 'settings', 'get', 'global', 'airplane_mode_on', ok=False) == ('1' if oui else '0'): return
 
 
 GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False)}
@@ -68,7 +73,7 @@ def essai(methode, gestes={}, **args):
     def suivre():
         for l in j.stdout:
             g = {**GESTES, **gestes}.get(l.strip())
-            if g: print('      geste : ' + l.strip(), flush=True); g()
+            if g: print('      geste : ' + l.strip(), flush=True); threading.Thread(target=g, daemon=True).start()
     fil = threading.Thread(target=suivre, daemon=True); fil.start()
     plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
     s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.StageTwoTest#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)

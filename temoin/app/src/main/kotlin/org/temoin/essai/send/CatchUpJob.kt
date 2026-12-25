@@ -54,7 +54,7 @@ class CatchUpJob : JobService() {
             plan(context, journal, REGULAR, OFTEN_MS)
         }
 
-        /** Il reste quelque chose : seulement le travail régulier. L'autre, ordinateur éteint, reviendrait en boucle. */
+        /** Il reste quelque chose : seulement le travail régulier. L'autre reviendrait en boucle. */
         fun planAgain(context: Context, journal: Journal, everyMs: Long) = plan(context, journal, REGULAR, everyMs)
 
         /** Gardé par Android après un redémarrage. */

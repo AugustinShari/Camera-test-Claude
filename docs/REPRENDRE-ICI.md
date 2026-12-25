@@ -13,7 +13,7 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Prochaine action
 Étape 3 :
 1. [x] `CatchUpJob` : Android réveille Témoin, fermé ou après un redémarrage, tant qu'il reste une vidéo à envoyer (`JobScheduler`, composant d'Android).
-2. [ ] Essai automatique : prise finie sans réseau, téléphone redémarré, Témoin jamais rouvert (`envoi.py`, `redemarre`).
+2. [ ] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essai automatique en cours : prise finie sans réseau, téléphone redémarré, Témoin jamais rouvert (`envoi.py`, `redemarre`).
 3. [ ] Relecture ciblée, essais longs, version « étape 3, essai 1 » (`versionCode` 4), **demander l'accord**, puis `essai-telephone.yml`.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
