@@ -18,7 +18,8 @@ Construire l'étape 2, un morceau commité à la fois :
 4. [x] `app` : envoi pendant la prise, morceaux gardés jusqu'à confirmation, diagnostic de l'envoi.
 5. [x] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
 6. [x] Essai automatique avec le vrai logiciel d'ordinateur (`outils/banc/envoi.py`), Android 11 et 17, commit `d424446` : deux coupures de réseau, application tuée, puis téléphone éteint d'un coup : 1,1 à 1,3 s manquantes. **Téléphones virtuels seulement.**
-7. [ ] Relecture ciblée faite par l'assistant seul. Essais longs lancés le 25/12/2026 (commit `3cffaaa`). S'ils réussissent : **demander l'accord**, puis `essai-telephone.yml` avec l'option `accord` (version « étape 2, essai 1 », `versionCode` 3 déjà en place).
+7. [x] Relecture ciblée faite par l'assistant seul. Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels (commit `3cffaaa`) : 200 s avec écran éteint et deux coupures, vidéo entière ; téléphone éteint d'un coup après 70 s, 0,1 à 2,3 s manquantes d'après le compteur de l'écran.
+8. [ ] **Accord demandé le 25/12/2026** pour signer et déposer « étape 2, essai 1 » (`versionCode` 3). À « oui » : `essai-telephone.yml` avec l'option `accord`, vérifier la page, puis donner les gestes de l'essai réel et demander le diagnostic avec `journal-reception.txt` (il contient l'adresse du téléphone : ne pas le publier).
 
 Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'envoi depuis un vrai téléphone.
 À surveiller : une fois, sur Android 17 virtuel, la caméra avant s'est figée à l'extinction de l'écran (6,6 s d'image pour 12,6 s de son). Pas revu au passage suivant, cause non établie.
@@ -28,7 +29,7 @@ Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Rien.
+Accord pour signer et déposer la version « étape 2, essai 1 ».
 
 ## Travail non terminé
 Étape 2, voir les cases ci-dessus.
