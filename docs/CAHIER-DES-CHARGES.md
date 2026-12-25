@@ -125,6 +125,7 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D11 | Quelles couleurs ? | Fond sombre partout (24/12/2026) |
 | D12 | Que dit la phrase d'état avant la prise ? | Rien si tout va bien (24/12/2026) |
 | D13 | Peut-on retirer une vidéo pas encore à l'abri ? | Oui, avec l'empreinte digitale (24/12/2026) |
+| D14 | Quand Témoin peut-il tourner sans être ouvert ? | **Seulement s'il reste une vidéo à envoyer** (demande du 25/12/2026, pour la batterie). Sinon, ni activité ni réseau. S'il en reste une : tous les quarts d'heure pendant 2 heures, puis toutes les heures, 30 secondes au plus si l'ordinateur ne répond pas |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 

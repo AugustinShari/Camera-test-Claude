@@ -121,6 +121,10 @@ class Outbox(
         return null
     }
 
+    /** Des fichiers mis de côté devront être réessayés plus tard. */
+    @Synchronized
+    fun later(): Boolean = aside.any()
+
     private fun takes() = root.listFiles { f -> f.isDirectory && f.name !in settled && Names.dateOf(f.name) != null }
         .orEmpty().sortedByDescending { it.name }
 

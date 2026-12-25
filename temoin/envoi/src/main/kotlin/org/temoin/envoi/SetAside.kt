@@ -27,6 +27,8 @@ internal class SetAside(private val now: () -> Long) {
 
     fun ready(key: String) = (waits[key]?.until ?: 0) <= now()
 
+    fun any() = waits.isNotEmpty()
+
     /** Un fichier de cette prise attend-il son tour ? */
     fun busy(take: String) = waits.keys.any { "/$take/" in it }
 

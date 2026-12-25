@@ -92,7 +92,8 @@ class Sender(
             val parcel = outbox.next()
             if (parcel == null) {
                 if (watched && now() - contactAt > IDLE_MS / 2) learn(computer.ask())
-                withTimeoutOrNull(IDLE_MS) { wake.receive() }
+                // Rien à envoyer et application fermée : ne rien faire du tout, ni réseau ni réveil, pour la batterie.
+                if (!watched && !outbox.later()) wake.receive() else withTimeoutOrNull(IDLE_MS) { wake.receive() }
                 continue
             }
             val began = now()

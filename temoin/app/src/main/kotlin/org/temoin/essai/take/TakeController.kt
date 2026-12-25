@@ -63,11 +63,14 @@ class TakeController(
         scope.launch {
             library.recover { current?.name }
             sending.poke()
-            if (library.waiting()) CatchUpJob.plan(context, diagnostics)
+            planCatchUp()
         }
         scope.launch {
             sending.state.map { it.arrived }.distinctUntilChanged()
-                .collect { takes -> takes.forEach { library.tidy(it) } }
+                .collect { takes ->
+                    takes.forEach { library.tidy(it) }
+                    if (takes.isNotEmpty()) planCatchUp()
+                }
         }
     }
 
@@ -114,7 +117,7 @@ class TakeController(
                 try {
                     val take = library.folder(c.name)
                     // Dès le départ : téléphone éteint d'un coup, Android saura qu'il reste quelque chose à envoyer.
-                    if (sending.linked) CatchUpJob.plan(context, diagnostics)
+                    if (sending.linked) CatchUpJob.planForTake(context, diagnostics)
                     val listing = Listing(scope, take, library.create(c.name), sending, diagnostics)
                     c.listing = listing
                     recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed()) {
@@ -204,7 +207,14 @@ class TakeController(
         return sending.finishAll(library::waiting)
     }
 
-    fun nothingLeft() = !flow.value.busy && !library.waiting()
+    /** Android ne réveille Témoin que s'il reste une vidéo à envoyer, et de moins en moins souvent. */
+    fun planCatchUp() {
+        if (flow.value.busy) return
+        val last = if (library.waiting()) library.lastWaiting() else null
+        if (last == null) return CatchUpJob.cancelAll(context)
+        val recent = last.isAfter(LocalDateTime.now().minusHours(2))
+        CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS)
+    }
 
     /** Le message de fin a été vu. */
     fun seen() = change(TakeEvent.Seen)

@@ -129,6 +129,6 @@ class Sending(context: Context, private val prises: File, private val journal: J
 
     private companion object {
         const val PATIENCE_MS = 120_000L
-        const val QUIET_MS = 60_000L
+        const val QUIET_MS = 30_000L
     }
 }

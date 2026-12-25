@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -162,6 +163,16 @@ class RealComputerTest {
         job = scope.launch { sender.run() }
         until("erreur racontée") { told.any { "erreur imprévue" in it } }
         assertTrue(job.isActive)
+    }
+
+    /** Application fermée et rien à envoyer : l'ordinateur n'est jamais contacté, même si le réseau change. */
+    @Test fun nothingToSendMeansNoCommunication() = runBlocking {
+        repeat(3) {
+            sender.networkChanged()
+            delay(300)
+        }
+        assertEquals(Link.UNKNOWN, sender.state.value.link)
+        assertTrue("${bench.notes}", bench.notes.isEmpty())
     }
 
     /** Un faux ordinateur est refusé et ne reçoit rien. */

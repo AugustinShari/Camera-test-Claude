@@ -89,6 +89,10 @@ class Library(
     /** Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. */
     fun waiting(): Boolean = linked() && takes().any { TakeVideo.hasPieces(it) && !Receipts.whole(it) }
 
+    /** Heure de la dernière prise encore à envoyer. */
+    fun lastWaiting(): LocalDateTime? = takes().filter { TakeVideo.hasPieces(it) && !Receipts.whole(it) }
+        .mapNotNull { Names.dateOf(it.name) }.maxOrNull()
+
     private fun listed(take: File): List<Piece> = Manifest.read(take, journal)?.pieces().orEmpty()
         .map { Piece(File(pieces(take), it.name), it.startUs, it.durationUs) }
 

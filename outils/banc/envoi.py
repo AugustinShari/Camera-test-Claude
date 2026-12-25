@@ -118,9 +118,11 @@ def arrivee(nom, prise, minimum):
 
 def redemarre():
     """Étape 3 : prise finie sans réseau, téléphone redémarré, réseau revenu. Témoin n'est jamais rouvert."""
-    constat("filmer, perdre le réseau, arrêter : l'écran dit que la vidéo est gardée", essai('offlineUntilRestart', nom='redemarre'))
+    vu = []
+    essai('offlineUntilRestart', {'REDEMARRER': lambda: (vu.append(1), time.sleep(3), adb('reboot', ok=False))}, nom='redemarre')
+    if not constat("filmer, perdre le réseau, arrêter : l'écran dit que la vidéo est gardée", vu): return
     prise = prises()[-1]; avant = len(glob.glob(f'{PC}/reception/Temoin/{prise}/morceaux/*.mp4'))
-    adb('reboot', ok=False); time.sleep(15); adb('wait-for-device', timeout=180)
+    time.sleep(15); adb('wait-for-device', timeout=180)
     for _ in range(90):
         if adb('shell', 'getprop', 'sys.boot_completed', ok=False) == '1': break
         time.sleep(2)
@@ -129,7 +131,10 @@ def redemarre():
     e = etat(prise, 'COMPLETE', 240)
     print('\n'.join('      ' + l for l in adb('shell', f'dumpsys jobscheduler {APP}', ok=False).splitlines() if re.search(r'CatchUp|Required|Unsatisfied|Ready|bucket', l))[:2500])
     constat(f"téléphone redémarré : la suite part toute seule, {time.time() - retour:.0f} s après le retour du réseau ({avant} morceaux avant, {e.get('etat')})", e.get('etat') == 'COMPLETE')
-    if e.get('etat') == 'COMPLETE': arrivee('téléphone redémarré', prise, 10)
+    if e.get('etat') != 'COMPLETE': return
+    arrivee('téléphone redémarré', prise, 10); time.sleep(3)
+    travaux = re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
+    constat(f"batterie : plus rien à envoyer, Android n'a plus aucun réveil prévu pour Témoin {travaux}", not travaux)
 
 
 def eteint():

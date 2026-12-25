@@ -15,8 +15,9 @@ import org.temoin.contrat.Journal
 import org.temoin.essai.TemoinApp
 
 /**
- * Fait partir ce qui attend, Témoin fermé ou téléphone redémarré. Android ouvre l'application sans écran dès qu'il
- * y a du réseau ; [TemoinApp] reprend alors les prises coupées et l'envoi d'elle-même. Ce travail la garde seulement en vie.
+ * Fait partir ce qui attend, Témoin fermé ou téléphone redémarré. N'existe que s'il reste une vidéo à envoyer : sinon
+ * Témoin ne tourne pas et ne communique pas. Android ouvre l'application sans écran dès qu'il y a du réseau ;
+ * [TemoinApp] reprend alors les prises coupées et l'envoi d'elle-même. Ce travail la garde seulement en vie.
  */
 class CatchUpJob : JobService() {
     private var scope: CoroutineScope? = null
@@ -29,8 +30,8 @@ class CatchUpJob : JobService() {
         s.launch {
             val done = app.takes.catchUp()
             app.diagnostics.note("rattrapage", if (done) "plus rien n'attend" else "la suite attend encore")
-            jobFinished(params, false) // le travail régulier reviendra
-            if (done && app.takes.nothingLeft()) cancelAll(app) // sauf si une prise vient de commencer
+            jobFinished(params, false) // le travail régulier reviendra, s'il reste quelque chose
+            app.takes.planCatchUp()
         }
         return true
     }
@@ -44,19 +45,28 @@ class CatchUpJob : JobService() {
     companion object {
         private const val SOON = 1
         private const val REGULAR = 2
-        private const val EVERY_MS = 15 * 60_000L
+        const val OFTEN_MS = 15 * 60_000L
+        const val RARELY_MS = 60 * 60_000L
 
-        /** Gardés par Android après un redémarrage : l'un dès le premier réseau, l'autre tous les quarts d'heure. */
-        fun plan(context: Context, journal: Journal) {
+        /** Une prise commence : à la première coupure passée, la suite partira dès le premier réseau. */
+        fun planForTake(context: Context, journal: Journal) {
+            plan(context, journal, SOON, 0)
+            plan(context, journal, REGULAR, OFTEN_MS)
+        }
+
+        /** Il reste quelque chose : seulement le travail régulier. L'autre, ordinateur éteint, reviendrait en boucle. */
+        fun planAgain(context: Context, journal: Journal, everyMs: Long) = plan(context, journal, REGULAR, everyMs)
+
+        /** Gardé par Android après un redémarrage. */
+        private fun plan(context: Context, journal: Journal, id: Int, everyMs: Long) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
-            for (id in listOf(SOON, REGULAR)) {
-                if (scheduler.getPendingJob(id) != null) continue
-                val job = JobInfo.Builder(id, ComponentName(context, CatchUpJob::class.java))
-                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
-                if (id == REGULAR) job.setPeriodic(EVERY_MS)
-                val planned = scheduler.schedule(job.build()) == JobScheduler.RESULT_SUCCESS
-                if (!planned) journal.note("rattrapage", "travail n° $id refusé par Android")
-            }
+            val known = scheduler.getPendingJob(id)
+            if (known != null && (if (known.isPeriodic) known.intervalMillis else 0) == everyMs) return
+            val job = JobInfo.Builder(id, ComponentName(context, CatchUpJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+            if (everyMs > 0) job.setPeriodic(everyMs)
+            val planned = scheduler.schedule(job.build()) == JobScheduler.RESULT_SUCCESS
+            journal.note("rattrapage", "réveil n° $id, ${everyMs / 60_000} min : ${if (planned) "prévu" else "refusé"}")
         }
 
         fun cancelAll(context: Context) {

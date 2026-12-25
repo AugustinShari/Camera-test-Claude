@@ -89,6 +89,8 @@ class StageTwoTest {
         phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
         phone.need(By.textStartsWith("Dernière vidéo : gardée"), 30_000)
         phone.photo("11-hors-reseau")
+        phone.ask("REDEMARRER") // avant la fin de l'essai, qui forcerait l'arrêt de Témoin et annulerait tout
+        Thread.sleep(120_000)
     }
 
     /** Filme jusqu'à ce que le banc d'essai éteigne le téléphone d'un coup. */
