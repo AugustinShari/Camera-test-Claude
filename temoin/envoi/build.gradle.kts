@@ -19,7 +19,7 @@ dependencies {
     testImplementation("org.json:json:20250517")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
-    testImplementation(project(":desktop")) // le vrai récepteur, celui de la version 1.3.1
+    testImplementation(project(":desktop")) // le vrai récepteur, celui de la version 1.4.0
 }
 
 // Le logiciel d'ordinateur est compilé pour Java 21 ; seuls les essais s'en servent.

@@ -18,10 +18,10 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 4. [x] Accord donné pour cette seule version, « étape 3, essai 1 » signée et déposée.
 5. [ ] **Essai réel n° 1 bon** (résultats dans `ETAPES.md`), aucun défaut à corriger. **Validé le 25/12/2026.**
 6. **Étape 3 bis en cours, « Je supprime mes vidéos »**, avant l'étape 4 (choix de la personne). Règles : D15 du cahier des charges.
-   - [x] Téléphone : `DeleteScreen`, `Owner` (empreinte ou code), `Library.delete`. Essai automatique dans `envoi.py`, `supprimer`, premier passage en cours.
-   - [ ] Échange : écrire d'abord dans `ECHANGE.md` comment le téléphone apprend qu'une vidéo n'est plus sur l'ordinateur, et annonce les siennes supprimées. Un téléphone volé ne doit rien apprendre de plus.
-   - [ ] Ordinateur : sélection, case à cocher, Corbeille, avertissement rouge. Supprimer aussi les morceaux, sinon la vidéo se refait.
-   - [ ] Téléphone : notification à l'ouverture, « Renvoyer ».
+   - [x] Téléphone : `DeleteScreen`, `Owner` (empreinte ou code), `Library.delete`. Essai réussi sur Android 11 et 17 virtuels.
+   - [x] Échange : `ECHANGE.md`, partie 8. Rappel : dans `ECHANGE.md` comment le téléphone apprend qu'une vidéo n'est plus sur l'ordinateur, et annonce les siennes supprimées. Un téléphone volé ne doit rien apprendre de plus.
+   - [x] Ordinateur 1.4.0 (`DeleteBar`, `Assembler.delete`), **corbeille jamais essayée sous Windows** : sélection, case à cocher, Corbeille, avertissement rouge. Supprimer aussi les morceaux, sinon la vidéo se refait.
+   - [x] Téléphone : notification à l'ouverture (`MissingNotice`), « Renvoyer », annonce des vidéos supprimées (`Farewells`). Essai automatique en cours (`envoi.py`, `renvoyer`).
    - [ ] Relecture, essais longs, **accord demandé** pour le téléphone et pour le logiciel Windows.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.

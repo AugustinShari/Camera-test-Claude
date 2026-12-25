@@ -106,11 +106,35 @@ class Assembler(
 
     private fun scan(): List<String> = root.listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty().map { it.name }
     private fun step(name: String) {
-        try { process(name, forced.remove(name)) } catch (e: InterruptedException) { throw e } catch (e: Throwable) {
+        try { synchronized(files) { process(name, forced.remove(name)) } } catch (e: InterruptedException) { throw e } catch (e: Throwable) {
             if (known[name]?.detail != (e.message ?: e.javaClass.simpleName)) log("Assemblage de $name impossible : ${e.message ?: e.javaClass.simpleName}")
             known[name] = (known[name] ?: Recording(name, File(root, name), State.ERROR)).copy(state = State.ERROR, detail = e.message ?: e.javaClass.simpleName, progress = null)
         }
     }
+
+    // ------------------------------------------------------------------ suppression
+
+    /** Peut être supprimée : rien n'est en train d'y arriver ni d'y être assemblé. */
+    fun deletable(r: Recording) = r.state != State.RECEIVING && r.state != State.WORKING
+    /** Le téléphone a dit ne plus l'avoir. */
+    fun lastCopy(r: Recording) = File(r.dir, Receiver.GONE).isFile
+
+    /**
+     * Met à la corbeille la vidéo, ses morceaux (sans quoi elle se referait toute seule) et son rapport. Renvoie null, ou la raison d'un refus.
+     * La vidéo d'abord : ouverte dans un lecteur, elle bloque, et rien d'autre n'est touché. [trash] : faux si le système a refusé.
+     */
+    fun delete(name: String, trash: (File) -> Boolean): String? = synchronized(files) {
+        val r = known[name] ?: return "déjà supprimée"
+        if (!deletable(r)) return "elle est encore en train d'arriver"
+        val state = File(stateDir, "$name.json")
+        val ours = outputs(videosDir, name).map { it.first } + File(videosDir, "$name - rapport de preuve.html")
+        for (f in ours.filter { it.isFile } + r.dir) if (f.exists() && !(trash(f) && !f.exists())) return "${f.name} est ouverte dans un autre logiciel, ou la corbeille l'a refusée"
+        state.delete(); known.remove(name); slowdown.remove(name); tried.remove(name)
+        log("$name : mise à la corbeille")
+        null
+    }
+    /** Assembler et supprimer ne se croisent jamais. */
+    private val files = Any()
 
     // ------------------------------------------------------------------ inventaire
 

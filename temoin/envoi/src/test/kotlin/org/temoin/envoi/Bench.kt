@@ -11,7 +11,7 @@ import java.io.File
 import java.net.ServerSocket
 import java.util.Collections
 
-/** Le vrai logiciel d'ordinateur (1.3.1), et de quoi filmer sans caméra. */
+/** Le vrai logiciel d'ordinateur (1.4.0), et de quoi filmer sans caméra. */
 class Bench(private val root: File) : AutoCloseable {
     val notes: MutableList<String> = Collections.synchronizedList(ArrayList())
     val journal = object : Journal {

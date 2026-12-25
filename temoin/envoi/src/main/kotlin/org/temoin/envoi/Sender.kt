@@ -1,8 +1,12 @@
 package org.temoin.envoi
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,8 +55,41 @@ class Sender(
     /** Une prise commence, ou n'a finalement rien donné (null) : ce qui est dit à l'abri est désormais la sienne. */
     fun expect(take: String?) = flow.update { it.copy(take = take, safeUntilMs = 0) }
 
-    /** Son premier morceau est inscrit : elle passe devant toutes les autres. */
-    fun follow(take: File, list: Manifest) = outbox.follow(take, list)
+    /** Premier morceau inscrit : elle passe devant tout, même une grosse vidéo en route. */
+    fun follow(take: File, list: Manifest) {
+        outbox.follow(take, list)
+        underway?.takeIf { it.first != take.name }?.second?.cancel()
+    }
+
+    @Volatile private var underway: Pair<String, Job>? = null
+
+    /** Null si cet envoi a été abandonné pour laisser passer une prise qui commence. */
+    private suspend fun sendOrYield(p: Parcel): Answer? = coroutineScope {
+        val work = async { computer.send(p.path, p.content) }
+        underway = p.take to work
+        try {
+            work.await()
+        } catch (e: CancellationException) {
+            ensureActive() // tout l'envoi s'arrête : ne pas continuer
+            null
+        } finally {
+            underway = null
+        }
+    }
+
+    /** Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. */
+    suspend fun missing(): List<String> {
+        val gone = outbox.arrivedHere().filter { computer.holds(it) == false }
+        gone.forEach(outbox::gone)
+        if (gone.isNotEmpty()) flow.update { it.copy(arrived = it.arrived - gone.toSet()) }
+        return gone
+    }
+
+    fun again(take: String, app: String): Boolean = outbox.again(take, app).also { poke() }
+
+    /** Vrai si c'est dit, ou s'il n'y a rien à dire (prise absente là-bas, logiciel plus ancien). */
+    suspend fun tellGone(take: String): Boolean =
+        computer.tellGone(take).let { it == Answer.Kept || it is Answer.Refused }
 
     /** Un morceau de plus, une liste finie : ne pas attendre. */
     fun poke() { wake.trySend(Unit) }
@@ -97,7 +134,9 @@ class Sender(
                 continue
             }
             val began = now()
-            val answer = computer.send(parcel.path, parcel.content)
+            val before = computer.created
+            val answer = sendOrYield(parcel) ?: continue // une prise commence : elle passe devant
+            if (computer.created != before) outbox.recreated(parcel.take)
             val whole = outbox.answered(parcel, answer)
             if (answer == Answer.Kept) keptCount++
             note(parcel, answer, now() - began)

@@ -135,8 +135,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Augmente à chaque suppression : la liste se relit. */
-    var deletions by mutableStateOf(0)
+    fun sendAgain(video: Video) {
+        lifecycleScope.launch {
+            val going = withContext(Dispatchers.IO) { app.takes.sendAgain(video.take) }
+            app.diagnostics.note("envoi", "${video.take} à renvoyer, demandé par la personne : $going")
+            changes++
+        }
+    }
+
+    /** Augmente à chaque suppression ou renvoi : la liste se relit. */
+    var changes by mutableStateOf(0)
         private set
 
     fun delete(videos: List<Video>) {
@@ -148,7 +156,7 @@ class MainActivity : ComponentActivity() {
                 Proof.REFUSED -> getString(R.string.delete_refused)
                 Proof.GIVEN -> {
                     val n = withContext(Dispatchers.IO) { app.takes.delete(videos.map { it.take }) }
-                    deletions++
+                    changes++
                     resources.getQuantityString(R.plurals.deleted, n, n)
                 }
             }

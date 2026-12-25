@@ -36,6 +36,8 @@ object DesktopScreens {
             Assembler.Recording("2026-12-20_17-12-44", dir, Assembler.State.PARTIAL, v("a.mp4", "a - haute qualite, incomplete.mp4", "a - camera avant.mp4"), "Enregistrement interrompu ou téléphone hors réseau : tout ce qui est arrivé est assemblé, la suite sera ajoutée si elle arrive. La vidéo est en version légère, celle qui montre le plus ; les passages arrivés en haute qualité sont à côté, dans « a - haute qualite, incomplete.mp4 ».", 75_000),
             Assembler.Recording("2026-12-19_08-00-12", dir, Assembler.State.LOCKED, detail = "Vidéo chiffrée : entrez votre clé de secours pour l'assembler.", durationMs = 60_000))
         shot("1-enregistrements") { RecordingsTab(app, list) }
+        File(list[0].dir, Receiver.GONE).apply { parentFile.mkdirs(); writeText("") }
+        shot("1-supprimer") { DeleteBar(app, list, list.take(2), asked = true) {} }
         shot("2-aucun-enregistrement") { RecordingsTab(app, emptyList()) }
         shot("3-relier-${args.getOrElse(0) { "sans-tailscale" }}", waitMs = 2500) { ReceiveTab(app) }
         fun net(state: Tailscale.State, vararg phones: Tailscale.Phone, expiry: java.time.Instant? = null) = NetState(Tailscale.Status(state, "mon-pc.tail1.ts.net", phones.toList(), expiry), emptyList())

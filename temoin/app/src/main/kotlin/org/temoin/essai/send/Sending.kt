@@ -35,7 +35,10 @@ data class Shelter(
 )
 
 /** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */
-class Sending(context: Context, private val prises: File, private val journal: Journal) {
+class Sending(
+    context: Context, private val prises: File, private val journal: Journal,
+    private val onMissing: (Int) -> Unit,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = ComputerStore(File(context.noBackupFilesDir, "ordinateur.txt"), journal)
     private val sockets = PhoneSockets(journal)
@@ -43,6 +46,8 @@ class Sending(context: Context, private val prises: File, private val journal: J
     private val sender = MutableStateFlow<Sender?>(null)
     private var job: Job? = null
     private var watched = false
+    private var news: Job? = null
+    private val farewells = Farewells(File(context.noBackupFilesDir, "a-annoncer.txt"), journal)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<Shelter> = combine(
@@ -90,11 +95,30 @@ class Sending(context: Context, private val prises: File, private val journal: J
         journal.note("envoi", "vérification demandée : $answer")
     }
 
-    /** L'application est à l'écran ou non. */
+    /** L'application est à l'écran ou non. À chaque ouverture, une seule fois : qu'a encore l'ordinateur ? */
     fun visible(on: Boolean) {
         watched = on
         sender.value?.watched = on
+        news?.cancel()
+        if (on) news = scope.launch {
+            state.first { it.link == Link.GOOD }
+            val s = sender.value ?: return@launch
+            farewells.tell { s.tellGone(it) }
+            val missing = s.missing()
+            if (missing.isEmpty()) return@launch
+            journal.note("envoi", "${missing.size} vidéos ne sont plus sur l'ordinateur")
+            onMissing(missing.size)
+        }
     }
+
+    /** La personne a supprimé ces prises du téléphone : l'ordinateur saura qu'il a la seule copie. */
+    fun removedHere(takes: List<String>) {
+        farewells.add(takes)
+        if (watched) visible(true)
+    }
+
+    /** « Renvoyer » une vidéo que l'ordinateur n'a pas. */
+    fun again(take: String, app: String): Boolean = sender.value?.again(take, app) ?: false
 
     fun expect(take: String?) { sender.value?.expect(take) }
     fun follow(take: File, list: Manifest) { sender.value?.follow(take, list) }

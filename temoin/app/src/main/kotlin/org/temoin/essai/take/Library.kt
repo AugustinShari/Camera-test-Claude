@@ -25,7 +25,7 @@ data class Video(
  * restent jusqu'à leur arrivée sur l'ordinateur ; la vidéo, elle, reste toujours. [linked] : un ordinateur est relié.
  */
 class Library(
-    private val root: File, private val app: String, private val journal: Journal, private val linked: () -> Boolean,
+    private val root: File, val app: String, private val journal: Journal, private val linked: () -> Boolean,
 ) {
     fun folder(take: String) = File(root, take)
 
@@ -105,10 +105,13 @@ class Library(
     }
 
     /** Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. */
-    fun waiting(): Boolean = linked() && takes().any { TakeVideo.hasPieces(it) && !Receipts.whole(it) }
+    fun waiting(): Boolean = linked() && takes().any(::toSend)
+
+    private fun toSend(take: File) =
+        !Receipts.whole(take) && (TakeVideo.hasPieces(take) || Receipts.again(take))
 
     /** Heure de la dernière prise encore à envoyer. */
-    fun lastWaiting(): LocalDateTime? = takes().filter { TakeVideo.hasPieces(it) && !Receipts.whole(it) }
+    fun lastWaiting(): LocalDateTime? = takes().filter(::toSend)
         .mapNotNull { Names.dateOf(it.name) }.maxOrNull()
 
     private fun listed(take: File): List<Piece> = Manifest.read(take, journal)?.pieces().orEmpty()
@@ -120,7 +123,7 @@ class Library(
 
     private fun where(take: File) = when {
         Receipts.whole(take) -> Whereabouts.SAFE
-        linked() && TakeVideo.hasPieces(take) -> Whereabouts.WAITING
+        linked() && toSend(take) -> Whereabouts.WAITING
         else -> Whereabouts.PHONE_ONLY
     }
 

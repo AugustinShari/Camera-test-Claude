@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.app.Application
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Sending
 import org.temoin.essai.take.Library
 import org.temoin.essai.take.TakeController
@@ -25,7 +26,7 @@ class TemoinApp : Application() {
         facts.lastEnds().forEach(diagnostics::noteEnd)
         diagnostics.begin(null, facts.header())
         val prises = File(filesDir, "prises")
-        sending = Sending(this, prises, diagnostics).apply { start() }
+        sending = Sending(this, prises, diagnostics) { MissingNotice.show(this, it) }.apply { start() }
         val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::linked)
         takes = TakeController(this, diagnostics, facts, library, sending)
     }

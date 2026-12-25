@@ -175,6 +175,60 @@ class RealComputerTest {
         assertTrue("${bench.notes}", bench.notes.isEmpty())
     }
 
+    private suspend fun whole(): Bench.Filming {
+        val t = bench.take()
+        repeat(2) { t.piece() }
+        t.list.finish()
+        sender.poke()
+        until("prise entière") { t.dir.name in sender.state.value.arrived }
+        return t
+    }
+
+    /** Supprimée sur l'ordinateur : le téléphone l'apprend une fois, puis « Renvoyer » la fait repartir en entier. */
+    @Test fun aVideoDeletedThereCanBeSentAgain() = runBlocking {
+        val t = whole()
+        val name = t.dir.name
+        assertEquals("toujours là", emptyList<String>(), sender.missing())
+        t.dir.resolve(Names.PIECES_DIR).deleteRecursively()
+        t.dir.resolve(Names.video(name)).writeBytes(ByteArray(300_000) { it.toByte() })
+        bench.there(name, "").deleteRecursively()
+        assertEquals(listOf(name), sender.missing())
+        assertEquals("dit une seule fois", emptyList<String>(), sender.missing())
+        assertFalse(Receipts.whole(t.dir))
+        assertTrue(sender.again(name, "Témoin essai"))
+        until("renvoyée") { Receipts.whole(t.dir) }
+        assertFalse(Receipts.again(t.dir))
+        assertEquals(300_000L, bench.there(name, "$name.mp4").length())
+        assertTrue("rien mis à part : ${bench.log}", bench.clean(name))
+    }
+
+    /** Dossier vidé pendant la prise : ce qui avait été confirmé avant repart, « à l'abri » ne ment pas. */
+    @Test fun aFolderEmptiedMidwayIsFilledAgain() = runBlocking {
+        val t = bench.take()
+        sender.expect(t.dir.name)
+        sender.follow(t.dir, t.list)
+        repeat(2) { t.piece() }
+        sender.poke()
+        until("deux morceaux") { sender.state.value.safeUntilMs == 4_000L }
+        bench.there(t.dir.name, "").deleteRecursively()
+        t.piece()
+        t.list.finish()
+        sender.poke()
+        until("prise entière") { t.dir.name in sender.state.value.arrived }
+        for (n in 1..3) assertTrue("$n", bench.there(t.dir.name, "morceaux/${Names.piece(n)}").exists())
+    }
+
+    /** « Je ne l'ai plus » : noté là-bas, sans rien y effacer ni y créer. */
+    @Test fun tellingItIsGoneDeletesNothing() = runBlocking {
+        val t = whole()
+        val before = bench.there(t.dir.name, "morceaux").list()!!.size
+        assertTrue(sender.tellGone(t.dir.name))
+        assertTrue(bench.there(t.dir.name, "retiree-du-telephone.txt").exists())
+        assertEquals(before, bench.there(t.dir.name, "morceaux").list()!!.size)
+        assertTrue(sender.tellGone("2026-01-01_00-00-00_abcdefgh"))
+        assertFalse(bench.there("2026-01-01_00-00-00_abcdefgh", "").exists())
+    }
+
     /** Un faux ordinateur est refusé et ne reçoit rien. */
     @Test fun anImpostorNeverReceivesAnything() = runBlocking {
         val code = bench.code()

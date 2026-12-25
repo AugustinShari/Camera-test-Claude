@@ -148,8 +148,11 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
             Text(keyError ?: "La clé reste en mémoire jusqu'à la fermeture du logiciel ; elle n'est jamais enregistrée sur cet ordinateur.", fontSize = 13.sp, color = if (keyError != null) Rec else Color.Unspecified)
         } }
         if (recordings.isEmpty()) Card { Text("Aucun enregistrement pour l'instant. Reliez un téléphone, puis filmez : la vidéo apparaîtra ici toute seule.", Modifier.fillMaxWidth().padding(20.dp)) }
+        var chosen by remember { mutableStateOf(setOf<String>()) }
+        val free = recordings.filter { app.assembler.deletable(it) }; val picked = free.filter { it.name in chosen }
+        if (recordings.isNotEmpty()) DeleteBar(app, free, picked) { chosen = it }
         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(recordings, key = { it.name }) { r -> RecordingCard(r, onNow = { app.assembler.now(r.name) }, onReport = { done ->
+            items(recordings, key = { it.name }) { r -> RecordingCard(r, r.name in chosen, app.assembler.deletable(r), { chosen = if (it) chosen + r.name else chosen - r.name }, onNow = { app.assembler.now(r.name) }, onReport = { done ->
                 scope.launch {
                     done("Vérification…")
                     done(runCatching { withContext(Dispatchers.IO) {
@@ -164,7 +167,7 @@ internal fun RecordingsTab(app: AppState, recordings: List<Assembler.Recording>)
 }
 
 @Composable
-private fun RecordingCard(r: Assembler.Recording, onNow: () -> Unit, onReport: ((String) -> Unit) -> Unit) {
+private fun RecordingCard(r: Assembler.Recording, picked: Boolean, free: Boolean, onPick: (Boolean) -> Unit, onNow: () -> Unit, onReport: ((String) -> Unit) -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
     val (label, color) = when (r.state) {
         Assembler.State.RECEIVING -> "Réception en cours" to Warn
@@ -178,6 +181,7 @@ private fun RecordingCard(r: Assembler.Recording, onNow: () -> Unit, onReport: (
     }
     Card { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Checkbox(picked, onPick, enabled = free)
             Text(niceName(r.name), fontWeight = FontWeight.Bold, fontSize = 17.sp)
             if (r.durationMs > 0) Text(Assembler.span(r.durationMs), fontSize = 14.sp)
             Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)

@@ -162,6 +162,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         const val JOURNAL = "journal-reception.txt"
         const val END_MARK = "fin de prise"
         const val OTHER = ".autre-version-"
+        /** Déposé par le téléphone quand il n'a plus cette vidéo : la copie d'ici est la seule connue. */
+        const val GONE = "retiree-du-telephone.txt"
         private const val TMP = ".reception"
         /** Large : c'est le portier ([Gate]) qui limite les connexions, appareil par appareil. */
         private const val MAX_CONNECTIONS = 1000
@@ -335,7 +337,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         // Nom d'une prise tel que l'app l'écrit : un autre (« … - camera avant ») ferait passer une vidéo pour la suite d'une vraie prise.
         if (rel.size >= 2 && !(file && rel.size == 2) && !rel[1].matches(SESSION)) return false
         if (rel.size >= 3 && !(file && rel.size == 3) && rel[2] !in SUBS) return false
-        return if (!file) rel.size <= 3 else when (rel.size) { 4 -> rel[3].matches(PIECE); 3 -> rel[2].matches(FILE); 2 -> rel[1] == "test-connexion.txt"; else -> false }
+        return if (!file) rel.size <= 3 else when (rel.size) { 4 -> rel[3].matches(PIECE); 3 -> rel[2].matches(FILE) || rel[2] == GONE; 2 -> rel[1] == "test-connexion.txt"; else -> false }
     }
 
     internal var silenceS = SILENCE_S
@@ -368,6 +370,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             "HEAD", "OPTIONS" -> {
                 // Le téléphone demande des nouvelles : lui dire si c'est la peine d'envoyer.
                 if (generateSequence(folder) { it.parentFile }.firstOrNull { it.exists() }.let { it != null && it.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024 }) ex.responseHeaders.add("X-Temoin-Disque", "plein")
+                // « Cette prise est-elle toujours là ? » Son nom se termine par un tirage au sort : qui ne l'a pas filmée ne peut pas le demander.
+                if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION) && File(folder, ROOT).isDirectory) ex.responseHeaders.add("X-Temoin-Prise", if (f.isDirectory) "gardee" else "absente")
                 ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1)
             }
             "PROPFIND" -> {
@@ -406,6 +410,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     private fun receive(ex: HttpExchange, f: File, w: Work?): Int {
         val length = ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 } ?: return 411
         val shape = if (f.name.endsWith(".json")) Manifests() else null
+        if (f.name == GONE && length > 1000) return 413
         if (length > (if (shape != null) Manifests.MAX_BYTES else if (f.name.endsWith(".tsr")) 1L shl 20 else Long.MAX_VALUE)) return 413
         if (f.parentFile.usableSpace - length < SPACE_RESERVE) {
             if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
@@ -433,7 +438,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
      * gardé à côté : un téléphone volé, qui connaît le mot de passe, ne peut ni effacer ni réécrire ce qu'il a déjà envoyé.
      */
     private fun publish(f: File, tmp: File, sha: ByteArray, bytes: Long, from: String): Int {
-        val test = f.name == "test-connexion.txt"
+        val test = f.name == "test-connexion.txt" || f.name == GONE
         val manifest = f.name.startsWith("manifest") && f.name.endsWith(".json")
         var code = 201; var why = ""; var dst = f
         fun aside() = File(f.parentFile, "${f.name}$OTHER${java.text.SimpleDateFormat("yyyyMMdd-HHmmss-SSS", java.util.Locale.ROOT).format(Date())}")

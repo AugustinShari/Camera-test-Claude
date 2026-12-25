@@ -88,7 +88,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onLink: () -> Uni
 private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> Unit) {
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
-    val videos by produceState<List<Video>?>(null, shelter.arrived, shelter.link == null, window.deletions) {
+    val videos by produceState<List<Video>?>(null, shelter.arrived, shelter.link == null, window.changes) {
         value = withContext(Dispatchers.IO) { library.videos() }
     }
     val actions = VideoActions(
@@ -96,6 +96,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         play = onPlay,
         share = window::shareVideo,
         delete = window::delete,
+        sendAgain = window::sendAgain.takeIf { shelter.link != null },
         shareDiagnostic = { window.shareDiagnostic(it.take) },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
     )

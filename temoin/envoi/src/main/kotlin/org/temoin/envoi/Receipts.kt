@@ -28,11 +28,25 @@ class Receipts(take: File, private val computer: String, private val journal: Jo
         }
     }
 
+    /** L'ordinateur n'a plus cette prise : rien de ce qu'il avait confirmé ne compte encore. */
+    fun forget() {
+        kept.clear()
+        val others = lines(file.parentFile!!).filterNot { it.startsWith("$computer\t") }
+        try {
+            if (others.isEmpty()) file.delete() else file.writeText(others.joinToString("\n", postfix = "\n"))
+        } catch (e: IOException) {
+            journal.note("envoi", "anciennes confirmations non effacées", e)
+        }
+    }
+
     companion object {
         private const val NAME = "arrivees.txt"
 
         /** Tout est arrivé, liste finie comprise. */
         const val WHOLE = "tout"
+
+        /** La personne a demandé de la renvoyer, et ce n'est pas fini. */
+        fun again(take: File): Boolean = File(take, Shipment.AGAIN).exists()
 
         /** Cette prise est-elle en entier sur un ordinateur de la personne ? */
         fun whole(take: File): Boolean = lines(take).any { it.endsWith("\t$WHOLE") }

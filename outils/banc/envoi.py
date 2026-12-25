@@ -121,6 +121,18 @@ def arrivee(nom, prise, minimum):
     constat(f"{nom} : rien n'a été mis à part par l'ordinateur {autres}", not autres)
 
 
+def renvoyer():
+    """La dernière vidéo disparaît de l'ordinateur, morceaux compris, comme par le bouton « Supprimer » du logiciel."""
+    import shutil
+    prise = prises()[-1]; v = f'{PC}/reception/Videos/{prise}.mp4'; avant = flux(v)
+    shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(v); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
+    avis = []
+    bon = essai('sendAgainWhatTheComputerLost', {'AVERTI': lambda: avis.append(adb('shell', 'dumpsys notification --noredact', ok=False))}, nom='renvoyer')
+    constat("vidéo disparue de l'ordinateur : le téléphone le voit à l'ouverture et la renvoie", bon)
+    constat('vidéo disparue : une notification le dit', avis and "plus sur votre ordinateur" in avis[0])
+    e = etat(prise, 'COMPLETE'); constat(f"vidéo renvoyée : de nouveau complète sur l'ordinateur ({e.get('etat')}), identique", e.get('etat') == 'COMPLETE' and flux(v) == avant)
+
+
 def supprimer():
     """Deux vidéos à l'abri sont supprimées du téléphone : d'abord refusé, puis avec le code. L'ordinateur garde les siennes."""
     videos = lambda: sorted(glob.glob(f'{PC}/reception/Videos/*.mp4')); avant = videos()
@@ -180,7 +192,10 @@ def derouler(code):
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6)
-    supprimer(); redemarre(); recuperer(); eteint()
+    renvoyer(); supprimees = prises(); supprimer(); redemarre()
+    dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]
+    constat(f"l'ordinateur sait que le téléphone n'a plus les {len(supprimees)} vidéos supprimées ({len(dits)} annoncées)", dits == supprimees)
+    recuperer(); eteint()
 
 
 def main():

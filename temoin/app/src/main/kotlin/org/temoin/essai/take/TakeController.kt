@@ -218,10 +218,14 @@ class TakeController(
 
     /** Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Renvoie combien n'y sont plus. */
     fun delete(takes: List<String>): Int {
-        val done = takes.filter { it != current?.name }.count(library::delete)
+        val done = takes.filter { it != current?.name && library.delete(it) }
+        if (sending.linked) sending.removedHere(done)
         planCatchUp()
-        return done
+        return done.size
     }
+
+    /** « Renvoyer » : part maintenant, ou dès que l'ordinateur répondra, Témoin fermé compris. */
+    fun sendAgain(take: String): Boolean = sending.again(take, library.app).also { planCatchUp() }
 
     /** Le message de fin a été vu. */
     fun seen() = change(TakeEvent.Seen)

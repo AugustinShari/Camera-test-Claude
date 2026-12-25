@@ -83,6 +83,22 @@ class StageTwoTest {
         Thread.sleep(8_000)
     }
 
+    /** L'ordinateur n'a plus la dernière vidéo : le téléphone le dit à l'ouverture, puis la renvoie. */
+    @Test fun sendAgainWhatTheComputerLost() {
+        phone.need(By.text("Mes vidéos")).click()
+        val again = phone.need(By.text("Renvoyer sur mon ordinateur"), 30_000)
+        phone.photo("15-renvoyer")
+        phone.ask("AVERTI")
+        Thread.sleep(3_000)
+        again.click()
+        val limit = System.currentTimeMillis() + 60_000
+        while (phone.sees(By.textStartsWith("Sur ce téléphone")) && System.currentTimeMillis() < limit)
+            Thread.sleep(300)
+        phone.photo("16-renvoyee")
+        phone.need(By.text("À l'abri sur mon ordinateur"))
+        assertTrue("plus rien à renvoyer", !phone.sees(By.textStartsWith("Sur ce téléphone")))
+    }
+
     /** Supprimer : rien ne part sans le code du téléphone, puis une vidéo, puis toutes. Code posé : 1234. */
     @Test fun deleteOnlyWithTheCode() {
         val prises = File(phone.app.filesDir, "prises")

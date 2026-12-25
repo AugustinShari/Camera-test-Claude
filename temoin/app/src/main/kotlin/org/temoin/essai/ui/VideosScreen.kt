@@ -47,6 +47,8 @@ class VideoActions(
     val share: (Video) -> Unit = {},
     val shareDiagnostic: (Video) -> Unit = {},
     val delete: (List<Video>) -> Unit = {},
+    /** Null : aucun ordinateur relié. */
+    val sendAgain: ((Video) -> Unit)? = null,
     val picture: suspend (Video) -> Bitmap? = { null },
 )
 
@@ -98,6 +100,9 @@ private fun VideoCard(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
         SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
+    }
+    if (video.where == Whereabouts.PHONE_ONLY) actions.sendAgain?.let { send ->
+        SecondButton(stringResource(R.string.send_again), Modifier.fillMaxWidth()) { send(video) }
     }
     SecondButton(stringResource(R.string.delete), Modifier.fillMaxWidth(), onDelete)
 }

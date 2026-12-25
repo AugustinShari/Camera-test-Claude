@@ -72,6 +72,23 @@ class AssemblerTest {
     private fun later(min: Long) { now += min * 60_000 }
     private fun original(kind: String) = (1..N).flatMap { images(File(media, "$kind/seg_%06d.mp4".format(it))) }
 
+    /** Supprimée : vidéo, morceaux et rapport partent ensemble, sinon elle se referait. Les autres fichiers restent. */
+    @Test fun aDeletedRecordingNeverComesBack() {
+        put("hd", 1..N); assertEquals(Assembler.State.COMPLETE, run().state)
+        val mine = File(box, "Videos/vacances.mp4").apply { writeText("à moi") }
+        val bin = ArrayList<String>()
+        assertEquals("corbeille refusée : tout reste", true, asm.delete(s) { false } != null && dir.isDirectory && File(box, "Videos/$s.mp4").isFile)
+        assertEquals(null, asm.delete(s) { bin += it.name; it.deleteRecursively() })
+        assertEquals(listOf("$s.mp4", s), bin)
+        assertEquals(listOf("vacances.mp4"), videos); assertTrue(mine.isFile); assertTrue(asm.recordings.isEmpty())
+        assertEquals(null, asm.process(s))
+    }
+
+    @Test fun aRecordingStillArrivingCannotBeDeleted() {
+        put("hd", 1..3, listed = 3, finished = false); assertEquals(Assembler.State.RECEIVING, run().state)
+        assertTrue(asm.delete(s) { it.deleteRecursively() } != null); assertTrue(dir.isDirectory)
+    }
+
     @Test fun finishedRecordingBecomesOneIdenticalVideo() {
         put("hd", 1..N)
         val r = run()

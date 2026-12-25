@@ -27,7 +27,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Temoin"
-            packageVersion = "1.3.1"
+            packageVersion = "1.4.0"
             description = "Témoin : réception, vérification et déchiffrement des vidéos"
             vendor = "Projet Témoin (open source, MPL-2.0)"
             licenseFile.set(rootProject.file("LICENSE"))

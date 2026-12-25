@@ -63,5 +63,13 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 - « À l'abri jusqu'à 01:12 » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
 - « À l'abri », pour une vidéo finie : tous les morceaux et la liste finie ont été confirmés. Alors seulement, les morceaux sont supprimés du téléphone ; la vidéo y reste.
 
-## 8. Ce que le téléphone garde de l'ordinateur
+## 8. Supprimer (logiciel d'ordinateur 1.4.0 et suivants)
+Un ancien logiciel ne connaît pas ces demandes : rien ne casse, le téléphone n'apprend simplement rien.
+
+- **« Cette vidéo est-elle toujours là ? »** `HEAD Temoin/<prise>/` → en-tête `X-Temoin-Prise: gardee` ou `absente`. Sans en-tête : inconnu, rien ne change. Demandé à l'ouverture de Témoin seulement, et seulement pour les vidéos encore sur le téléphone et arrivées sur **cet** ordinateur. Un téléphone volé n'apprend donc rien sur les autres : leur nom finit par 8 caractères tirés au sort.
+- **« Je ne l'ai plus. »** `PUT Temoin/<prise>/retiree-du-telephone.txt`. L'ordinateur avertit alors que sa copie est la seule connue. Menti par un voleur, cela ne fait que renforcer un avertissement. Rien n'est effacé à distance, jamais.
+- **« Renvoyer. »** Les morceaux n'existent plus : la liste finie, avec `complete` (`file`, `bytes`, `durationMs`, `sha256`), puis `Temoin/<prise>/<prise>.mp4`. Accepté seulement si l'ordinateur n'a aucun morceau de cette prise.
+- Dossier d'une prise recréé alors que des morceaux avaient été confirmés : ces confirmations ne valent plus rien, tout repart.
+
+## 9. Ce que le téléphone garde de l'ordinateur
 Le code, dans l'espace privé de l'application, hors de toute sauvegarde. Il permet d'ajouter des vidéos, jamais d'en lire, d'en modifier ni d'en effacer.

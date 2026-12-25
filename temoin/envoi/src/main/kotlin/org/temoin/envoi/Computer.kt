@@ -88,7 +88,11 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
             if (folder in folders) continue
             val a = route.on { base ->
                 client.newCall(request(base, "$folder/").method("MKCOL", null).build())
-                    .reply { r -> r.answer(r.code == 201 || r.code == 405) } // 405 : il existe déjà
+                    .reply { r ->
+                        val take = folder.count { it == '/' } == 1
+                        if (r.code == 201 && take) created = folder.substringAfter('/') to created.second + 1
+                        r.answer(r.code == 201 || r.code == 405) // 405 : il existe déjà
+                    }
             }
             if (a != Answer.Kept) return a
             folders += folder
@@ -96,7 +100,32 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         return Answer.Kept
     }
 
+    /** Dernière prise dont le dossier a été créé là-bas (elle est nouvelle, ou tout y a disparu), et leur nombre. */
+    @Volatile internal var created: Pair<String, Int> = "" to 0
+        private set
+
+    /** L'ordinateur a-t-il encore cette prise ? Null : il ne sait pas répondre, ou n'a pas répondu. */
+    suspend fun holds(take: String): Boolean? {
+        var found: Boolean? = null
+        val a = route.on { base ->
+            asker.newCall(request(base, "$ROOT/$take/").head().build()).reply { r ->
+                found = when (r.take) {
+                    "gardee" -> true
+                    "absente" -> false
+                    else -> null // logiciel d'avant la version 1.4.0
+                }
+                r.answer(r.code == 200)
+            }
+        }
+        return if (a == Answer.Kept) found else null
+    }
+
+    /** « Ce téléphone n'a plus cette prise. » Ne crée aucun dossier : sans la prise là-bas, il n'y a rien à dire. */
+    suspend fun tellGone(take: String): Answer = put("$ROOT/$take/$GONE", Content.of(ByteArray(0)))
+
     companion object {
+        private const val GONE = "retiree-du-telephone.txt"
+
         /** Seul dossier de l'ordinateur où le téléphone peut écrire. */
         const val ROOT = "Temoin"
         private const val TEST_FILE = "test-connexion.txt"

@@ -53,6 +53,12 @@
     <string name="video_safe">À l\'abri sur mon ordinateur</string>
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
     <string name="video_here">Sur ce téléphone seulement</string>
+    <plurals name="missing">
+        <item quantity="one">%d vidéo n\'est plus sur votre ordinateur</item>
+        <item quantity="other">%d vidéos ne sont plus sur votre ordinateur</item>
+    </plurals>
+    <string name="missing_text">Il n\'en reste que la copie de ce téléphone. Mes vidéos permet de la renvoyer.</string>
+    <string name="send_again">Renvoyer sur mon ordinateur</string>
     <string name="delete">Supprimer du téléphone</string>
     <string name="delete_all">Tout supprimer</string>
     <string name="delete_one_title">Supprimer cette vidéo ?</string>

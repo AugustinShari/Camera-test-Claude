@@ -16,6 +16,7 @@ internal class Shipment(
     private val dir: File, val list: Manifest, private val receipts: Receipts, private val aside: SetAside,
     private val now: () -> Long,
 ) {
+    private val again = File(dir, AGAIN)
     private var listAt = 0L
     private var listBytes = 0L
 
@@ -33,6 +34,7 @@ internal class Shipment(
 
     /** Ce qui peut partir, dans l'ordre : la liste si elle est en retard, puis les morceaux, anciens d'abord. */
     private fun waiting(): Sequence<Parcel> {
+        if (again.exists()) return wholeAgain()
         safeUntilUs()
         val pieces = list.pieces()
         val files = pieces.asSequence().drop(sure).filter { !receipts.has(it.name) }.map(::file).filter { it.exists() }
@@ -41,6 +43,23 @@ internal class Shipment(
             listParcel(pieces)?.let { yield(it) }
             for (f in files) yield(parcel(f.name, "${Names.PIECES_DIR}/${f.name}", Content.of(f), f.name))
         }
+    }
+
+    /** « Renvoyer » : les morceaux n'existent plus, la vidéo entière part d'un bloc, après sa liste. */
+    private fun wholeAgain(): Sequence<Parcel> = sequence {
+        val video = File(dir, Names.video(dir.name))
+        if (!video.exists()) return@sequence
+        if (!receipts.has(LIST_AGAIN)) {
+            yield(parcel(Manifest.NAME, Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
+        }
+        if (!receipts.has(video.name)) yield(parcel(video.name, video.name, Content.of(video), video.name))
+    }
+
+    /** Le dossier de cette prise vient d'être recréé là-bas : les confirmations d'avant ne valent plus rien. */
+    fun lost() {
+        receipts.forget()
+        sure = 0
+        listAt = 0
     }
 
     fun next(): Parcel? = waiting().firstOrNull { aside.ready(it.path) }
@@ -67,14 +86,23 @@ internal class Shipment(
             listAt = now()
             listBytes = p.content.size
         }
+        if (again.exists()) {
+            if (!receipts.has(LIST_AGAIN) || !receipts.has(Names.video(dir.name))) return
+            receipts.add(Receipts.WHOLE)
+            again.delete()
+            return
+        }
         val pieces = list.pieces()
         if (list.finished && receipts.has("${Manifest.NAME} ${pieces.size} fin") &&
             pieces.all { receipts.has(it.name) }) receipts.add(Receipts.WHOLE)
     }
 
-    private companion object {
-        const val LIST_EVERY_MS = 4_000L
-        const val LIST_BYTES_PER_MS = 5L
+    companion object {
+        /** Présent dans le dossier d'une prise que la personne a demandé de renvoyer. */
+        const val AGAIN = "a-renvoyer"
+        private const val LIST_AGAIN = "liste entière"
+        private const val LIST_EVERY_MS = 4_000L
+        private const val LIST_BYTES_PER_MS = 5L
     }
 }
 
@@ -127,6 +155,32 @@ class Outbox(
 
     private fun takes() = root.listFiles { f -> f.isDirectory && f.name !in settled && Names.dateOf(f.name) != null }
         .orEmpty().sortedByDescending { it.name }
+
+    /** Prises entières sur cet ordinateur, d'après ses confirmations, et encore sur ce téléphone. */
+    fun arrivedHere(): List<String> = root.listFiles { f -> f.isDirectory && Names.dateOf(f.name) != null }.orEmpty()
+        .filter { Receipts(it, computer, journal).has(Receipts.WHOLE) }.map { it.name }
+
+    /** L'ordinateur dit ne plus avoir cette prise. */
+    @Synchronized
+    fun gone(take: String) {
+        Receipts(File(root, take), computer, journal).forget()
+        known -= take
+        settled -= take
+    }
+
+    /** « Renvoyer » : la prise repart en entier. Faux si sa vidéo ne se lit pas. */
+    @Synchronized
+    fun again(take: String, app: String): Boolean {
+        val dir = File(root, take)
+        if (!File(dir, Names.video(take)).exists()) return false
+        if (Manifest.read(dir, journal) == null) Manifest.close(dir, app, journal) { 0 } // prise d'avant les listes
+        gone(take)
+        return File(dir, Shipment.AGAIN).let { it.exists() || it.createNewFile() }
+    }
+
+    /** Le dossier de cette prise a été recréé là-bas en cours d'envoi. */
+    @Synchronized
+    fun recreated(take: String) { known[take]?.lost() }
 
     /** Note la réponse de l'ordinateur. Vrai si la prise entière vient d'arriver. */
     @Synchronized

@@ -88,6 +88,14 @@ class Manifest private constructor(
             if (finishedAt > 0) put("finishedAtMs", finishedAt)
         }.toString().toByteArray()
 
+    /** Liste d'une prise finie dont il ne reste que la vidéo entière : l'ordinateur la prendra telle quelle. */
+    @Synchronized
+    fun bytesWithWhole(video: File): ByteArray {
+        val whole = JSONObject().put("file", video.name).put("bytes", video.length())
+            .put("durationMs", (listed.lastOrNull()?.endUs ?: 0) / 1000).put("sha256", sha256(video).hex())
+        return JSONObject(bytes().decodeToString()).put("complete", JSONArray().put(whole)).toString().toByteArray()
+    }
+
     /** Écrit à côté, forcé sur le disque, puis renommé : batterie vide à cet instant, l'ancienne reste entière. */
     private fun write(): Boolean {
         val part = File(dir, "$NAME.part")
