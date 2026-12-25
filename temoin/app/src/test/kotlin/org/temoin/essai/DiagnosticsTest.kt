@@ -21,11 +21,13 @@ class DiagnosticsTest {
         val secrets = listOf(
             "192.168.1.20", "https://mon-pc.tail1.ts.net:8443/dossier", "fe80:0:0:0:1c2:3dff:fe4a:5b6c",
             "a4:83:e7:12:34:56", "personne@exemple.fr", "48.858370, 2.294481", "06 12 34 56 78", "+33 6 12 34 56 78",
-            "0612345678", "ssid=MaisonDupont", "password: hunter2")
+            "0612345678", "ssid=MaisonDupont", "password: hunter2",
+            "Unable to resolve host \"mon-pc.tail1.ts.net\"", "pc-salon.local")
         secrets.forEach { d.note("essai", "avant $it après", IllegalStateException("échec vers $it")) }
         val written = text()
         listOf(
             "192.168", "mon-pc", "fe80", "a4:83", "personne", "48.85", "2.294", "12 34 56", "0612", "Dupont", "hunter2",
+            "pc-salon",
         ).forEach { assertFalse("« $it » est dans le diagnostic", it in written) }
         assertEquals(secrets.size, Regex("avant .* après").findAll(written).count())
     }

@@ -1,0 +1,90 @@
+package org.temoin.essai
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.temoin.PairingCode
+
+/**
+ * Étape 2 comme la ferait une personne : relier l'ordinateur, filmer, voir la vidéo mise à l'abri pendant la prise. Le
+ * vrai logiciel d'ordinateur tourne à côté ; outils/banc/envoi.py le lance, coupe le réseau à la demande, puis compare.
+ */
+@RunWith(AndroidJUnit4::class)
+class StageTwoTest {
+    private val args = InstrumentationRegistry.getArguments()
+    private val phone = PhoneRobot(args.getString("nom") ?: "envoi")
+    private val safe = By.textStartsWith("À l'abri jusqu'à")
+
+    @Before fun open() = phone.open()
+
+    private fun film() {
+        phone.need(By.desc("Filmer")).click()
+        phone.need(safe, 30_000)
+    }
+
+    /** Pas de carré à viser devant une caméra virtuelle : l'écran du lecteur s'ouvre, puis le code est donné. */
+    @Test fun link() {
+        phone.need(By.text("Aucun ordinateur relié : rien ne sera envoyé"))
+        phone.need(By.text("Réglages")).click()
+        phone.need(By.text("Aucun ordinateur relié"))
+        phone.photo("1-sans-ordinateur")
+        phone.need(By.text("Relier mon ordinateur")).click()
+        phone.need(By.textStartsWith("Ouvrez Témoin sur l'ordinateur"))
+        Thread.sleep(4_000)
+        phone.photo("2-lecteur")
+        phone.device.pressBack()
+        phone.app.sending.link(checkNotNull(PairingCode.parse(checkNotNull(args.getString("code")))))
+        phone.need(By.text("Relié et joignable"))
+        phone.need(By.text("Vérifier")).click()
+        phone.need(By.text("Relié et joignable"))
+        phone.photo("3-relie")
+        phone.need(By.desc("Retour")).click()
+        phone.need(By.desc("Filmer"))
+        Thread.sleep(2_000)
+        phone.photo("4-pret")
+    }
+
+    @Test fun filmThroughCuts() {
+        film()
+        Thread.sleep(5_000)
+        phone.photo("5-a-l-abri")
+        phone.device.sleep()
+        Thread.sleep((args.getString("eteint") ?: "8").toLong() * 1000)
+        phone.wake()
+        phone.need(safe)
+        phone.photo("6-ecran-rallume")
+        phone.ask("COUPER")
+        phone.need(By.textStartsWith("L'ordinateur ne répond pas"), 40_000)
+        phone.photo("7-ordinateur-muet")
+        phone.ask("RETABLIR")
+        phone.need(safe, 40_000)
+        phone.ask("AVION")
+        phone.need(By.textStartsWith("Pas de réseau"), 40_000)
+        phone.photo("8-sans-reseau")
+        phone.ask("RETOUR")
+        phone.need(safe, 60_000)
+        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.need(By.text("Dernière vidéo : à l'abri"), 60_000)
+        phone.photo("9-fin")
+        phone.need(By.text("Mes vidéos")).click()
+        phone.need(By.text("À l'abri sur mon ordinateur"))
+        phone.photo("10-videos")
+    }
+
+    /** La fin de l'essai tue l'application en pleine prise. */
+    @Test fun killedWhileFilming() {
+        film()
+        Thread.sleep(8_000)
+    }
+
+    /** Filme jusqu'à ce que le banc d'essai éteigne le téléphone d'un coup. */
+    @Test fun filmUntilPowerIsCut() {
+        film()
+        phone.need(By.text("00:10"), 30_000)
+        phone.ask("DIX SECONDES")
+        Thread.sleep(300_000)
+    }
+}

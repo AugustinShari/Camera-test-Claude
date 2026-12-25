@@ -1,17 +1,10 @@
 package org.temoin.essai
 
-import android.Manifest
-import android.content.Intent
-import android.os.Build
 import android.os.SystemClock
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
-import androidx.test.uiautomator.Configurator
-import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,41 +18,19 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class StageOneTest {
-    private val tools = InstrumentationRegistry.getInstrumentation()
-    private val device = UiDevice.getInstance(tools)
     private val args = InstrumentationRegistry.getArguments()
     private val name = args.getString("nom") ?: "droit"
-
-    private fun need(what: BySelector, ms: Long = 15_000): UiObject2 {
-        val limit = SystemClock.uptimeMillis() + ms
-        while (SystemClock.uptimeMillis() < limit) {
-            // L'outil d'essai garde une copie périmée de l'écran : redonner ses réglages la vide.
-            tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
-            device.findObject(what)?.let { return it }
-            Thread.sleep(200)
-        }
-        photo("absent")
-        error("introuvable à l'écran : $what")
-    }
-
-    private fun photo(step: String) { device.executeShellCommand("screencap -p /data/local/tmp/essai/$name-$step.png") }
+    private val phone = PhoneRobot(name)
+    private val device = phone.device
+    private fun need(what: BySelector, ms: Long = 15_000) = phone.need(what, ms)
+    private fun photo(step: String) = phone.photo(step)
 
     @Before fun open() {
-        Configurator.getInstance().setWaitForIdleTimeout(0) // le compteur bouge : l'écran n'est jamais immobile
-        val app = tools.targetContext
-        listOfNotNull(
-            Manifest.permission.CAMERA, if (name == "muet") null else Manifest.permission.RECORD_AUDIO,
-            if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
-        ).forEach { tools.uiAutomation.grantRuntimePermission(app.packageName, it) }
-        device.wakeUp()
-        device.executeShellCommand("wm dismiss-keyguard")
-        val launch = checkNotNull(app.packageManager.getLaunchIntentForPackage(app.packageName))
-        app.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-        need(By.desc("Filmer"))
+        phone.open(microphone = name != "muet")
         if (args.getString("camera") == "avant") need(By.text("Avant")).click()
         Thread.sleep(3_000) // l'image de la caméra s'installe
         if (args.getString("tourner") == "oui") {
-            Log.i("TemoinEssai", "COUCHER") // temoin.py couche alors le téléphone, application ouverte
+            phone.ask("COUCHER") // temoin.py couche alors le téléphone, application ouverte
             val limit = SystemClock.uptimeMillis() + 15_000
             while (device.displayWidth < device.displayHeight && SystemClock.uptimeMillis() < limit) Thread.sleep(200)
             Thread.sleep(3_000)
@@ -82,8 +53,7 @@ class StageOneTest {
         photo("2-appui-court")
         device.sleep()
         Thread.sleep((args.getString("eteint") ?: "6").toLong() * 1000)
-        device.wakeUp()
-        device.executeShellCommand("wm dismiss-keyguard")
+        phone.wake()
         val stop = need(By.descStartsWith("Arrêter la vidéo"))
         Thread.sleep(3_000)
         assertEquals("sens gardé après l'écran de verrouillage", lying, device.displayWidth > device.displayHeight)

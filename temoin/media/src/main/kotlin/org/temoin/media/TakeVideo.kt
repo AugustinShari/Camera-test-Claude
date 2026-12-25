@@ -8,36 +8,48 @@ import java.io.IOException
 
 /**
  * Une prise = une seule vidéo. Les morceaux sont recollés sans rien réencoder, avec le même assemblage que
- * l'ordinateur ; ils ne sont supprimés qu'une fois la vidéo relue, ses images et ses sons comptés.
+ * l'ordinateur. La vidéo ne prend son nom qu'une fois entière.
  */
 object TakeVideo {
-    /** [pieces] vide : prise interrompue (téléphone éteint, application arrêtée), on prend ce qui est sur le disque. */
     fun assemble(take: File, pieces: List<Piece>, journal: Journal): File {
-        val dir = File(take, Names.PIECES_DIR)
-        val sources = if (pieces.isNotEmpty()) pieces.map { Mp4Join.Piece(it.file, it.startUs) } else onDisk(dir)
-        if (sources.isEmpty()) throw IOException("aucun morceau à assembler")
+        if (pieces.isEmpty()) throw IOException("aucun morceau à assembler")
         val began = System.nanoTime()
-        val made = Mp4Join.join(sources, File(take, Names.video(take.name)))
-        val video = made.first()
-        val before = sources.map { Mp4Join.probe(it.file) }
-        val after = Mp4Join.probe(video.file)
-        val images = before.sumOf { it.videoSamples }
-        val sounds = before.sumOf { it.audioSamples }
-        val whole = made.size == 1 && after.videoSamples == images && after.audioSamples == sounds
+        val made = Mp4Join.join(pieces.map { Mp4Join.Piece(it.file, it.startUs) }, video(take))
+        val first = made.first()
         journal.note(
             "assemblage",
-            "${sources.size} morceaux en ${(System.nanoTime() - began) / 1_000_000} ms : ${made.size} vidéo, " +
-                "${after.durationMs} ms, ${after.videoSamples} images sur $images, " +
-                "${after.audioSamples} sons sur $sounds, ${video.width}x${video.height}, " +
-                "${video.gaps} passages manquants " +
-                "(${video.gapMs} ms), ${video.file.length() / 1000} ko" + if (whole) "" else " : MORCEAUX GARDÉS",
+            "${pieces.size} morceaux en ${(System.nanoTime() - began) / 1_000_000} ms : ${made.size} vidéo, " +
+                "${first.durationMs} ms, ${first.width}x${first.height}, ${first.gaps} passages manquants " +
+                "(${first.gapMs} ms), ${first.file.length() / 1000} ko",
         )
-        if (whole) dir.deleteRecursively()
-        return video.file
+        return first.file
     }
 
-    fun hasPieces(take: File) = onDisk(File(take, Names.PIECES_DIR)).isNotEmpty()
+    /** Supprime les morceaux, seulement si la vidéo contient bien toutes leurs images et tous leurs sons. */
+    fun removePieces(take: File, pieces: List<Piece>, journal: Journal) {
+        val before = pieces.map { Mp4Join.probe(it.file) }
+        val after = Mp4Join.probe(video(take))
+        val images = before.sumOf { it.videoSamples }
+        val sounds = before.sumOf { it.audioSamples }
+        val whole = pieces.isNotEmpty() && after.videoSamples == images && after.audioSamples == sounds
+        journal.note(
+            "assemblage",
+            "${take.name} : ${after.videoSamples} images sur $images, ${after.audioSamples} sons sur $sounds, " +
+                if (whole) "morceaux supprimés" else "MORCEAUX GARDÉS",
+        )
+        if (whole) File(take, Names.PIECES_DIR).deleteRecursively()
+    }
 
-    private fun onDisk(dir: File) = dir.listFiles { f -> Names.isPiece(f.name) }.orEmpty().sortedBy { it.name }
-        .map { Mp4Join.Piece(it) }
+    fun hasPieces(take: File) =
+        File(take, Names.PIECES_DIR).listFiles { f -> Names.isPiece(f.name) }.orEmpty().isNotEmpty()
+
+    /** Durée d'un morceau, en microsecondes ; 0 s'il ne se lit pas. */
+    fun durationUs(piece: File, journal: Journal): Long = try {
+        Mp4Join.probe(piece).durationMs * 1000
+    } catch (e: Exception) { // coupé en pleine écriture par une extinction brutale
+        journal.note("reprise", "${piece.name} illisible", e)
+        0
+    }
+
+    private fun video(take: File) = File(take, Names.video(take.name))
 }

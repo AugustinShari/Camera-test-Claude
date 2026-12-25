@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,13 +20,19 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.temoin.capture.Facing
 import org.temoin.capture.Problem
+import org.temoin.envoi.Link
+import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
+import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
 import org.temoin.essai.ui.PermissionScreen
+import org.temoin.essai.ui.ScanScreen
+import org.temoin.essai.ui.Seen
+import org.temoin.essai.ui.SettingsActions
 import org.temoin.essai.ui.SettingsScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
@@ -49,8 +56,8 @@ class ScreensTest(private val sense: String, private val size: String) {
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/$sense-$name.png")
     }
 
-    private fun film(name: String, state: TakeState) = show(name) {
-        FilmScreen(state, Facing.BACK, Facing.entries, FilmActions()) {
+    private fun film(name: String, state: TakeState, shelter: Shelter = Shelter(null)) = show(name) {
+        FilmScreen(state, shelter, Facing.BACK, Facing.entries, FilmActions()) {
             Box(Modifier.fillMaxSize().background(Color(0xFF8FA3B5)))
         }
     }
@@ -58,16 +65,34 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun ready() = film("1-pret", TakeState.Ready)
     @Test fun starting() = film("2-demarrage", TakeState.Starting())
     @Test fun recording() = film("3-en-cours", TakeState.Recording(0))
+    @Test fun safe() = film("3-a-l-abri", TakeState.Recording(0), Shelter(Link.GOOD, safeUntilMs = 72_000))
+    @Test fun late() = film("3-en-retard", TakeState.Recording(-90_000), Shelter(Link.GOOD, safeUntilMs = 12_000))
+    @Test fun offline() = film("3-sans-reseau", TakeState.Recording(0), Shelter(Link.SILENT, online = false))
+    @Test fun readyLinked() = film("1-pret-relie", TakeState.Ready, Shelter(Link.GOOD))
+    @Test fun readySilent() = film("1-pret-muet", TakeState.Ready, Shelter(Link.SILENT))
+    @Test fun sending() = film("6-envoi", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", safeUntilMs = 9))
+    @Test fun arrived() = film("6-a-l-abri", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", arrived = setOf("a")))
     @Test fun trouble() = film("4-incident", TakeState.Recording(0, Problem.CAMERA_LOST))
     @Test fun finishing() = film("5-fin", TakeState.Finishing())
     @Test fun done() = film("6-terminee", TakeState.Done("a"))
     @Test fun failed() = film("7-echec", TakeState.Failed(Failure.CAMERA))
     @Test fun videos() = show("8-videos") {
         val at = LocalDateTime.of(2026, 12, 24, 14, 32)
-        val videos = listOf(Video("b", at, File("b"), 76_000), Video("a", at.minusHours(3), File("a"), 3_700_000))
+        val videos = listOf(
+            Video("c", at, File("c"), 76_000, Whereabouts.SAFE),
+            Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
+            Video("a", at.minusHours(30), File("a"), 3_700_000),
+        )
         VideosScreen(videos, VideoActions())
     }
-    @Test fun settings() = show("9-reglages") { SettingsScreen(BuildConfig.VERSION_NAME, {}, {}, {}) }
+    private fun settings(name: String, shelter: Shelter) = show(name) {
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, SettingsActions())
+    }
+    @Test fun settingsNone() = settings("9-reglages-sans", Shelter(null))
+    @Test fun settingsGood() = settings("9-reglages-relie", Shelter(Link.GOOD))
+    @Test fun settingsSilent() = settings("9-reglages-muet", Shelter(Link.SILENT))
+    @Test fun settingsStranger() = settings("9-reglages-autre", Shelter(Link.STRANGER))
+    @Test fun scan() = show("9-relier") { ScanScreen({}, {}) { seen -> LaunchedEffect(Unit) { seen(Seen.Wrong) } } }
     @Test fun diagnostic() = show("10-diagnostic") {
         DiagnosticScreen(List(40) { "15:00:0$it.120 | +$it.120 s | relevé | 300 images, 0 perdues" }) {}
     }

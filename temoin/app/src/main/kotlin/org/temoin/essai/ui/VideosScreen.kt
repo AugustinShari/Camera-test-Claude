@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
 import org.temoin.essai.take.Video
+import org.temoin.essai.take.Whereabouts
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -50,7 +51,7 @@ class VideoActions(
 /** Retrouver ses vidéos. [videos] null : lecture en cours. */
 @Composable
 fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
-    var open by remember(videos) { mutableStateOf(videos?.firstOrNull()?.take) }
+    var open by remember(videos?.firstOrNull()?.take) { mutableStateOf(videos?.firstOrNull()?.take) }
     Column(Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding()) {
         ScreenTitle(stringResource(R.string.videos), actions.back)
         if (videos?.isEmpty() == true) {
@@ -73,11 +74,7 @@ private fun VideoCard(video: Video, open: Boolean, onOpen: () -> Unit, actions: 
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(DATE.format(video.at), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(clockText(video.durationMs), color = Colors.Mute, fontSize = 16.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Clock, null, Modifier.size(20.dp), Colors.Wait)
-                val here = stringResource(R.string.video_here)
-                Text(here, color = Colors.Wait, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            }
+            Where(video.where)
         }
         if (!open) Icon(Icons.Next, null, Modifier.size(22.dp), Colors.Mute)
     }
@@ -87,6 +84,19 @@ private fun VideoCard(video: Video, open: Boolean, onOpen: () -> Unit, actions: 
         SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
         SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
     }
+}
+
+@Composable
+private fun Where(where: Whereabouts) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val safe = where == Whereabouts.SAFE
+    val color = if (safe) Colors.Good else Colors.Wait
+    val text = when (where) {
+        Whereabouts.SAFE -> R.string.video_safe
+        Whereabouts.WAITING -> R.string.video_waiting
+        Whereabouts.PHONE_ONLY -> R.string.video_here
+    }
+    Icon(if (safe) Icons.Shield else Icons.Clock, null, Modifier.size(20.dp), color)
+    Text(stringResource(text), color = color, fontSize = 16.sp, fontWeight = FontWeight.Medium)
 }
 
 @Composable

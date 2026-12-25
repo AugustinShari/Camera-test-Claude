@@ -59,6 +59,7 @@ kotlin {
 
 dependencies {
     implementation(project(":temoin:capture"))
+    implementation(project(":temoin:envoi"))
     val composeBom = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.17.0")
@@ -69,7 +70,14 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // Aperçu de la caméra dans tous les sens, sans déformation : le composant de Google plutôt qu'un calcul maison.
     implementation("androidx.camera.viewfinder:viewfinder-compose:1.7.0")
+    // Lecture du code QR de l'ordinateur : caméra de Google (CameraX) et ZXing, sans aucun service en ligne.
+    val camerax = "1.7.0"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")

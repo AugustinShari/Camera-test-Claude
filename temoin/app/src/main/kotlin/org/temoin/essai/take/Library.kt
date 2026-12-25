@@ -3,50 +3,95 @@ package org.temoin.essai.take
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import org.temoin.contrat.Journal
+import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
+import org.temoin.envoi.Receipts
 import org.temoin.media.Piece
 import org.temoin.media.TakeVideo
 import java.io.File
 import java.time.LocalDateTime
 
+/** Où se trouve une vidéo. */
+enum class Whereabouts { SAFE, WAITING, PHONE_ONLY }
+
 /** Une vidéo terminée. */
-data class Video(val take: String, val at: LocalDateTime, val file: File, val durationMs: Long)
+data class Video(
+    val take: String, val at: LocalDateTime, val file: File, val durationMs: Long,
+    val where: Whereabouts = Whereabouts.PHONE_ONLY,
+)
 
-/** Les vidéos de Témoin, et elles seules : un dossier par prise, dans l'espace privé de l'application. */
-class Library(private val root: File, private val journal: Journal) {
-    fun create(take: String): File = File(File(root, take), Names.PIECES_DIR).apply { mkdirs() }
+/**
+ * Les vidéos de Témoin, et elles seules : un dossier par prise, dans l'espace privé de l'application. Les morceaux
+ * restent jusqu'à leur arrivée sur l'ordinateur ; la vidéo, elle, reste toujours. [linked] : un ordinateur est relié.
+ */
+class Library(
+    private val root: File, private val app: String, private val journal: Journal, private val linked: () -> Boolean,
+) {
+    fun folder(take: String) = File(root, take)
 
-    fun finish(take: String, pieces: List<Piece>): File = TakeVideo.assemble(File(root, take), pieces, journal)
+    /** Prépare une prise : dossier des morceaux, et leur liste encore vide. */
+    fun create(take: String): Manifest {
+        pieces(folder(take)).mkdirs()
+        return Manifest.begin(folder(take), app, journal)
+    }
+
+    fun pieces(take: File) = File(take, Names.PIECES_DIR)
+
+    fun finish(take: String, pieces: List<Piece>): File = TakeVideo.assemble(folder(take), pieces, journal)
+
+    /** Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur s'il y en a un. */
+    @Synchronized
+    fun tidy(take: String) {
+        val dir = folder(take)
+        if (!video(dir).exists() || !TakeVideo.hasPieces(dir) || linked() && !Receipts.whole(dir)) return
+        try {
+            TakeVideo.removePieces(dir, listed(dir), journal)
+        } catch (e: Exception) { // illisible : tout est gardé
+            journal.note("assemblage", "$take : contrôle impossible, morceaux gardés", e)
+        }
+    }
 
     /** Rien n'a été filmé : ne pas laisser une prise vide, qui passerait pour une vraie. */
     fun discardEmpty(take: String) {
-        val dir = File(root, take)
+        val dir = folder(take)
         if (!TakeVideo.hasPieces(dir) && !video(dir).exists()) dir.deleteRecursively()
     }
 
-    /** Prises interrompues (téléphone éteint, application arrêtée) : leur vidéo est refaite avec ce qui a été gardé. */
+    /** Prises interrompues (téléphone éteint, application arrêtée) : liste refermée, vidéo refaite. */
     fun recover(filming: () -> String?) {
         for (dir in takes()) {
-            // Vidéo présente avec ses morceaux : application arrêtée avant leur contrôle, à refaire aussi.
-            val pieces = TakeVideo.hasPieces(dir)
-            if (!pieces && video(dir).exists() || dir.name == filming()) continue
-            if (!pieces) {
+            if (dir.name == filming()) continue
+            if (!TakeVideo.hasPieces(dir)) {
+                if (video(dir).exists()) continue
                 journal.note("reprise", "${dir.name} : rien n'avait été filmé")
                 dir.deleteRecursively()
                 continue
             }
             try {
-                TakeVideo.assemble(dir, emptyList(), journal)
-                journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
+                Manifest.close(dir, app, journal) { TakeVideo.durationUs(it, journal) }
+                if (!video(dir).exists()) {
+                    TakeVideo.assemble(dir, listed(dir), journal)
+                    journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
+                }
             } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
                 journal.note("reprise", "${dir.name} : vidéo pas encore refaite", e)
             }
+            tidy(dir.name)
         }
     }
 
+    private fun listed(take: File): List<Piece> = Manifest.read(take, journal)?.pieces().orEmpty()
+        .map { Piece(File(pieces(take), it.name), it.startUs, it.durationUs) }
+
     /** De la plus récente à la plus ancienne. */
     fun videos(): List<Video> = takes().filter { video(it).exists() }.sortedByDescending { it.name }
-        .map { Video(it.name, Names.dateOf(it.name)!!, video(it), duration(video(it))) }
+        .map { Video(it.name, Names.dateOf(it.name)!!, video(it), duration(video(it)), where(it)) }
+
+    private fun where(take: File) = when {
+        Receipts.whole(take) -> Whereabouts.SAFE
+        linked() && TakeVideo.hasPieces(take) -> Whereabouts.WAITING
+        else -> Whereabouts.PHONE_ONLY
+    }
 
     fun picture(video: Video): Bitmap? =
         read(video.file) { it.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320) }

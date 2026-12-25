@@ -16,7 +16,7 @@ import org.temoin.essai.BuildConfig
 import org.temoin.essai.MainActivity
 import org.temoin.essai.take.Video
 
-private enum class Place { FILM, VIDEOS, SETTINGS, DIAGNOSTIC }
+private enum class Place { FILM, VIDEOS, SETTINGS, SCAN, DIAGNOSTIC }
 
 /** Quel écran montrer. */
 @Composable
@@ -25,7 +25,7 @@ fun TemoinScreens(window: MainActivity) {
     var playing by remember { mutableStateOf<Video?>(null) }
     fun back() {
         if (playing != null) playing = null
-        else place = if (place == Place.DIAGNOSTIC) Place.SETTINGS else Place.FILM
+        else place = if (place == Place.DIAGNOSTIC || place == Place.SCAN) Place.SETTINGS else Place.FILM
     }
     BackHandler(place != Place.FILM, ::back)
     val video = playing
@@ -37,10 +37,11 @@ fun TemoinScreens(window: MainActivity) {
         }
         place == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
-        place == Place.SETTINGS ->
-            SettingsScreen(BuildConfig.VERSION_NAME, ::back, { window.shareDiagnostic(null) }) {
-                place = Place.DIAGNOSTIC
-            }
+        place == Place.SETTINGS -> Settings(window, ::back, { place = Place.SCAN }) { place = Place.DIAGNOSTIC }
+        place == Place.SCAN -> ScanScreen(::back, { code ->
+            window.link(code)
+            back()
+        }) { seen -> ScanCamera(window.app.diagnostics, seen) }
         else -> {
             val lines by produceState(emptyList<String>()) { value = window.readDiagnostic() }
             DiagnosticScreen(lines, ::back)
@@ -52,6 +53,7 @@ fun TemoinScreens(window: MainActivity) {
 private fun Film(window: MainActivity, onVideos: () -> Unit, onSettings: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
+    val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     var facing by rememberSaveable { mutableStateOf(Facing.BACK) }
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
     val camera = cameras.find { it.facing == facing } ?: cameras.firstOrNull()
@@ -63,15 +65,32 @@ private fun Film(window: MainActivity, onVideos: () -> Unit, onSettings: () -> U
         videos = onVideos,
         settings = onSettings,
     )
-    FilmScreen(state, camera?.facing ?: facing, cameras.map { it.facing }, actions) {
+    FilmScreen(state, shelter, camera?.facing ?: facing, cameras.map { it.facing }, actions) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
 }
 
 @Composable
+private fun Settings(window: MainActivity, onBack: () -> Unit, onLink: () -> Unit, onRead: () -> Unit) {
+    val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val actions = SettingsActions(
+        back = onBack,
+        link = onLink,
+        check = window::checkComputer,
+        unlink = window.app.sending::unlink,
+        share = { window.shareDiagnostic(null) },
+        read = onRead,
+    )
+    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, actions)
+}
+
+@Composable
 private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> Unit) {
     val library = window.app.takes.library
-    val videos by produceState<List<Video>?>(null) { value = withContext(Dispatchers.IO) { library.videos() } }
+    val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val videos by produceState<List<Video>?>(null, shelter.arrived, shelter.link == null) {
+        value = withContext(Dispatchers.IO) { library.videos() }
+    }
     val actions = VideoActions(
         back = onBack,
         play = onPlay,

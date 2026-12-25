@@ -12,9 +12,24 @@
     <string name="stop_short">La vidéo continue. Pour arrêter, gardez le doigt appuyé.</string>
     <string name="no_computer">Aucun ordinateur relié : rien ne sera envoyé</string>
     <string name="nothing_sent">Attention : rien n\'est envoyé</string>
+    <string name="sending_starts">L\'envoi commence…</string>
+    <string name="safe_until">À l\'abri jusqu\'à %1$s</string>
+    <string name="safe_no_sound">Sans son, à l\'abri jusqu\'à %1$s</string>
+    <string name="safe_late">Envoi en retard : à l\'abri jusqu\'à %1$s</string>
+    <string name="sending_offline">Pas de réseau : gardé sur ce téléphone, partira tout seul</string>
+    <string name="sending_silent">L\'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul</string>
+    <string name="sending_full">Ordinateur plein : gardé sur ce téléphone seulement</string>
+    <string name="before_offline">Pas de réseau : la vidéo attendra sur ce téléphone</string>
+    <string name="before_silent">L\'ordinateur ne répond pas : la vidéo attendra sur ce téléphone</string>
+    <string name="before_full">Ordinateur plein : faites-y de la place, sinon rien n\'arrivera</string>
+    <string name="before_password">L\'ordinateur refuse ce téléphone : reliez-le à nouveau dans Réglages</string>
+    <string name="before_stranger">Un autre appareil a pris la place de l\'ordinateur : rien ne lui sera envoyé</string>
     <string name="starting">La caméra démarre…</string>
     <string name="finishing">Fin de la vidéo : gardez le téléphone allumé</string>
     <string name="done">Dernière vidéo : gardée sur ce téléphone</string>
+    <string name="done_safe">Dernière vidéo : à l\'abri</string>
+    <string name="done_sending">Dernière vidéo : envoi en cours, gardez le téléphone allumé</string>
+    <string name="done_later">Dernière vidéo : gardée sur ce téléphone, l\'envoi reprendra</string>
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
     <string name="problem_camera">L\'image s\'est coupée : elle revient toute seule</string>
     <string name="problem_sound">Le son s\'est coupé : l\'image continue</string>
@@ -35,6 +50,8 @@
     <!-- Mes vidéos -->
     <string name="videos">Mes vidéos</string>
     <string name="videos_none">Aucune vidéo pour l\'instant.</string>
+    <string name="video_safe">À l\'abri sur mon ordinateur</string>
+    <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <string name="play">Lire</string>
     <string name="share_video">Partager la vidéo</string>
@@ -43,6 +60,29 @@
 
     <!-- Réglages -->
     <string name="settings">Réglages</string>
+    <string name="computer">Mon ordinateur</string>
+    <string name="computer_none">Aucun ordinateur relié</string>
+    <string name="computer_none_help">Vos vidéos restent sur ce téléphone. S\'il est perdu, elles le sont aussi.</string>
+    <string name="computer_checking">Vérification…</string>
+    <string name="computer_good">Relié et joignable</string>
+    <string name="computer_silent">Relié, mais il ne répond pas</string>
+    <string name="computer_silent_help">Allumez-le, ouvrez-y Témoin, et mettez ce téléphone sur le même Wi-Fi.</string>
+    <string name="computer_offline">Relié. Ce téléphone n\'a pas de réseau.</string>
+    <string name="computer_full">Relié, mais il est plein</string>
+    <string name="computer_full_help">Faites-y de la place : les vidéos attendent sur ce téléphone.</string>
+    <string name="computer_password">Il refuse ce téléphone</string>
+    <string name="computer_password_help">Retirez-le, puis reliez-le à nouveau.</string>
+    <string name="computer_stranger">Un autre appareil a pris sa place</string>
+    <string name="computer_stranger_help">Rien ne lui est envoyé. Ordinateur changé ? Retirez l\'ancien, puis reliez le nouveau.</string>
+    <string name="computer_link">Relier mon ordinateur</string>
+    <string name="computer_check">Vérifier</string>
+    <string name="computer_remove">Retirer</string>
+    <string name="computer_remove_text">Les prochaines vidéos resteront sur ce téléphone.</string>
+    <string name="computer_remove_yes">Retirer l\'ordinateur</string>
+    <string name="computer_remove_no">Garder</string>
+    <string name="scan_text">Ouvrez Témoin sur l\'ordinateur, puis visez le carré affiché.</string>
+    <string name="scan_wrong">Ce carré n\'est pas celui de Témoin.</string>
+    <string name="scan_failed">La caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
     <string name="diagnostic">Diagnostic</string>
     <string name="diagnostic_text">Il raconte ce que l\'application a fait. Il ne contient ni image, ni son, ni lieu. Rien ne part sans vous.</string>
     <string name="read_diagnostic">Lire avant de partager</string>
@@ -51,4 +91,5 @@
     <!-- Notification -->
     <string name="channel">Vidéo en cours</string>
     <string name="notification_recording">Vidéo en cours</string>
+    <string name="notification_sending">Envoi vers l\'ordinateur</string>
 </resources>

@@ -24,6 +24,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.temoin.PairingCode
 import org.temoin.capture.CameraInfo
 import org.temoin.essai.take.DeviceTilt
 import org.temoin.essai.take.TakeState
@@ -41,6 +42,10 @@ class MainActivity : ComponentActivity() {
     var cameraAllowed by mutableStateOf(false)
         private set
     var cameraRefused by mutableStateOf(false)
+        private set
+
+    /** « Vérifier » a été touché, et l'ordinateur n'a pas encore répondu. */
+    var checking by mutableStateOf(false)
         private set
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
@@ -79,6 +84,7 @@ class MainActivity : ComponentActivity() {
         cameraAllowed = allowed()
         tilt.start()
         app.takes.visible(true)
+        app.sending.visible(true)
         app.diagnostics.note("écran", "visible, sens ${turns()}")
     }
 
@@ -91,6 +97,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         tilt.stop()
         app.takes.visible(false)
+        app.sending.visible(false)
         app.diagnostics.note("écran", "quitté ou éteint")
         super.onStop()
     }
@@ -110,6 +117,23 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
     fun film(camera: CameraInfo) = app.takes.ask(camera, tilt.degrees(turns()))
+
+    fun link(code: PairingCode) {
+        app.sending.link(code)
+        checkComputer()
+    }
+
+    fun checkComputer() {
+        if (checking) return
+        checking = true
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { app.sending.check() }
+            } finally {
+                checking = false
+            }
+        }
+    }
 
     fun shareVideo(video: Video) = share(this, video.file, "video/mp4", getString(R.string.share_video))
 

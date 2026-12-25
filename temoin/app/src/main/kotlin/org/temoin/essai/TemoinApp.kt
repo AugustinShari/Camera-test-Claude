@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.app.Application
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.send.Sending
 import org.temoin.essai.take.Library
 import org.temoin.essai.take.TakeController
 import java.io.File
@@ -10,6 +11,8 @@ import java.io.File
 /** Assemble les pièces, une seule fois. */
 class TemoinApp : Application() {
     lateinit var diagnostics: Diagnostics
+        private set
+    lateinit var sending: Sending
         private set
     lateinit var takes: TakeController
         private set
@@ -21,7 +24,10 @@ class TemoinApp : Application() {
         recordCrashes()
         facts.lastEnds().forEach(diagnostics::noteEnd)
         diagnostics.begin(null, facts.header())
-        takes = TakeController(this, diagnostics, facts, Library(File(filesDir, "prises"), diagnostics))
+        val prises = File(filesDir, "prises")
+        sending = Sending(this, prises, diagnostics).apply { start() }
+        val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::linked)
+        takes = TakeController(this, diagnostics, facts, library, sending)
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

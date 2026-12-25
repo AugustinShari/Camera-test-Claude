@@ -140,9 +140,20 @@ class SegmentMuxerDeviceTest {
         info.set(0, images[0].data.size, T0 + 60_000_000, MediaCodec.BUFFER_FLAG_KEY_FRAME)
         if (!crash) m.writeVideo(ByteBuffer.wrap(images[0].data), info) // image en retard, après la fin
         val counts = pieces.map { count(it.file) }
-        val video = TakeVideo.assemble(take, if (crash) emptyList() else pieces, silent)
+        val used = if (crash) onDisk(dir) else pieces
+        val video = TakeVideo.assemble(take, used, silent)
+        TakeVideo.removePieces(take, used, silent)
         val left = take.walk().filter { it.isFile }.map { it.name }.toList()
         return Filmed(counts, count(video), rotationOf(video), left, lastImage(video))
+    }
+
+    /** Ce qu'une application tuée retrouve à l'ouverture suivante. */
+    private fun onDisk(dir: File): List<Piece> {
+        var at = 0L
+        return dir.listFiles { f -> Names.isPiece(f.name) }!!.sortedBy { it.name }.map { f ->
+            val length = TakeVideo.durationUs(f, silent)
+            Piece(f, at, length).also { at += length }
+        }
     }
 
     private fun check(r: Filmed) {

@@ -8,6 +8,7 @@ internal object Scrubber {
     private val rules = listOf(
         Regex("[a-zA-Z][a-zA-Z0-9+.-]*://\\S+") to "[adresse]",
         Regex("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+") to "[courriel]",
+        Regex("(?i)\\b[\\w-]+(\\.[\\w-]+)*\\.(ts\\.net|local|lan|home|internal)\\b") to "[adresse]",
         Regex("(?i)\\b[0-9a-f]{2}([:-][0-9a-f]{2}){5}\\b") to "[adresse]",
         Regex("(?<![\\d.])\\d{1,3}(\\.\\d{1,3}){3}(?![\\d.])") to "[adresse]",
         Regex("(?i)(?<![\\w:])([0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\\w:])") to "[adresse]",

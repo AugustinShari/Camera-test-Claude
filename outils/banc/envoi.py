@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Étape 2 sur un téléphone Android virtuel, relié au vrai logiciel d'ordinateur : relier, filmer avec le réseau coupé deux fois,
+application tuée en pleine prise, puis téléphone éteint d'un coup. Ce qui est arrivé sur l'ordinateur est comparé à ce qui a été filmé.
+
+usage : envoi.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
+        ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :desktop:classes
+Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
+"""
+import glob, json, os, re, subprocess, sys, threading, time
+from urllib.parse import unquote
+
+RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
+LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes écran éteint, une minute avant l'extinction
+ETEINT, AVANT_COUPURE = (165, 60) if LONG else (8, 25)
+APP, ICI, PC = 'org.temoin.essai', '/data/local/tmp/essai', f'{R}/pc'
+rates = []
+
+
+def sh(*c, timeout=180, ok=True):
+    q = subprocess.run(c, capture_output=True, text=True, timeout=timeout, errors='replace')
+    if ok and q.returncode: raise RuntimeError(f"{' '.join(c)[:120]} : {(q.stdout + q.stderr)[-600:]}")
+    return q.stdout.strip()
+
+
+def adb(*c, **k): return sh('adb', *c, **k)
+
+
+def lire(f):
+    try: return open(f, encoding='utf-8', errors='replace').read()
+    except OSError: return ''
+
+
+def constat(texte, bon):
+    print(('OK    ' if bon else 'RATÉ  ') + texte, flush=True)
+    if not bon: rates.append(texte)
+    return bon
+
+
+def logiciel():
+    """Démarre le logiciel d'ordinateur, sans fenêtre, et renvoie son code de liaison."""
+    cp = [l for l in sh(f'{RACINE}/gradlew', '-p', RACINE, '-q', ':desktop:cheminBanc', timeout=600).splitlines() if ':/' in l][-1]
+    log = open(f'{R}/ordinateur.log', 'w')
+    q = subprocess.Popen(['java', '-Xmx500m', '-cp', cp, 'org.temoin.desktop.MainKt', '--sans-fenetre', '--reglages', f'{PC}/reglages',
+                          '--dossier', f'{PC}/reception', '--code', '--attente', '20'], stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(300):
+        m = re.search(r'^temoin://\S+', lire(log.name), re.M)
+        if m: return q, m.group(0)
+        time.sleep(0.1)
+    raise RuntimeError('logiciel non démarré : ' + lire(log.name)[-600:])
+
+
+def couper(oui):
+    """Coupure muette : le téléphone garde son réseau, mais plus rien n'arrive de l'ordinateur ni n'y va."""
+    adb('shell', '; '.join(f'iptables -{"I" if oui else "D"} {c} -p tcp --{p} 8443 -j DROP' for c, p in (('OUTPUT', 'dport'), ('INPUT', 'sport'))))
+
+
+def avion(oui): adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable' if oui else 'disable')
+
+
+GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False)}
+
+
+def essai(methode, gestes={}, **args):
+    """Lance un essai ; fait les gestes qu'il demande au moment où il les demande."""
+    depart = adb('shell', "date '+%m-%d %H:%M:%S.000'")
+    j = subprocess.Popen(['adb', 'logcat', '-v', 'raw', '-T', depart, '-s', 'TemoinEssai:I'], stdout=subprocess.PIPE, text=True, errors='replace')
+    def suivre():
+        for l in j.stdout:
+            g = {**GESTES, **gestes}.get(l.strip())
+            if g: print('      geste : ' + l.strip(), flush=True); g()
+    fil = threading.Thread(target=suivre, daemon=True); fil.start()
+    plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
+    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.StageTwoTest#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
+    time.sleep(0.5); j.terminate()
+    bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
+    if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
+    return bon
+
+
+def etat(prise, voulu, secondes=60):
+    """Ce que le logiciel d'ordinateur dit de cette prise, une fois l'état [voulu] atteint."""
+    e = {}; fin = time.time() + secondes
+    while time.time() < fin and e.get('etat') != voulu:
+        try: e = json.load(open(f'{PC}/reception/Videos/.temoin/{prise}.json'))
+        except (OSError, ValueError): pass
+        time.sleep(0.3)
+    return e
+
+
+def flux(f):
+    j = json.loads(sh('ffprobe', '-v', 'error', '-count_packets', '-show_entries', 'stream=codec_type,nb_read_packets,duration', '-of', 'json', f))
+    return {s['codec_type']: (int(s['nb_read_packets']), float(s['duration'])) for s in j['streams']}
+
+
+def lisible(f): return not subprocess.run(['ffmpeg', '-v', 'error', '-i', f, '-f', 'null', '-'], capture_output=True, text=True).stderr.strip()
+
+
+def prises(): return sorted(p for p in os.listdir(f'{PC}/reception/Temoin') if re.match(r'\d{4}-', p)) if os.path.isdir(f'{PC}/reception/Temoin') else []
+
+
+def arrivee(nom, prise, minimum):
+    """Une prise terminée : une seule vidéo entière sur l'ordinateur, la même que celle du téléphone."""
+    e = etat(prise, 'COMPLETE'); v = f'{PC}/reception/Videos/{prise}.mp4'
+    if not constat(f"{nom} : l'ordinateur en a fait une seule vidéo complète ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'COMPLETE' and len(e['videos']) == 1): return
+    a = flux(v); constat(f'{nom} : elle dure {a["video"][1]:.1f} s (au moins {minimum} attendues) et se lit sans erreur', a['video'][1] >= minimum and lisible(v))
+    adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False)
+    ici = f'{R}/files/prises/{prise}'; b = flux(f'{ici}/{prise}.mp4')
+    constat(f'{nom} : mêmes images et mêmes sons sur le téléphone {b} et sur l\'ordinateur {a}', {k: x[0] for k, x in a.items()} == {k: x[0] for k, x in b.items()})
+    constat(f'{nom} : une fois à l\'abri, le téléphone ne garde que la vidéo', not glob.glob(f'{ici}/morceaux/*'))
+    autres = [f for f in glob.glob(f'{PC}/reception/Temoin/{prise}/**/*', recursive=True) if 'autre-version' in f]
+    constat(f"{nom} : rien n'a été mis à part par l'ordinateur {autres}", not autres)
+
+
+def eteint():
+    """Téléphone éteint d'un coup en pleine prise : ce que la personne essaiera en vrai."""
+    vu = {}
+    fil = threading.Thread(target=lambda: essai('filmUntilPowerIsCut', {'DIX SECONDES': lambda: vu.update(t=time.time())}, nom='coupe'), daemon=True); fil.start()
+    fin = time.time() + 90
+    while 't' not in vu and time.time() < fin: time.sleep(0.1)
+    if 't' not in vu: return constat('téléphone éteint : la prise a démarré', False)
+    time.sleep(AVANT_COUPURE)
+    adb('pull', f'/data/data/{APP}/files/diagnostics', f'{R}/files/', ok=False)
+    subprocess.run(['pkill', '-9', '-f', 'qemu-system']); filme = time.time() - vu['t'] + 10
+    prise = prises()[-1]; e = etat(prise, 'PARTIAL', 60); v = f'{PC}/reception/Videos/{prise}.mp4'
+    if not constat(f"téléphone éteint après {filme:.0f} s : l'ordinateur a fait une vidéo de ce qui est arrivé ({e.get('etat')} : {e.get('detail')})", os.path.exists(v)): return
+    d = flux(v)['video'][1]
+    constat(f'téléphone éteint : la vidéo reçue dure {d:.1f} s, il manque {filme - d:.1f} s (moins de 10 exigées)', filme - d < 10)
+    constat('téléphone éteint : la vidéo reçue se lit du début à la fin sans erreur', lisible(v))
+
+
+def recuperer():
+    if adb('get-state', ok=False, timeout=20) != 'device': return
+    adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False); adb('pull', ICI, f'{R}/', ok=False)
+
+
+def derouler(code):
+    if not constat("relier l'ordinateur, puis vérifier", essai('link', nom='relier', code=code)): return
+    if constat('filmer écran éteint, ordinateur muet, puis sans réseau : la phrase dit vrai à chaque fois', essai('filmThroughCuts', nom='coupures', eteint=ETEINT)):
+        arrivee('avec coupures', prises()[-1], 25)
+    essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
+    adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
+    arrivee('application tuée puis rouverte', tuee, 6)
+    recuperer(); eteint()
+
+
+def main():
+    if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos.")
+    os.makedirs(f'{R}/ecrans', exist_ok=True); os.makedirs(f'{R}/files', exist_ok=True)
+    pc, code = logiciel()
+    adb('root', ok=False); time.sleep(3); adb('wait-for-device')
+    for p in (APP, f'{APP}.test'): adb('uninstall', p, ok=False)
+    for d in ('release', 'androidTest/release'): adb('install', '-r', glob.glob(f'{RACINE}/temoin/app/build/outputs/apk/{d}/*.apk')[0], timeout=300)
+    adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; logcat -G 8M; logcat -c')
+    jl = open(f'{R}/logcat.txt', 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=jl, stderr=subprocess.DEVNULL)
+    try: derouler(code)
+    except Exception as x: constat(f'essai interrompu : {type(x).__name__} {str(x)[:400]}', False)
+    finally:
+        recuperer(); lc.terminate(); jl.close(); pc.terminate()
+        for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
+        pc_dit = lire(f'{R}/ordinateur.log').replace(code, 'temoin://…'); open(f'{R}/ordinateur.log', 'w').write(pc_dit)
+    constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', lire(f'{R}/logcat.txt')))
+    diag = {f: lire(f) for f in sorted(glob.glob(f'{R}/files/diagnostics/*'))}
+    champs = [(k, unquote(v)) for k, v in re.findall(r'[?&](\w)=([^&]+)', code)]
+    secrets = [v for k, v in champs if k in 'pf'] + [v.split('//')[1].split(':')[0] for k, v in champs if k == 'a']
+    fuites = [os.path.basename(f) for f, t in diag.items() if any(s in t for s in secrets)]
+    constat(f'ni adresse, ni mot de passe, ni empreinte dans les {len(diag)} diagnostics {fuites}', diag and not fuites)
+    for f, t in diag.items(): print(f'\n===== {os.path.basename(f)}\n{t}')
+    print(f'\n===== ordinateur\n{pc_dit}')
+    if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))
+    print('\nTout est bon.')
+
+
+main()

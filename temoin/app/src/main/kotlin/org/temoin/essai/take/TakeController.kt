@@ -13,6 +13,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,6 +28,7 @@ import org.temoin.contrat.Names
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
 import org.temoin.essai.diagnostic.VideoFacts
+import org.temoin.essai.send.Sending
 import org.temoin.media.Piece
 import java.time.LocalDateTime
 import java.util.Collections
@@ -36,10 +39,12 @@ class TakeController(
     private val diagnostics: Diagnostics,
     private val facts: PhoneFacts,
     val library: Library,
+    private val sending: Sending,
 ) : Recorder.Listener {
     private class Current(val name: String, val camera: CameraInfo, val device: Int, val askedAt: Long) {
         val pieces: MutableList<Piece> = Collections.synchronizedList(ArrayList())
         var started = false
+        var listing: Listing? = null
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -52,7 +57,13 @@ class TakeController(
     @Volatile private var current: Current? = null
     private var watch: Job? = null
 
-    init { scope.launch { library.recover { current?.name } } }
+    init {
+        scope.launch {
+            library.recover { current?.name }
+            sending.poke()
+        }
+        scope.launch { sending.state.map { it.arrived }.distinctUntilChanged().collect { it.forEach(library::tidy) } }
+    }
 
     fun camera(facing: Facing): CameraInfo? = try {
         cameras.find(facing)
@@ -71,6 +82,7 @@ class TakeController(
         val c = Current(Names.take(LocalDateTime.now()), camera, device, SystemClock.elapsedRealtime())
         current = c
         diagnostics.begin(c.name, facts.header())
+        sending.expect(c.name)
         change(TakeEvent.Asked)
         try {
             TakeService.start(context)
@@ -83,6 +95,7 @@ class TakeController(
     fun refused(e: Exception) {
         diagnostics.note("prise", "service refusé par Android", e)
         change(TakeEvent.Broken(Failure.ANDROID_REFUSED))
+        sending.expect(null)
         current = null
     }
 
@@ -93,8 +106,13 @@ class TakeController(
                 val c = current?.takeIf { flow.value is TakeState.Starting && !it.started } ?: return@launch
                 c.started = true
                 try {
-                    val pieces = library.create(c.name)
-                    recorder.start(c.camera, c.device, pieces, microphoneAllowed()) { c.pieces += it }
+                    val take = library.folder(c.name)
+                    val listing = Listing(scope, take, library.create(c.name), sending, diagnostics)
+                    c.listing = listing
+                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed()) {
+                        c.pieces += it
+                        listing.add(it)
+                    }
                     watch = scope.launch { watch(c) }
                 } catch (e: Exception) {
                     diagnostics.note("prise", "départ impossible", e)
@@ -115,6 +133,8 @@ class TakeController(
         }
         while (flow.value is TakeState.Recording) {
             diagnostics.note("relevé", "${recorder.progress()} ; ${c.pieces.size} morceaux ; ${facts.health()}")
+            val filmed = (flow.value as? TakeState.Recording)?.let { SystemClock.elapsedRealtime() - it.since }
+            diagnostics.note("envoi", "filmé $filmed ms ; ${sending.figures()}")
             delay(10_000)
         }
     }
@@ -146,11 +166,13 @@ class TakeController(
         }
     }
 
-    private fun finish(c: Current) {
+    private suspend fun finish(c: Current) {
+        c.listing?.close()
         if (c.pieces.isEmpty()) return fail(c, Failure.CAMERA)
         try {
             val video = library.finish(c.name, c.pieces.toList())
             diagnostics.note("prise", VideoFacts.describe(video))
+            library.tidy(c.name)
             current = null
             change(TakeEvent.Saved(c.name))
         } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
@@ -159,7 +181,9 @@ class TakeController(
         }
     }
 
-    private fun fail(c: Current, why: Failure) {
+    private suspend fun fail(c: Current, why: Failure) {
+        c.listing?.close()
+        if (c.pieces.isEmpty()) sending.expect(null)
         val full = context.filesDir.usableSpace < FULL_BYTES
         library.discardEmpty(c.name)
         current = null

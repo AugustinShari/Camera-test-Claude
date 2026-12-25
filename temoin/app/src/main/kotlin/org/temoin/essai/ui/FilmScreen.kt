@@ -34,7 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.temoin.capture.Facing
 import org.temoin.essai.R
+import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.TakeState
 
 /** Ce que l'écran Filmer peut demander. */
@@ -68,7 +69,8 @@ class FilmActions(
 /** Filmer, et savoir si c'est sauvé. [image] : l'aperçu de la caméra. */
 @Composable
 fun FilmScreen(
-    state: TakeState, facing: Facing, facings: List<Facing>, actions: FilmActions, image: @Composable () -> Unit,
+    state: TakeState, shelter: Shelter, facing: Facing, facings: List<Facing>, actions: FilmActions,
+    image: @Composable () -> Unit,
 ) {
     var shorts by remember { mutableIntStateOf(0) }
     LaunchedEffect(shorts) {
@@ -77,8 +79,9 @@ fun FilmScreen(
             shorts = 0
         }
     }
-    LaunchedEffect(state) {
-        if (state is TakeState.Done) {
+    val sending = stillSending(state, shelter)
+    LaunchedEffect(state, sending) {
+        if (state is TakeState.Done && !sending) {
             delay(6_000)
             actions.seen()
         }
@@ -89,7 +92,7 @@ fun FilmScreen(
     val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(side))
     Box(Modifier.fillMaxSize().background(Colors.Back)) {
         val room = if (lying) edge.padding(end = 160.dp) else edge.padding(bottom = 136.dp)
-        Picture(state, facing, facings, shorts > 0, lying, actions, room.fillMaxSize(), image)
+        Picture(state, shelter, facing, facings, shorts > 0, lying, actions, room.fillMaxSize(), image)
         if (lying) {
             Column(
                 Modifier.align(Alignment.CenterEnd).then(edge).fillMaxHeight().width(160.dp).padding(vertical = 24.dp),
@@ -107,27 +110,30 @@ fun FilmScreen(
 
 @Composable
 private fun Picture(
-    state: TakeState, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean, actions: FilmActions,
-    modifier: Modifier, image: @Composable () -> Unit,
+    state: TakeState, shelter: Shelter, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean,
+    actions: FilmActions, modifier: Modifier, image: @Composable () -> Unit,
 ) = Box(modifier, if (lying) Alignment.Center else Alignment.TopCenter) {
     Box(Modifier.aspectRatio(if (lying) 16f / 9 else 9f / 16)) {
-        Overlaid(state, facing, facings, short, lying, actions, image)
+        Overlaid(state, shelter, facing, facings, short, lying, actions, image)
     }
 }
 
 @Composable
 private fun BoxScope.Overlaid(
-    state: TakeState, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean, actions: FilmActions,
-    image: @Composable () -> Unit,
+    state: TakeState, shelter: Shelter, facing: Facing, facings: List<Facing>, short: Boolean, lying: Boolean,
+    actions: FilmActions, image: @Composable () -> Unit,
 ) {
     image()
+    val filmed = filmedMs(state)
     Column(
         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
             .padding(16.dp).widthIn(max = 440.dp),
         Arrangement.spacedBy(12.dp),
     ) {
-        phrase(state).let { (tone, text) -> StatusBand(tone, stringResource(text)) }
-        if (state is TakeState.Recording) Elapsed(state.since)
+        phrase(state, shelter, filmed)?.let { p ->
+            StatusBand(p.tone, p.until?.let { stringResource(p.text, clockText(it)) } ?: stringResource(p.text))
+        }
+        if (state is TakeState.Recording) Elapsed(filmed)
     }
     val low = Modifier.align(if (lying) Alignment.BottomStart else Alignment.BottomCenter)
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)).padding(16.dp)
@@ -139,23 +145,29 @@ private fun BoxScope.Overlaid(
     }
 }
 
+/** Durée de la prise en cours, à la seconde ; zéro hors d'une prise. */
 @Composable
-private fun Elapsed(since: Long) {
-    var text by remember { mutableStateOf(clockText(0)) }
-    LaunchedEffect(since) {
-        while (true) {
-            text = clockText(SystemClock.elapsedRealtime() - since)
+private fun filmedMs(state: TakeState): Long {
+    val since = (state as? TakeState.Recording)?.since
+    val seconds by produceState(0L, since) {
+        while (since != null) {
+            value = (SystemClock.elapsedRealtime() - since) / 1000
             delay(200)
         }
+        value = 0
     }
+    return seconds * 1000
+}
+
+@Composable
+private fun Elapsed(filmedMs: Long) =
     Row(
         Modifier.background(Colors.Back, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(12.dp).background(Colors.Record, CircleShape))
-        Text(text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(clockText(filmedMs), fontSize = 24.sp, fontWeight = FontWeight.Bold)
     }
-}
 
 @Composable
 private fun FacingChoice(facing: Facing, onChoose: (Facing) -> Unit, modifier: Modifier) =

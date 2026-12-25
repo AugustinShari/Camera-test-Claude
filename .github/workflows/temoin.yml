@@ -5,7 +5,7 @@ name: Nouvelle application
 on:
   push:
     branches: [main]
-    paths: ['temoin/**', 'core/**', 'outils/banc/temoin.py', 'outils/banc/android-emulateur.sh', '.github/workflows/temoin.yml', '*.gradle.kts', 'gradle/**']
+    paths: ['temoin/**', 'core/**', 'outils/banc/temoin.py', 'outils/banc/envoi.py', 'desktop/**', 'outils/banc/android-emulateur.sh', '.github/workflows/temoin.yml', '*.gradle.kts', 'gradle/**']
   workflow_dispatch:
     inputs:
       long:
@@ -26,6 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ['30', '37.0']
+        essai: [temoin, envoi] # filmer et relire ; envoyer au vrai logiciel d'ordinateur
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -38,7 +39,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Compilation
-        run: ./gradlew --no-daemon :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest :desktop:classes
       - name: Téléphone virtuel
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -48,7 +49,7 @@ jobs:
       - name: Essai
         env:
           LONG: ${{ inputs.long && 'oui' || '' }}
-        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/temoin.py resultats-android
+        run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/${{ matrix.essai }}.py resultats-android
       - name: Écrans et journal
         if: always()
         run: |
@@ -62,6 +63,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: temoin-android-${{ matrix.api }}
-          path: resultats-android/
+          name: ${{ matrix.essai }}-android-${{ matrix.api }}
+          path: |
+            resultats-android/
+            !resultats-android/pc/reglages
           retention-days: 7

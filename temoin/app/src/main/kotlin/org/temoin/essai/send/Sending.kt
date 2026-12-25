@@ -1,0 +1,112 @@
+package org.temoin.essai.send
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.temoin.PairingCode
+import org.temoin.contrat.Journal
+import org.temoin.contrat.Manifest
+import org.temoin.envoi.Computer
+import org.temoin.envoi.Link
+import org.temoin.envoi.Outbox
+import org.temoin.envoi.SendState
+import org.temoin.envoi.Sender
+import java.io.File
+
+/** Ce que les écrans savent de l'envoi. [link] null : aucun ordinateur relié. */
+data class Shelter(
+    val link: Link?, val online: Boolean = true, val take: String? = null, val safeUntilMs: Long = 0,
+    val arrived: Set<String> = emptySet(),
+)
+
+/** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */
+class Sending(context: Context, private val prises: File, private val journal: Journal) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store = ComputerStore(File(context.noBackupFilesDir, "ordinateur.txt"), journal)
+    private val sockets = PhoneSockets(journal)
+    private val network = NetworkWatch(context, journal) { sender.value?.networkChanged() }
+    private val sender = MutableStateFlow<Sender?>(null)
+    private var job: Job? = null
+    private var watched = false
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val state: StateFlow<Shelter> = combine(
+        sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online,
+    ) { s, online -> shelter(s, online) }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
+
+    val linked get() = sender.value != null
+
+    private fun shelter(s: SendState?, online: Boolean) =
+        if (s == null) Shelter(null, online) else Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived)
+
+    fun start() {
+        network.start()
+        store.read()?.let(::use)
+        journal.note("envoi", if (linked) "un ordinateur est relié" else "aucun ordinateur relié")
+    }
+
+    @Synchronized
+    private fun use(code: PairingCode?) {
+        job?.cancel()
+        sender.value = code?.let {
+            val computer = Computer(it, journal, sockets)
+            Sender(computer, Outbox(prises, computer.id, journal), journal)
+        }
+        sender.value?.watched = watched
+        job = sender.value?.let { s -> scope.launch { s.run() } }
+    }
+
+    /** Relie l'ordinateur dont le code vient d'être lu, à la place du précédent s'il y en avait un. */
+    fun link(code: PairingCode) {
+        store.save(code)
+        use(code)
+        journal.note("envoi", "ordinateur relié, ${code.urls.size} adresses")
+    }
+
+    fun unlink() {
+        store.clear()
+        use(null)
+        journal.note("envoi", "ordinateur retiré")
+    }
+
+    /** « Vérifier » : la réponse arrive dans [state]. */
+    suspend fun check() {
+        val answer = sender.value?.check()
+        journal.note("envoi", "vérification demandée : $answer")
+    }
+
+    /** L'application est à l'écran ou non. */
+    fun visible(on: Boolean) {
+        watched = on
+        sender.value?.watched = on
+    }
+
+    fun expect(take: String?) { sender.value?.expect(take) }
+    fun follow(take: File, list: Manifest) { sender.value?.follow(take, list) }
+    fun poke() { sender.value?.poke() }
+    fun figures(): String = sender.value?.figures() ?: "aucun envoi"
+
+    /** Rend la main quand la dernière prise est arrivée, ou quand plus rien n'avance depuis [PATIENCE_MS]. */
+    suspend fun finish() {
+        while (true) {
+            val s = state.value
+            if (s.link == null || s.take == null || s.take in s.arrived) return
+            withTimeoutOrNull(PATIENCE_MS) { state.first { it != s } } ?: return
+        }
+    }
+
+    private companion object { const val PATIENCE_MS = 120_000L }
+}

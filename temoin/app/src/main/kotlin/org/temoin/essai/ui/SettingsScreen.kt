@@ -3,6 +3,7 @@ package org.temoin.essai.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,24 +24,41 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
+import org.temoin.essai.send.Shelter
 
+class SettingsActions(
+    val back: () -> Unit = {},
+    val link: () -> Unit = {},
+    val check: () -> Unit = {},
+    val unlink: () -> Unit = {},
+    val share: () -> Unit = {},
+    val read: () -> Unit = {},
+)
+
+/** [checking] : une vérification demandée par la personne est en cours. */
 @Composable
-fun SettingsScreen(version: String, onBack: () -> Unit, onShare: () -> Unit, onRead: () -> Unit) = Column(
+fun SettingsScreen(version: String, shelter: Shelter, checking: Boolean, actions: SettingsActions) = Column(
     Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
 ) {
-    ScreenTitle(stringResource(R.string.settings), onBack)
-    Column(
-        Modifier.padding(16.dp).fillMaxWidth().background(Colors.Panel, RoundedCornerShape(22.dp)).padding(18.dp),
-        Arrangement.spacedBy(14.dp),
-    ) {
+    ScreenTitle(stringResource(R.string.settings), actions.back)
+    ComputerCard(shelter, checking, actions)
+    Panel {
         Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
-        MainButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), onShare)
-        SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), onRead)
+        SecondButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), actions.share)
+        SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), actions.read)
     }
     Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 24.dp),
         color = Colors.Mute, fontSize = 14.sp)
 }
+
+/** Un sujet, dans son cadre. */
+@Composable
+fun Panel(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+        .background(Colors.Panel, RoundedCornerShape(22.dp)).padding(18.dp),
+    Arrangement.spacedBy(14.dp), content = content,
+)
 
 /** Le fichier tel qu'il serait partagé. */
 @Composable

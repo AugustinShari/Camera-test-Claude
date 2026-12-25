@@ -25,7 +25,10 @@ import org.temoin.essai.MainActivity
 import org.temoin.essai.R
 import org.temoin.essai.TemoinApp
 
-/** Garde l'application et le processeur en marche pendant une prise, écran éteint compris. Ne décide de rien. */
+/**
+ * Garde l'application et le processeur en marche pendant une prise, écran éteint compris, puis le temps que la fin de
+ * la vidéo parte. Ne décide de rien.
+ */
 class TakeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val app get() = application as TemoinApp
@@ -38,7 +41,8 @@ class TakeService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         try {
-            ServiceCompat.startForeground(this, NOTIFICATION, notification(), types())
+            val now = notification(R.string.notification_recording)
+            ServiceCompat.startForeground(this, NOTIFICATION, now, types())
         } catch (e: Exception) { // application plus visible, autorisation retirée entre-temps
             app.takes.refused(e)
             stopSelf(startId)
@@ -49,7 +53,8 @@ class TakeService : Service() {
         app.takes.begin()
         scope.launch {
             app.takes.state.first { !it.busy }
-            serving--
+            if (--serving == 0) show(R.string.notification_sending)
+            app.sending.finish() // la fin de la vidéo doit encore partir
             stopSelf(startId) // sans effet si une nouvelle prise vient d'être demandée
         }
         return START_NOT_STICKY
@@ -76,14 +81,17 @@ class TakeService : Service() {
         }
     }
 
-    private fun notification(): Notification {
+    private fun show(text: Int) =
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(text))
+
+    private fun notification(text: Int): Notification {
         val channel = NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val window = Intent(this, MainActivity::class.java)
         val open = PendingIntent.getActivity(this, 0, window, PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.notification_recording))
+            .setContentTitle(getString(text))
             .setContentIntent(open)
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
