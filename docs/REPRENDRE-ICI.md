@@ -4,7 +4,7 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Où l'on en est
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
-- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne depuis le 25/12/2026 : « étape 2, essai 1 », commit `3f01b00`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 3, essai 1 », https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - **Étape 2 validée le 25/12/2026** : environ 1,4 s manquante, téléphone éteint en pleine prise. **Étape 3 en cours, « Une coupure ne perd rien ».** Le code de l'application est dans `temoin/`.
 - Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf défaut prouvé et accord de la personne.
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
@@ -15,7 +15,8 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 1. [x] `CatchUpJob` : Android réveille Témoin, fermé ou après un redémarrage, tant qu'il reste une vidéo à envoyer (`JobScheduler`, composant d'Android).
 2. [x] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essais courts réussis sur Android 11 et 17 virtuels : téléphone redémarré, la suite arrive en 3 à 6 s sans rouvrir Témoin, puis plus aucun réveil prévu.
 3. [x] Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels, version « étape 3, essai 1 » (`versionCode` 4), commit `da1ffb7`.
-4. [ ] **Accord demandé le 25/12/2026.** À « oui » : `essai-telephone.yml` avec l'option `accord`, vérifier la page, donner les gestes de l'essai réel.
+4. [x] Accord donné pour cette seule version, « étape 3, essai 1 » signée et déposée.
+5. [ ] **Attendre l'essai réel**, puis lire le diagnostic avant toute correction.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -24,7 +25,7 @@ Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle ann
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer « étape 3, essai 1 ».
+Résultat de l'essai réel n° 1 de l'étape 3.
 
 ## Travail non terminé
 Étape 3, voir les cases ci-dessus.
