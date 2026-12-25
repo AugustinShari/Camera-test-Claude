@@ -1,0 +1,103 @@
+package org.temoin.envoi
+
+import okhttp3.Credentials
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.temoin.PairingCode
+import org.temoin.contrat.Journal
+import java.io.File
+import java.util.Collections
+
+/** Ce qui part : un fichier entier, ou un contenu déjà lu, qui ne peut donc plus changer en route. */
+class Content private constructor(internal val body: RequestBody) {
+    val size get() = body.contentLength()
+
+    companion object {
+        fun of(file: File) = Content(file.asRequestBody("video/mp4".toMediaType()))
+        fun of(bytes: ByteArray) = Content(bytes.toRequestBody("application/json".toMediaType()))
+    }
+}
+
+/** L'ordinateur relié, vu du téléphone : on ne peut qu'y ajouter (docs/ECHANGE.md). */
+class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
+    /** Le distingue d'un autre ordinateur, sans rien dévoiler de lui. */
+    val id = code.fingerprint.replace(":", "").lowercase().take(16)
+
+    private val client = PinnedClient.build(code.fingerprint, tuner)
+    private val asker = client.newBuilder().callTimeout(java.time.Duration.ofSeconds(6)).build()
+    private val identity = Credentials.basic(code.user, code.password, Charsets.UTF_8)
+    private val route = Route(code.urls, journal) { base ->
+        asker.newCall(request(base, "").head().build()).reply { it.answer(it.code == 200) }
+    }
+
+    /** Dossiers que l'ordinateur a déjà. */
+    private val folders = Collections.synchronizedSet(HashSet<String>())
+    @Volatile private var full = false
+
+    private fun request(base: String, path: String) =
+        Request.Builder().url("$base/$path").header("Authorization", identity)
+
+    /** Le téléphone vient de changer de réseau : les connexions ouvertes sur l'ancien ne valent plus rien. */
+    fun networkChanged() {
+        route.doubt()
+        client.connectionPool.evictAll()
+    }
+
+    /** Est-il là, est-ce bien lui, et a-t-il de la place ? Rien n'est écrit. */
+    suspend fun ask(): Answer = route.on { base ->
+        asker.newCall(request(base, "").head().build()).reply { r ->
+            full = r.diskFull
+            if (r.diskFull) Answer.Full else r.answer(r.code == 200)
+        }
+    }
+
+    /** « Vérifier » : comme [ask], et il garde bien ce qu'on lui envoie. */
+    suspend fun check(): Answer {
+        val there = ask()
+        return if (there != Answer.Kept) there else send("$ROOT/$TEST_FILE", Content.of("Témoin".toByteArray()))
+    }
+
+    /** Dépose [content] à [path]. [Answer.Kept] : reçu en entier et écrit sur le disque de l'ordinateur. */
+    suspend fun send(path: String, content: Content): Answer {
+        // Disque plein : prendre des nouvelles plutôt que d'envoyer toute la vidéo pour rien.
+        if (full) ask().let { if (it != Answer.Kept) return it }
+        val folder = path.substringBeforeLast('/')
+        makeFolders(folder).let { if (it != Answer.Kept) return it }
+        val first = put(path, content)
+        if (first != Answer.Refused(404) && first != Answer.Refused(409)) return first
+        // Dossier disparu là-bas (vidé, ou un autre a été choisi) : tout recréer, une fois.
+        folders.clear()
+        makeFolders(folder).let { if (it != Answer.Kept) return it }
+        return put(path, content)
+    }
+
+    /** Seuls 201 et 204 prouvent l'arrivée : un « 200 » peut venir d'une page web qui n'a rien gardé. */
+    private suspend fun put(path: String, content: Content) = route.on { base ->
+        client.newCall(request(base, path).put(content.body).build()).reply { r ->
+            r.answer(r.code == 201 || r.code == 204).also { full = it == Answer.Full }
+        }
+    }
+
+    private suspend fun makeFolders(path: String): Answer {
+        val parts = path.split('/')
+        for (folder in parts.indices.map { parts.take(it + 1).joinToString("/") }) {
+            if (folder in folders) continue
+            val a = route.on { base ->
+                client.newCall(request(base, "$folder/").method("MKCOL", null).build())
+                    .reply { r -> r.answer(r.code == 201 || r.code == 405) } // 405 : il existe déjà
+            }
+            if (a != Answer.Kept) return a
+            folders += folder
+        }
+        return Answer.Kept
+    }
+
+    companion object {
+        /** Seul dossier de l'ordinateur où le téléphone peut écrire. */
+        const val ROOT = "Temoin"
+        private const val TEST_FILE = "test-connexion.txt"
+    }
+}

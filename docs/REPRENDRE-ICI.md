@@ -12,12 +12,12 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Prochaine action
 Construire l'étape 2, un morceau commité à la fois :
-1. [ ] `docs/ECHANGE.md` : comment le téléphone et l'ordinateur se parlent, d'après le logiciel 1.3.1.
-2. [ ] `contrat` : liste des morceaux et code de liaison, avec les tests nommés d'après les pièges.
-3. [ ] `envoi` : connexion chiffrée au seul ordinateur reconnu, envoi, file d'attente.
-4. [ ] `app` : envoi pendant la prise, morceaux gardés jusqu'à confirmation, diagnostic de l'envoi.
-5. [ ] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
-6. [ ] Essai automatique avec le vrai logiciel d'ordinateur, puis téléphone coupé net en pleine prise.
+1. [x] `docs/ECHANGE.md` : comment le téléphone et l'ordinateur se parlent, d'après le logiciel 1.3.1.
+2. [x] `contrat` : liste des morceaux et code de liaison, avec les tests nommés d'après les pièges.
+3. [x] `envoi` : connexion chiffrée au seul ordinateur reconnu, envoi, file d'attente.
+4. [x] `app` : envoi pendant la prise, morceaux gardés jusqu'à confirmation, diagnostic de l'envoi.
+5. [x] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
+6. [ ] Essai automatique avec le vrai logiciel d'ordinateur, puis téléphone coupé net en pleine prise : écrit (`outils/banc/envoi.py`), premier passage en cours.
 7. [ ] Relecture ciblée, essais longs, **demander l'accord**, puis `essai-telephone.yml` avec l'option `accord`.
 
 À l'occasion de l'essai réel : lire une vidéo couchée sur l'ordinateur Windows, et une prise de 3 minutes couchée si possible.
@@ -32,7 +32,7 @@ Rien.
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).
-- Nouvelle application : `./gradlew :temoin:contrat:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease`. Écrans en image : `./gradlew -Pcaptures :temoin:app:testDebugUnitTest --tests '*ScreensTest*'`.
+- Nouvelle application : `./gradlew :temoin:contrat:test :temoin:envoi:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease`. Écrans en image : `./gradlew -Pcaptures :temoin:app:testDebugUnitTest --tests '*ScreensTest*'`.
 - Pas de téléphone virtuel dans le conteneur (`/dev/kvm` absent) : il tourne sur GitHub.
 - Ancienne base : `./gradlew :core:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease` : 181 tests, 0 échec attendu.
 - Android 17 (API 37) : la plateforme et l'image d'émulateur existent chez Google ; pas encore essayées ici. L'ancienne application vise Android 16.

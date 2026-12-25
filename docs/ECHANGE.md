@@ -1,0 +1,67 @@
+# L'échange entre le téléphone et l'ordinateur
+
+Écrit le 25/12/2026 d'après le code du logiciel d'ordinateur 1.3.1 (`Receiver`, `Journal`, `Assembler`, `core/PairingCode`).
+**Ce logiciel ne change pas pendant la V1 : c'est le téléphone qui se plie à ce document.** Côté téléphone, le format est dans `temoin/contrat`, l'envoi dans `temoin/envoi`.
+
+## 1. Relier : le code QR
+`temoin://ordinateur?v=1&u=UTILISATEUR&p=MOT_DE_PASSE&f=EMPREINTE&a=ADRESSE&a=ADRESSE…`
+
+- `f` : empreinte SHA-256 du certificat de l'ordinateur, 64 caractères. Elle passe par l'écran, jamais par le réseau : c'est elle qui empêche un faux ordinateur de se faire passer pour le vrai.
+- `a` : cinq adresses `https` au plus, celle de Tailscale d'abord s'il est installé.
+- Le code peut servir plusieurs fois, sur plusieurs téléphones. « Changer le mot de passe de réception », sur l'ordinateur, les délie tous.
+- Le même code source (`core/PairingCode`) l'écrit et le lit.
+
+## 2. La connexion
+- HTTPS, TLS 1.3 seulement, port 8443 par défaut. Le téléphone n'accepte que le certificat dont l'empreinte est dans le code, quel que soit le réseau. Rien, pas même le mot de passe, ne part avant ce contrôle.
+- Nom et mot de passe à chaque demande (`Authorization: Basic`, en UTF-8).
+- L'ordinateur ferme une connexion muette depuis 45 secondes.
+- L'ordinateur est en écriture seule : lire, lister et effacer sont refusés.
+
+## 3. Ce qui s'envoie
+```
+Temoin/<prise>/manifest.json                    la liste des morceaux
+Temoin/<prise>/morceaux/seg_000001.mp4          deux secondes de vidéo, lisibles seules
+Temoin/test-connexion.txt                       l'essai du bouton « Vérifier »
+```
+`<prise>` : `AAAA-MM-JJ_HH-MM-SS_` puis 4 à 16 lettres minuscules ou chiffres. Tout autre nom est refusé (403). Toujours en chiffres 0-9.
+
+| Demande | Réponses utiles |
+|---|---|
+| `MKCOL dossier/` | 201 créé ; 405 existe déjà ; 409 le dossier parent manque |
+| `PUT fichier`, avec sa taille | **201 ou 204 : gardé et écrit sur le disque**, la seule preuve d'arrivée ; 409 le dossier manque ; 400 liste mal formée ou coupée ; 401 mot de passe refusé ; 403 nom refusé ; 507 disque plein |
+| `HEAD /` | 200 ; en-tête `X-Temoin-Disque: plein` s'il ne reste plus de place |
+
+Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : le fichier reste à envoyer.
+
+**Le premier arrivé fait foi.** Un fichier déjà reçu n'est jamais remplacé. Le même contenu renvoyé est accepté (204) ; un contenu différent est rangé à côté. Seule exception : la liste, qui s'allonge.
+
+## 4. La liste des morceaux (`manifest.json`)
+```json
+{ "app": "Témoin …", "session": "<prise>", "variant": "full", "encrypted": "non", "algorithm": "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls",
+  "tracks": [],
+  "segments": [ { "file": "morceaux/seg_000001.mp4", "bytes": 5012345, "startUs": 0, "durationMs": 2000, "sha256": "…", "chain": "…", "closedAtMs": 1766620800000 } ],
+  "interrupted": true, "finishedAtMs": 1766620860000 }
+```
+- `tracks` : les autres vidéos de la prise (`light`, copie légère, étape 4). Annoncées **dès le premier morceau**, sinon l'ordinateur les met à part.
+- `startUs` : place du morceau dans la prise. `sha256` : empreinte du fichier. `chain` : empreinte qui dépend de tous les morceaux d'avant ; une rupture fait refuser la liste.
+- `finishedAtMs` : la prise est finie, rien ne s'ajoutera. `interrupted` : elle a été coupée, et refermée après coup.
+- **Une nouvelle liste doit commencer exactement comme la précédente** (mêmes morceaux, mêmes valeurs), et une liste finie ne change plus. Sinon l'ordinateur la met à part.
+- 40 Mo au plus. Elle est lue en entier avant de partir : réécrite pendant l'envoi, elle arriverait coupée.
+
+## 5. Dans quel ordre
+1. La liste, si elle est en retard : tout de suite au début et à la fin de la prise ; entre les deux, au plus toutes les 4 secondes, puis de moins en moins souvent quand elle grossit (5 ko par seconde en moyenne).
+2. Les morceaux, du plus ancien au plus récent. La prise en cours passe avant les autres.
+3. Un fichier refusé est mis de côté un moment, sans bloquer les suivants. Après une coupure, l'ordre normal revient.
+
+## 6. Ce que l'ordinateur en fait
+- Liste finie et tous ses morceaux arrivés : une seule vidéo, `Videos/<prise>.mp4`, aussitôt.
+- **Téléphone éteint en pleine prise : 2 minutes après le dernier fichier reçu**, il assemble tout ce qui est arrivé, avec ou sans la fin de la liste.
+- Si la suite arrive plus tard, la vidéo est refaite.
+- `journal-reception.txt`, dans le dossier de la prise : heure d'arrivée et empreinte de chaque fichier. Il contient l'adresse du téléphone : ne pas le publier.
+
+## 7. Ce que veut dire « à l'abri »
+- « À l'abri jusqu'à 01:12 » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
+- « À l'abri », pour une vidéo finie : tous les morceaux et la liste finie ont été confirmés. Alors seulement, les morceaux sont supprimés du téléphone ; la vidéo y reste.
+
+## 8. Ce que le téléphone garde de l'ordinateur
+Le code, dans l'espace privé de l'application, hors de toute sauvegarde. Il permet d'ajouter des vidéos, jamais d'en lire, d'en modifier ni d'en effacer.

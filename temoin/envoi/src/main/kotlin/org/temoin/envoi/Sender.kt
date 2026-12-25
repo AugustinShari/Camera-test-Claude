@@ -1,0 +1,164 @@
+package org.temoin.envoi
+
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
+import org.temoin.contrat.Journal
+import org.temoin.contrat.Manifest
+import java.io.File
+import java.util.Locale
+
+/** Où en est la liaison avec l'ordinateur, d'après sa dernière réponse. */
+enum class Link { UNKNOWN, GOOD, SILENT, FULL, PASSWORD, STRANGER }
+
+/**
+ * [take] : dernière prise faite depuis l'ouverture de l'application, et [safeUntilMs] la durée déjà à l'abri depuis son
+ * début. [arrived] : prises arrivées en entier depuis l'ouverture.
+ */
+data class SendState(
+    val link: Link = Link.UNKNOWN, val take: String? = null, val safeUntilMs: Long = 0,
+    val arrived: Set<String> = emptySet(),
+)
+
+/** Envoie sans cesse ce qui attend, dans l'ordre, et recommence jusqu'à confirmation. Un seul envoi à la fois. */
+class Sender(
+    private val computer: Computer, private val outbox: Outbox, private val journal: Journal,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    private val flow = MutableStateFlow(SendState())
+    val state: StateFlow<SendState> = flow.asStateFlow()
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val figures = Figures()
+    private var lastTroubleAt = 0L
+    private var contactAt = 0L
+
+    /** L'application est à l'écran : prendre des nouvelles de l'ordinateur même s'il n'y a rien à envoyer. */
+    @Volatile var watched = false
+        set(on) {
+            field = on
+            if (on) wake.trySend(Unit)
+        }
+
+    /** Une prise commence, ou n'a finalement rien donné (null) : ce qui est dit à l'abri est désormais la sienne. */
+    fun expect(take: String?) = flow.update { it.copy(take = take, safeUntilMs = 0) }
+
+    /** Son premier morceau est inscrit : elle passe devant toutes les autres. */
+    fun follow(take: File, list: Manifest) = outbox.follow(take, list)
+
+    /** Un morceau de plus, une liste finie : ne pas attendre. */
+    fun poke() { wake.trySend(Unit) }
+
+    fun networkChanged() {
+        computer.networkChanged()
+        wake.trySend(Unit)
+    }
+
+    /** « Vérifier », à la demande de la personne. */
+    suspend fun check(): Answer = computer.check().also(::learn)
+
+    /** Résumé des envois depuis le précédent résumé, pour le diagnostic. */
+    fun figures(): String = "${figures.take()} ; à l'abri jusqu'à ${flow.value.safeUntilMs} ms, ${flow.value.link}"
+
+    suspend fun run() {
+        var pause = FIRST_PAUSE_MS
+        var failingSince = 0L
+        while (true) {
+            val parcel = outbox.next()
+            if (parcel == null) {
+                if (watched && now() - contactAt > IDLE_MS / 2) learn(computer.ask())
+                withTimeoutOrNull(IDLE_MS) { wake.receive() }
+                continue
+            }
+            val began = now()
+            val answer = computer.send(parcel.path, parcel.content)
+            val whole = outbox.answered(parcel, answer)
+            note(parcel, answer, now() - began)
+            outbox.safe()?.let { (take, us) ->
+                flow.update { if (it.take == take) it.copy(safeUntilMs = us / 1000) else it }
+            }
+            if (whole) {
+                journal.note("envoi", "${parcel.take} : tout est arrivé ; ${figures()}")
+                flow.update { it.copy(arrived = it.arrived + parcel.take) }
+            }
+            learn(answer)
+            if (answer == Answer.Kept || answer is Answer.Refused) {
+                pause = FIRST_PAUSE_MS
+                failingSince = 0
+                continue
+            }
+            if (failingSince == 0L) failingSince = now()
+            if (answer == Answer.WrongPassword) delay(LONG_PAUSE_MS) // insister ne changera rien
+            // Réveillé (nouveau morceau, réseau revenu) : réessayer tout de suite, sans allonger l'attente.
+            val woken = withTimeoutOrNull(pause) { wake.receive() } != null
+            val most = if (now() - failingSince < 600_000) SHORT_PAUSE_MS else LONG_PAUSE_MS
+            pause = if (woken) FIRST_PAUSE_MS else minOf(pause * 2, most)
+        }
+    }
+
+    private fun learn(answer: Answer) {
+        contactAt = now()
+        val link = when (answer) {
+            Answer.Kept, is Answer.Refused -> Link.GOOD
+            Answer.Full -> Link.FULL
+            Answer.WrongPassword -> Link.PASSWORD
+            Answer.Stranger -> Link.STRANGER
+            is Answer.Busy, is Answer.Silent -> Link.SILENT
+        }
+        val before = flow.value.link
+        if (link == before) return
+        journal.note("envoi", "liaison : $before puis $link ($answer)")
+        flow.update { it.copy(link = link) }
+    }
+
+    /** Chaque réussite va dans le résumé ; un échec est raconté, sans remplir le diagnostic pendant une coupure. */
+    private fun note(p: Parcel, answer: Answer, ms: Long) {
+        figures.add(answer == Answer.Kept, p.content.size, ms)
+        if (answer == Answer.Kept || now() - lastTroubleAt < 10_000 && answer !is Answer.Refused) return
+        lastTroubleAt = now()
+        journal.note("envoi", "${p.take}/${p.name}, ${p.content.size / 1000} ko : $answer après $ms ms")
+    }
+
+    private class Figures {
+        private var good = 0
+        private var bad = 0
+        private var bytes = 0L
+        private var ms = 0L
+        private var worst = 0L
+
+        @Synchronized
+        fun add(kept: Boolean, size: Long, took: Long) {
+            if (!kept) {
+                bad++
+                return
+            }
+            good++
+            bytes += size
+            ms += took
+            worst = maxOf(worst, took)
+        }
+
+        @Synchronized
+        fun take(): String {
+            val text = "%d envois, %.1f Mo, %d ms en moyenne, %d ms au plus, %d échecs".format(
+                Locale.ROOT, good, bytes / 1e6, if (good > 0) ms / good else 0, worst, bad,
+            )
+            good = 0
+            bad = 0
+            bytes = 0
+            ms = 0
+            worst = 0
+            return text
+        }
+    }
+
+    private companion object {
+        const val FIRST_PAUSE_MS = 1_000L
+        const val SHORT_PAUSE_MS = 5_000L
+        const val LONG_PAUSE_MS = 30_000L
+        const val IDLE_MS = 20_000L
+    }
+}

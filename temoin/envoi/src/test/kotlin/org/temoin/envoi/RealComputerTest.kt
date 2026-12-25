@@ -1,0 +1,156 @@
+package org.temoin.envoi
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.temoin.contrat.Manifest
+import org.temoin.contrat.Names
+import org.temoin.envoi.Bench.Companion.until
+
+/** L'envoi contre le vrai logiciel d'ordinateur, sans téléphone : ce que docs/ECHANGE.md promet est tenu. */
+class RealComputerTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private lateinit var bench: Bench
+    private lateinit var sender: Sender
+    private lateinit var job: Job
+    private val scope = CoroutineScope(Dispatchers.IO)
+
+    @Before fun open() {
+        bench = Bench(tmp.root)
+        bench.receiver.start()
+        start()
+    }
+
+    private fun start(computer: Computer = bench.computer()) {
+        sender = Sender(computer, bench.outbox(computer), bench.journal)
+        job = scope.launch { sender.run() }
+    }
+
+    @After fun close() {
+        runBlocking { job.cancelAndJoin() }
+        bench.close()
+    }
+
+    /** Chaque morceau arrive pendant la prise, puis la prise entière. */
+    @Test fun piecesArriveWhileFilmingThenTheWholeTake() = runBlocking {
+        val t = bench.take()
+        val name = t.dir.name
+        sender.expect(t.dir.name)
+        sender.follow(t.dir, t.list)
+        repeat(3) { i ->
+            t.piece()
+            sender.poke()
+            until("morceau ${i + 1}") { sender.state.value.safeUntilMs == (i + 1) * 2_000L }
+        }
+        assertEquals(Link.GOOD, sender.state.value.link)
+        assertFalse("pas encore à l'abri en entier", name in sender.state.value.arrived)
+        t.piece()
+        t.list.finish()
+        sender.poke()
+        until("prise entière") { name in sender.state.value.arrived }
+        assertTrue(Receipts.whole(t.dir))
+        for (n in 1..4) {
+            val path = "${Names.PIECES_DIR}/${Names.piece(n)}"
+            assertArrayEquals(t.dir.resolve(path).readBytes(), bench.there(name, path).readBytes())
+        }
+        assertArrayEquals(t.list.bytes(), bench.there(name, Manifest.NAME).readBytes())
+        assertTrue(bench.there(name, "journal-reception.txt").readText().contains("4 morceaux inscrits, fin de prise"))
+        assertTrue("rien mis à part par l'ordinateur : ${bench.log}", bench.clean(name))
+    }
+
+    /** Ordinateur éteint puis rallumé, tout repart tout seul. */
+    @Test fun everythingResumesWhenTheComputerComesBack() = runBlocking {
+        val t = bench.take()
+        sender.expect(t.dir.name)
+        sender.follow(t.dir, t.list)
+        t.piece()
+        sender.poke()
+        until("premier morceau") { sender.state.value.safeUntilMs == 2_000L }
+        bench.receiver.stop()
+        repeat(3) { t.piece() }
+        sender.poke()
+        until("ordinateur muet") { sender.state.value.link == Link.SILENT }
+        assertEquals("rien n'est dit à l'abri sans confirmation", 2_000L, sender.state.value.safeUntilMs)
+        bench.receiver.start()
+        until("la suite") { sender.state.value.safeUntilMs == 8_000L }
+        t.list.finish()
+        sender.poke()
+        until("prise entière") { t.dir.name in sender.state.value.arrived }
+        assertTrue(bench.clean(t.dir.name))
+    }
+
+    /** Application tuée, l'envoi reprend sans rien renvoyer. */
+    @Test fun aKilledAppResumesWithoutSendingTwice() = runBlocking {
+        val t = bench.take()
+        sender.expect(t.dir.name)
+        sender.follow(t.dir, t.list)
+        repeat(2) { t.piece() }
+        sender.poke()
+        until("deux morceaux") { sender.state.value.safeUntilMs == 4_000L }
+        job.cancelAndJoin()
+        t.piece() // terminé juste avant la coupure, jamais envoyé
+        Manifest.close(t.dir, "Témoin essai", bench.journal) { 2_000_000 }
+        bench.arrived.clear()
+        start()
+        until("prise entière") { t.dir.name in sender.state.value.arrived }
+        assertEquals(listOf(Manifest.NAME, Names.piece(3)), bench.arrived.toList())
+        assertTrue("la liste prolonge la précédente : ${bench.log}", bench.clean(t.dir.name))
+    }
+
+    /** La prise en cours passe avant les anciennes. */
+    @Test fun theLiveTakeGoesFirst() = runBlocking {
+        job.cancelAndJoin()
+        val old = bench.take("2026-12-24_09-00-00_abcdefgh")
+        repeat(3) { old.piece() }
+        old.list.finish()
+        val computer = bench.computer()
+        val outbox = bench.outbox(computer)
+        val live = bench.take()
+        outbox.follow(live.dir, live.list)
+        live.piece()
+        assertEquals(live.dir.name, outbox.next()!!.take)
+        sender = Sender(computer, outbox, bench.journal)
+        job = scope.launch { sender.run() }
+        until("morceau de la prise en cours") { bench.there(live.dir.name, "morceaux/${Names.piece(1)}").exists() }
+        assertFalse("l'ancienne attend", bench.there(old.dir.name, "").exists())
+        live.list.finish()
+        sender.poke()
+        until("les deux") { sender.state.value.arrived.size == 2 }
+    }
+
+    /** Mauvais mot de passe, disque plein et dossier disparu sont reconnus. */
+    @Test fun refusalsAreRecognised() = runBlocking {
+        assertEquals(Answer.Kept, bench.computer().check())
+        val code = bench.code()
+        assertEquals(Answer.WrongPassword, bench.computer(code.copy(password = "autre")).check())
+        val computer = bench.computer()
+        val t = bench.take()
+        val path = "Temoin/${t.dir.name}/morceaux/"
+        assertEquals(Answer.Kept, computer.send(path + Names.piece(1), Content.of(t.piece())))
+        bench.there(t.dir.name, "").deleteRecursively()
+        assertEquals("dossier recréé", Answer.Kept, computer.send(path + Names.piece(2), Content.of(t.piece())))
+        val refused = computer.send(path + "seg_1.mp4", Content.of(t.piece()))
+        assertEquals("nom que l'ordinateur refuse", Answer.Refused(403), refused)
+    }
+
+    /** Un faux ordinateur est refusé et ne reçoit rien. */
+    @Test fun anImpostorNeverReceivesAnything() = runBlocking {
+        val code = bench.code()
+        val other = code.copy(fingerprint = code.fingerprint.reversed())
+        assertEquals(Answer.Stranger, bench.computer(other).check())
+        assertFalse(bench.there("", "").exists())
+        assertTrue("aucune demande n'est arrivée jusqu'à lui : ${bench.log}", bench.log.none { "refusées" in it })
+    }
+}
