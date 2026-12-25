@@ -206,6 +206,7 @@ def main():
     for p in (APP, f'{APP}.test'): adb('uninstall', p, ok=False)
     for d in ('release', 'androidTest/release'): adb('install', '-r', glob.glob(f'{RACINE}/temoin/app/build/outputs/apk/{d}/*.apk')[0], timeout=300)
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; logcat -G 8M; logcat -c')
+    adb('shell', 'settings put global hide_error_dialogs 1') # l'accueil d'un téléphone virtuel lent se met devant Témoin ; un plantage de Témoin se voit dans le journal
     jl = open(f'{R}/logcat.txt', 'w'); lc = subprocess.Popen(['adb', 'logcat', '-v', 'threadtime'], stdout=jl, stderr=subprocess.DEVNULL)
     try: derouler(code)
     except Exception as x: constat(f'essai interrompu : {type(x).__name__} {str(x)[:400]}', False)

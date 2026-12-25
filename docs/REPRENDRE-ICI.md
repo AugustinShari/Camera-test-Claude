@@ -21,8 +21,8 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Téléphone : `DeleteScreen`, `Owner` (empreinte ou code), `Library.delete`. Essai réussi sur Android 11 et 17 virtuels.
    - [x] Échange : `ECHANGE.md`, partie 8. Rappel : dans `ECHANGE.md` comment le téléphone apprend qu'une vidéo n'est plus sur l'ordinateur, et annonce les siennes supprimées. Un téléphone volé ne doit rien apprendre de plus.
    - [x] Ordinateur 1.4.0 (`DeleteBar`, `Assembler.delete`), **corbeille jamais essayée sous Windows** : sélection, case à cocher, Corbeille, avertissement rouge. Supprimer aussi les morceaux, sinon la vidéo se refait.
-   - [x] Téléphone : notification à l'ouverture (`MissingNotice`), « Renvoyer », annonce des vidéos supprimées (`Farewells`). Essai automatique en cours (`envoi.py`, `renvoyer`).
-   - [ ] Relecture, essais longs, **accord demandé** pour le téléphone et pour le logiciel Windows.
+   - [x] Téléphone : notification à l'ouverture (`MissingNotice`), « Renvoyer », annonce des vidéos supprimées (`Farewells`). Essai réussi sur Android 11 et 17 virtuels (`envoi.py`, `renvoyer`).
+   - [ ] Version « étape 3 bis, essai 1 » (`versionCode` 5), essais longs lancés, Corbeille en essai sur un vrai Windows (`TrashTest`). Ensuite **accord demandé** pour le téléphone et pour le logiciel Windows.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
