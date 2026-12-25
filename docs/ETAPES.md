@@ -65,7 +65,7 @@ Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic ex
 | Droit, écran éteint 1,7 s | 6,5 s | 1 | 0 s | ✅ Bon sens, aucune coupure |
 | Droit, écran éteint 1 min 15 s | 187,5 s | 1 sur 5 625 | 0 s | ✅ Bon sens, aucune coupure, image et son finissent ensemble. 25,7 °C, 1 % de batterie. D'après la personne : tout semblait bien, son calé |
 
-Les défauts de l'essai n° 1 ne sont pas réapparus. Pas encore fait en vrai : 3 minutes couché. Pas encore dit par la personne : la lecture sur l'ordinateur.
+Les défauts de l'essai n° 1 ne sont pas réapparus. Pas encore fait en vrai : 3 minutes couché. Lecture parfaite dans Google Drive d'après la personne ; pas encore ouverte sur l'ordinateur Windows.
 
 ### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*

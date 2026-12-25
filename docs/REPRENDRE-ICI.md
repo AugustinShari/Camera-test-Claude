@@ -13,7 +13,7 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Prochaine action
 1. **Essai réel n° 2 bon** (résultats dans `ETAPES.md`), y compris 3 min 07 s téléphone droit, écran éteint 1 min 15 s. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-2. **Attendre le mot « validé ».** Deux points signalés à la personne : pas de prise de 3 minutes couché en vrai, et lecture sur l'ordinateur non confirmée. C'est à elle de décider si cela suffit.
+2. **Attendre le mot « validé ».** La personne pense que l'on peut passer à l'étape 2 et a demandé d'abord la liste de ce qui y sera construit : liste donnée le 25/12/2026. La lecture sur l'ordinateur Windows se vérifiera à l'étape 2.
 3. À « validé » : noter la date dans le tableau d'`ETAPES.md`, passer l'étape 1 en vert et ouvrir l'étape 2 dans `DIAGRAMMES.md`, puis commencer l'étape 2.
 4. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
 
