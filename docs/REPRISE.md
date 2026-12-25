@@ -10,12 +10,12 @@ Ces pièces réussissent leurs 181 tests automatiques. Prise de vue, liaison, ra
 |---|---|---|---|
 | 1 | `CameraRecorder` | alléger, puis découper | Retirer la double caméra et le changement de caméra pendant la prise. Corriger `orientationFor`, qui ignore le téléphone couché, et l'aperçu étiré : défauts vus en vrai. Vérifier aussi que l'assemblage de l'ordinateur garde l'orientation. Aucun test rapide. |
 | 1 | `SegmentMuxer`, `SoundClock` | reprendre, nettoyer | Découpage sans perte, son calé. |
-| 2 | `PairingCode` (core) | reprendre tel quel | Code de liaison du QR code, déjà partagé. |
-| 2 | `ProofChain` | reprendre dans `contrat` | Le format du manifeste n'est écrit nulle part ailleurs que dans le code : le documenter d'abord, en lisant aussi `Receiver`, `Journal`, `Assembler`, `Verifier`. |
-| 2 | `Destination`, `WebDavClient`, `Tls` | reprendre, nettoyer | L'ordinateur parle WebDAV. Garder l'identité vérifiée. Remplacer le test sur le mot « Échec » par un vrai résultat. |
-| 2 | `QrScanner` | reprendre, nettoyer | |
+| 2 | `PairingCode` (core) | repris tel quel | Code de liaison du QR code, partagé par `contrat`. |
+| 2 | `ProofChain` | repris : `contrat/Manifest` | Format écrit dans `ECHANGE.md`. Sans chiffrement ni fichier complet, qui ne servent pas en V1. |
+| 2 | `Destination`, `WebDavClient`, `Tls` | repris : module `envoi` | Chaque réponse est un `Answer`, jamais un texte. Un seul client, pour un seul ordinateur. |
+| 2 | `QrScanner` | repris : `ScanScreen`, `QrReader` | |
 | 2 | Logiciel d'ordinateur 1.3.1 (Windows) | garder sans y toucher | On ne modifie pas les deux côtés en même temps. |
-| 3 | `UploadPlan`, `UploadLoop` | reprendre, nettoyer | Ordre et reprise des envois : 35 tests à conserver. |
+| 2 et 3 | `UploadPlan`, `UploadLoop` | repris en partie : `Outbox`, `Sender` | L'ordre et la reprise sont là. Reste à l'étape 3 : envoyer application fermée ou téléphone redémarré. À l'étape 4 : la copie légère. |
 | 3 | `Uploader`, `UploadJob`, `Upkeep` | réécrire | S'appuyer sur `UpkeepTest`. |
 | 4 | `Net`, aide Tailscale | reprendre, nettoyer | |
 | 5 | `QuickRecordTile`, `RecordWidget`, `Triggers` | reprendre, nettoyer | Le bouton du téléphone conseillé ouvre l'app **sans filmer** : à corriger ou à ne pas proposer. |
@@ -48,6 +48,9 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Une connexion muette est abandonnée en quelques secondes. Après un changement de réseau, toutes les adresses sont essayées à nouveau.
 - « À l'abri » n'est jamais affiché avant la confirmation du récepteur.
 - Le manifeste annonce dès le premier morceau les autres vidéos de la prise ; sinon, l'ordinateur refuse la suite.
+
+- Une erreur imprévue dans l'envoi ne doit jamais fermer l'application : la prise en cours s'arrêterait.
+- Un ordinateur retiré puis relié reçoit encore ce qui l'attendait : les morceaux ne sont pas effacés entre-temps.
 
 **Sécurité**
 - Le premier arrivé fait foi : rien n'est remplacé sur l'ordinateur.

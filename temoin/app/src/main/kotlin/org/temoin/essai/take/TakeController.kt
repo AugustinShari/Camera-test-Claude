@@ -63,7 +63,8 @@ class TakeController(
             sending.poke()
         }
         scope.launch {
-            sending.state.map { it.arrived }.distinctUntilChanged().collect { takes -> takes.forEach { library.tidy(it) } }
+            sending.state.map { it.arrived }.distinctUntilChanged()
+                .collect { takes -> takes.forEach { library.tidy(it) } }
         }
     }
 

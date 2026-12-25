@@ -71,6 +71,8 @@ Les défauts de l'essai n° 1 ne sont pas réapparus. Pas encore fait en vrai : 
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
 **Essai :** relier, filmer 1 minute, forcer l'extinction du téléphone sans arrêter la prise.
 **Validé si :** la vidéo reçue s'ouvre et il manque moins de 10 secondes.
+**À vérifier en même temps :** une vidéo faite téléphone couché, lue sur l'ordinateur Windows ; si possible, une prise de 3 minutes couchée.
+Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur attendre 2 minutes avant d'assembler ce qu'il a reçu. Et l'envoi application fermée ou téléphone redémarré, sans rouvrir Témoin, est l'étape 3.
 
 ### Étape 3 : « Une coupure ne perd rien »
 *(F7, F10)*
