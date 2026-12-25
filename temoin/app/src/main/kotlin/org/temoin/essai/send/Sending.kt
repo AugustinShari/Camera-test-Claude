@@ -1,11 +1,13 @@
 package org.temoin.essai.send
 
 import android.content.Context
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -108,5 +110,25 @@ class Sending(context: Context, private val prises: File, private val journal: J
         }
     }
 
-    private companion object { const val PATIENCE_MS = 120_000L }
+    /** Comme [finish], pour toutes les prises : vrai quand [waiting] ne trouve plus rien. */
+    suspend fun finishAll(waiting: () -> Boolean): Boolean {
+        var seen = 0L
+        var since = SystemClock.elapsedRealtime()
+        while (waiting()) {
+            val sent = sender.value?.keptCount ?: return true
+            val now = SystemClock.elapsedRealtime()
+            if (sent != seen) {
+                seen = sent
+                since = now
+            }
+            if (now - since > QUIET_MS) return false // ordinateur éteint : ne pas vider la batterie
+            delay(1_000)
+        }
+        return true
+    }
+
+    private companion object {
+        const val PATIENCE_MS = 120_000L
+        const val QUIET_MS = 60_000L
+    }
 }

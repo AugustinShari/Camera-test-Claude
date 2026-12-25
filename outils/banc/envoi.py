@@ -116,6 +116,22 @@ def arrivee(nom, prise, minimum):
     constat(f"{nom} : rien n'a été mis à part par l'ordinateur {autres}", not autres)
 
 
+def redemarre():
+    """Étape 3 : prise finie sans réseau, téléphone redémarré, réseau revenu. Témoin n'est jamais rouvert."""
+    constat("filmer, perdre le réseau, arrêter : l'écran dit que la vidéo est gardée", essai('offlineUntilRestart', nom='redemarre'))
+    prise = prises()[-1]; avant = len(glob.glob(f'{PC}/reception/Temoin/{prise}/morceaux/*.mp4'))
+    adb('reboot', ok=False); time.sleep(15); adb('wait-for-device', timeout=180)
+    for _ in range(90):
+        if adb('shell', 'getprop', 'sys.boot_completed', ok=False) == '1': break
+        time.sleep(2)
+    adb('root', ok=False); time.sleep(4); adb('wait-for-device'); time.sleep(10)
+    adb('shell', 'input keyevent 82; wm dismiss-keyguard', ok=False); avion(False); retour = time.time()
+    e = etat(prise, 'COMPLETE', 240)
+    print('\n'.join('      ' + l for l in adb('shell', f'dumpsys jobscheduler {APP}', ok=False).splitlines() if re.search(r'CatchUp|Required|Unsatisfied|Ready|bucket', l))[:2500])
+    constat(f"téléphone redémarré : la suite part toute seule, {time.time() - retour:.0f} s après le retour du réseau ({avant} morceaux avant, {e.get('etat')})", e.get('etat') == 'COMPLETE')
+    if e.get('etat') == 'COMPLETE': arrivee('téléphone redémarré', prise, 10)
+
+
 def eteint():
     """Téléphone éteint d'un coup en pleine prise : ce que la personne essaiera en vrai."""
     vu = {}
@@ -145,7 +161,7 @@ def derouler(code):
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6)
-    recuperer(); eteint()
+    redemarre(); recuperer(); eteint()
 
 
 def main():

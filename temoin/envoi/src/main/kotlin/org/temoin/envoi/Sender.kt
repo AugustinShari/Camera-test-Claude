@@ -37,6 +37,10 @@ class Sender(
     private var lastTroubleAt = 0L
     private var contactAt = 0L
 
+    /** Fichiers confirmés depuis l'ouverture : dit si l'envoi avance. */
+    @Volatile var keptCount = 0L
+        private set
+
     /** L'application est à l'écran : prendre des nouvelles de l'ordinateur même s'il n'y a rien à envoyer. */
     @Volatile var watched = false
         set(on) {
@@ -94,6 +98,7 @@ class Sender(
             val began = now()
             val answer = computer.send(parcel.path, parcel.content)
             val whole = outbox.answered(parcel, answer)
+            if (answer == Answer.Kept) keptCount++
             note(parcel, answer, now() - began)
             outbox.safe()?.let { (take, us) ->
                 flow.update { if (it.take == take) it.copy(safeUntilMs = us / 1000) else it }

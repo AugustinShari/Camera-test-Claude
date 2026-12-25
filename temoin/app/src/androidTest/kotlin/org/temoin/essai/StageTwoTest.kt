@@ -80,6 +80,17 @@ class StageTwoTest {
         Thread.sleep(8_000)
     }
 
+    /** Étape 3 : plus de réseau en pleine prise, puis le banc d'essai redémarre le téléphone. */
+    @Test fun offlineUntilRestart() {
+        film()
+        phone.ask("AVION")
+        phone.need(By.textStartsWith("Pas de réseau"), 40_000)
+        Thread.sleep(8_000)
+        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.need(By.textStartsWith("Dernière vidéo : gardée"), 30_000)
+        phone.photo("11-hors-reseau")
+    }
+
     /** Filme jusqu'à ce que le banc d'essai éteigne le téléphone d'un coup. */
     @Test fun filmUntilPowerIsCut() {
         film()

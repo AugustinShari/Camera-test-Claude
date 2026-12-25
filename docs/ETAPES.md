@@ -67,7 +67,7 @@ Un écran, un bouton, tout reste sur le téléphone. Le fichier de diagnostic ex
 
 Les défauts de l'essai n° 1 ne sont pas réapparus. Pas encore fait en vrai : 3 minutes couché. Lecture parfaite dans Google Drive d'après la personne ; pas encore ouverte sur l'ordinateur Windows.
 
-### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison *(en cours)*
+### Étape 2 : « La vidéo arrive ailleurs pendant que je filme », à la maison *(validée le 25/12/2026)*
 QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9, S1, S2, S3)*
 **Essai :** relier, filmer 1 minute, forcer l'extinction du téléphone sans arrêter la prise.
 **Validé si :** la vidéo reçue s'ouvre et il manque moins de 10 secondes.
@@ -89,7 +89,7 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 - Pour l'étape 3 : Android a fermé l'application en arrière-plan deux fois dans la journée (« mémoire insuffisante »), hors de toute prise.
 - Pas fait : une minute avant l'extinction (21 s ici), 3 minutes couché.
 
-### Étape 3 : « Une coupure ne perd rien »
+### Étape 3 : « Une coupure ne perd rien » *(en cours)*
 *(F7, F10)*
 **Essai :** filmer 3 minutes avec 1 minute de mode avion au milieu, arrêter, redémarrer le téléphone.
 **Validé si :** une seule vidéo complète arrive sans rien toucher, et « à l'abri » ne s'affiche qu'à ce moment.
@@ -123,7 +123,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 |---|---|---|---|---|---|
 | 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché ; maquette acceptée | validé le 24/12/2026 |
 | 1 | étape 1, essai 2 | S25 Ultra, Android 17 | 25/12/2026 | bon ; 3 min couché et lecture sur l'ordinateur Windows à vérifier à l'étape 2 | validé le 25/12/2026 |
-| 2 | | | | | |
+| 2 | étape 2, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon, environ 1,4 s manquante ; 3 min couché à faire à l'étape 3 | validé le 25/12/2026 |
 | 3 | | | | | |
 | 4 | | | | | |
 | 5 | | | | | |

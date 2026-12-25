@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -28,6 +29,7 @@ import org.temoin.contrat.Names
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
 import org.temoin.essai.diagnostic.VideoFacts
+import org.temoin.essai.send.CatchUpJob
 import org.temoin.essai.send.Sending
 import org.temoin.media.Piece
 import java.time.LocalDateTime
@@ -61,6 +63,7 @@ class TakeController(
         scope.launch {
             library.recover { current?.name }
             sending.poke()
+            if (library.waiting()) CatchUpJob.plan(context, diagnostics)
         }
         scope.launch {
             sending.state.map { it.arrived }.distinctUntilChanged()
@@ -110,6 +113,8 @@ class TakeController(
                 c.started = true
                 try {
                     val take = library.folder(c.name)
+                    // Dès le départ : téléphone éteint d'un coup, Android saura qu'il reste quelque chose à envoyer.
+                    if (sending.linked) CatchUpJob.plan(context, diagnostics)
                     val listing = Listing(scope, take, library.create(c.name), sending, diagnostics)
                     c.listing = listing
                     recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed()) {
@@ -192,6 +197,14 @@ class TakeController(
         current = null
         change(TakeEvent.Broken(if (full && why == Failure.CAMERA) Failure.STORAGE_FULL else why))
     }
+
+    /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
+    suspend fun catchUp(): Boolean {
+        flow.first { !it.busy }
+        return sending.finishAll(library::waiting)
+    }
+
+    fun nothingLeft() = !flow.value.busy && !library.waiting()
 
     /** Le message de fin a été vu. */
     fun seen() = change(TakeEvent.Seen)
