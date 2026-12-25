@@ -121,6 +121,15 @@ def arrivee(nom, prise, minimum):
     constat(f"{nom} : rien n'a été mis à part par l'ordinateur {autres}", not autres)
 
 
+def supprimer():
+    """Deux vidéos à l'abri sont supprimées du téléphone : d'abord refusé, puis avec le code. L'ordinateur garde les siennes."""
+    videos = lambda: sorted(glob.glob(f'{PC}/reception/Videos/*.mp4')); avant = videos()
+    adb('shell', 'locksettings set-pin 1234')
+    try: constat('supprimer : rien sans le code du téléphone, puis une vidéo, puis toutes', essai('deleteOnlyWithTheCode', nom='supprimer'))
+    finally: adb('shell', 'locksettings clear --old 1234', ok=False)
+    constat(f"supprimer : les {len(avant)} vidéos de l'ordinateur sont intactes", len(avant) >= 2 and videos() == avant)
+
+
 def redemarre():
     """Étape 3 : prise finie sans réseau, téléphone redémarré, réseau revenu. Témoin n'est jamais rouvert."""
     vu = []
@@ -171,7 +180,7 @@ def derouler(code):
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6)
-    redemarre(); recuperer(); eteint()
+    supprimer(); redemarre(); recuperer(); eteint()
 
 
 def main():

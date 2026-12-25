@@ -26,6 +26,7 @@ import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
+import org.temoin.essai.ui.DeleteScreen
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
@@ -93,6 +94,13 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun settingsSilent() = settings("9-reglages-muet", Shelter(Link.SILENT))
     @Test fun settingsStranger() = settings("9-reglages-autre", Shelter(Link.STRANGER))
     @Test fun scan() = show("9-relier") { ScanScreen({}, {}) { seen -> LaunchedEffect(Unit) { seen(Seen.Wrong) } } }
+    private fun some(n: Int, where: Whereabouts) =
+        List(n) { Video("$where$it", LocalDateTime.of(2026, 12, 24, 14, it), File("a"), 60_000, where) }
+    @Test fun deleteSafe() = show("13-supprimer") { DeleteScreen(some(1, Whereabouts.SAFE), false, {}, {}) }
+    @Test fun deleteOnly() = show("13-supprimer-unique") { DeleteScreen(some(1, Whereabouts.WAITING), false, {}, {}) }
+    @Test fun deleteAll() = show("13-tout") {
+        DeleteScreen(some(5, Whereabouts.SAFE) + some(2, Whereabouts.PHONE_ONLY), true, {}, {})
+    }
     @Test fun diagnostic() = show("10-diagnostic") {
         DiagnosticScreen(List(40) { "15:00:0$it.120 | +$it.120 s | relevé | 300 images, 0 perdues" }) {}
     }

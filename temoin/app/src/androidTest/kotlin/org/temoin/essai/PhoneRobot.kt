@@ -30,6 +30,11 @@ class PhoneRobot(val name: String) {
         error("introuvable à l'écran : $what")
     }
 
+    fun sees(what: BySelector): Boolean {
+        tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
+        return device.hasObject(what)
+    }
+
     /** Comme [need], en faisant défiler l'écran : téléphone couché, tout n'y tient pas. */
     fun reach(what: BySelector): UiObject2 {
         repeat(6) {

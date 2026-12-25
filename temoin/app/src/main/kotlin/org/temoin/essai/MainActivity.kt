@@ -135,6 +135,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Augmente à chaque suppression : la liste se relit. */
+    var deletions by mutableStateOf(0)
+        private set
+
+    fun delete(videos: List<Video>) {
+        lifecycleScope.launch {
+            val proof = Owner(this@MainActivity).prove(getString(R.string.delete_prove))
+            app.diagnostics.note("suppression", "${videos.size} demandées, empreinte ou code : $proof")
+            val text = when (proof) {
+                Proof.NO_LOCK -> getString(R.string.delete_no_lock)
+                Proof.REFUSED -> getString(R.string.delete_refused)
+                Proof.GIVEN -> {
+                    val n = withContext(Dispatchers.IO) { app.takes.delete(videos.map { it.take }) }
+                    deletions++
+                    resources.getQuantityString(R.plurals.deleted, n, n)
+                }
+            }
+            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun shareVideo(video: Video) = share(this, video.file, "video/mp4", getString(R.string.share_video))
 
     /** [take] null : les dernières utilisations, réunies en un fichier. */

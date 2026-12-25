@@ -1,6 +1,7 @@
 package org.temoin.essai.ui
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,12 +46,19 @@ class VideoActions(
     val play: (Video) -> Unit = {},
     val share: (Video) -> Unit = {},
     val shareDiagnostic: (Video) -> Unit = {},
+    val delete: (List<Video>) -> Unit = {},
     val picture: suspend (Video) -> Bitmap? = { null },
 )
 
 /** Retrouver ses vidéos. [videos] null : lecture en cours. */
 @Composable
 fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
+    var asking by remember(videos) { mutableStateOf<List<Video>?>(null) }
+    asking?.let { chosen ->
+        BackHandler { asking = null }
+        DeleteScreen(chosen, all = chosen === videos, { asking = null }, actions.delete)
+        return
+    }
     var open by remember(videos?.firstOrNull()?.take) { mutableStateOf(videos?.firstOrNull()?.take) }
     Column(Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding()) {
         ScreenTitle(stringResource(R.string.videos), actions.back)
@@ -58,13 +66,20 @@ fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
             Text(stringResource(R.string.videos_none), Modifier.padding(24.dp), fontSize = 18.sp)
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(videos.orEmpty(), key = { it.take }) { v -> VideoCard(v, v.take == open, { open = v.take }, actions) }
+            items(videos.orEmpty(), key = { it.take }) { v ->
+                VideoCard(v, v.take == open, { open = v.take }, { asking = listOf(v) }, actions)
+            }
+            if (!videos.isNullOrEmpty()) item {
+                SecondButton(stringResource(R.string.delete_all), Modifier.fillMaxWidth()) { asking = videos }
+            }
         }
     }
 }
 
 @Composable
-private fun VideoCard(video: Video, open: Boolean, onOpen: () -> Unit, actions: VideoActions) = Column(
+private fun VideoCard(
+    video: Video, open: Boolean, onOpen: () -> Unit, onDelete: () -> Unit, actions: VideoActions,
+) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Colors.Panel)
         .clickable(enabled = !open, onClick = onOpen).padding(16.dp),
     Arrangement.spacedBy(14.dp),
@@ -84,6 +99,7 @@ private fun VideoCard(video: Video, open: Boolean, onOpen: () -> Unit, actions: 
         SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
         SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
     }
+    SecondButton(stringResource(R.string.delete), Modifier.fillMaxWidth(), onDelete)
 }
 
 @Composable

@@ -58,8 +58,8 @@ Un incident de caméra ou de son passe devant. Sans micro : « Sans son, à l'ab
 Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ».
 Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes.
 
-**Retirer une vidéo.** À l'abri : une simple confirmation. Pas encore à l'abri : l'application dit « C'est la seule copie » et demande l'empreinte digitale.
-Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `androidx.biometric`. Essai : étape 7. Limite : désinstaller l'application reste possible sans empreinte.
+**Supprimer une vidéo** (décision D15). L'application dit où est l'autre copie, ou « C'est la seule copie », puis demande toujours l'empreinte ou le code du téléphone.
+Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.
 
 **Règles d'écriture.** Une action principale et 25 mots d'explication au plus par écran. Aucun « bientôt ». Aucun code d'erreur : dire la conséquence, puis quoi faire. Aucun réglage à deux endroits.
 **Mots choisis.** Vidéo, à l'abri, mon ordinateur, copie légère, haute qualité, bouton rapide.
@@ -126,6 +126,7 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D12 | Que dit la phrase d'état avant la prise ? | Rien si tout va bien (24/12/2026) |
 | D13 | Peut-on retirer une vidéo pas encore à l'abri ? | Oui, avec l'empreinte digitale (24/12/2026) |
 | D14 | Quand Témoin peut-il tourner sans être ouvert ? | **Seulement s'il reste une vidéo à envoyer** (demande du 25/12/2026, pour la batterie). Sinon, ni activité ni réseau. S'il en reste une : tous les quarts d'heure pendant 2 heures, puis toutes les heures, 30 secondes au plus si l'ordinateur ne répond pas |
+| D15 | Comment supprimer une vidéo ? (dix réponses du 25/12/2026 ; remplace D13) | **Téléphone :** confirmation qui dit où est l'autre copie, puis empreinte **toujours**, ou code du téléphone ; aucune trace dans « Mes vidéos ». « Tout supprimer » propose « celles à l'abri » ou « absolument toutes », avec le nombre de copies uniques. **Ordinateur :** sélection ou tout, une case à cocher, puis Corbeille de Windows ; avertissement rouge si c'est la seule copie connue. Le téléphone l'apprend **à l'ouverture**, par une notification, et propose « Renvoyer » |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
@@ -133,7 +134,7 @@ Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 - **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
-- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1.** On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
+- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos, demandée par la personne le 25/12/2026 (D15). On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.
 - Pendant la construction, l'application s'appelle `org.temoin.essai` : elle s'installe **à côté** de la 0.9.1 sans toucher à ses vidéos. Le nom définitif `org.temoin` et la clé de signature actuelle reviennent à la V1 acceptée.
 - **Même dépôt GitHub**, nouveau dossier `temoin/`. La clé de signature, son réglage et l'historique y sont déjà.

@@ -216,6 +216,13 @@ class TakeController(
         CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS)
     }
 
+    /** Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Renvoie combien n'y sont plus. */
+    fun delete(takes: List<String>): Int {
+        val done = takes.filter { it != current?.name }.count(library::delete)
+        planCatchUp()
+        return done
+    }
+
     /** Le message de fin a été vu. */
     fun seen() = change(TakeEvent.Seen)
 

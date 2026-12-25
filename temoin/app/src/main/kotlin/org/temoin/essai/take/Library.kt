@@ -56,6 +56,23 @@ class Library(
         }
     }
 
+    /**
+     * Supprime une vidéo et tout ce qui va avec, sur ce téléphone seulement. Vrai si elle n'y est plus. Le dossier perd
+     * d'abord son nom : téléphone éteint au milieu, il n'en reste pas une moitié qui passerait pour une prise coupée.
+     */
+    @Synchronized
+    fun delete(take: String): Boolean {
+        val dir = folder(take)
+        val gone = File(root, GONE + take)
+        if (!dir.renameTo(gone)) {
+            journal.note("suppression", "$take : dossier introuvable ou bloqué")
+            return !dir.exists()
+        }
+        val done = gone.deleteRecursively()
+        journal.note("suppression", "$take : ${if (done) "supprimée" else "à finir à la prochaine ouverture"}")
+        return true
+    }
+
     /** Rien n'a été filmé : ne pas laisser une prise vide, qui passerait pour une vraie. */
     fun discardEmpty(take: String) {
         val dir = folder(take)
@@ -64,6 +81,7 @@ class Library(
 
     /** Prises interrompues (téléphone éteint, application arrêtée) : liste refermée, vidéo refaite. */
     fun recover(filming: () -> String?) {
+        root.listFiles { f -> f.name.startsWith(GONE) }.orEmpty().forEach { it.deleteRecursively() }
         for (dir in takes()) {
             if (dir.name == filming()) continue
             if (!TakeVideo.hasPieces(dir)) {
@@ -127,4 +145,6 @@ class Library(
 
     private fun takes() = root.listFiles { f -> f.isDirectory && Names.dateOf(f.name) != null }.orEmpty().toList()
     private fun video(take: File) = File(take, Names.video(take.name))
+
+    private companion object { const val GONE = "supprime-" }
 }

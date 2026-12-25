@@ -3,10 +3,13 @@ package org.temoin.essai
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.temoin.PairingCode
+import java.io.File
 
 /**
  * Étape 2 comme la ferait une personne : relier l'ordinateur, filmer, voir la vidéo mise à l'abri pendant la prise. Le
@@ -78,6 +81,43 @@ class StageTwoTest {
     @Test fun killedWhileFilming() {
         film()
         Thread.sleep(8_000)
+    }
+
+    /** Supprimer : rien ne part sans le code du téléphone, puis une vidéo, puis toutes. Code posé : 1234. */
+    @Test fun deleteOnlyWithTheCode() {
+        val prises = File(phone.app.filesDir, "prises")
+        fun left() = prises.list().orEmpty().size
+        fun code(text: String?) {
+            phone.need(By.text("Confirmez la suppression"))
+            Thread.sleep(1_500)
+            phone.photo("13-code")
+            if (text == null) return repeat(2) {
+                if (phone.sees(By.text("Confirmez la suppression"))) phone.device.pressBack()
+            }
+            phone.device.executeShellCommand("input text $text")
+            phone.device.executeShellCommand("input keyevent 66")
+        }
+        val before = left()
+        assertTrue("au moins deux vidéos", before >= 2)
+        phone.need(By.text("Mes vidéos")).click()
+        phone.reach(By.text("Supprimer du téléphone")).click()
+        phone.need(By.textStartsWith("Une copie est arrivée"))
+        phone.photo("12-supprimer")
+        phone.need(By.text("Supprimer")).click()
+        code(null)
+        Thread.sleep(2_000)
+        assertEquals("refusé : tout est encore là", before, left())
+        phone.need(By.text("Supprimer")).click()
+        code("1234")
+        phone.need(By.text("Mes vidéos"))
+        assertEquals(before - 1, left())
+        phone.reach(By.text("Tout supprimer")).click()
+        phone.need(By.text("Tout supprimer du téléphone ?"))
+        phone.photo("14-tout")
+        phone.need(By.text("Supprimer")).click()
+        code("1234")
+        phone.need(By.text("Aucune vidéo pour l'instant."))
+        assertEquals(0, left())
     }
 
     /** Étape 3 : plus de réseau en pleine prise, puis le banc d'essai redémarre le téléphone. */

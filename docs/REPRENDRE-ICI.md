@@ -6,7 +6,7 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
 - **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 3, essai 1 », https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - **Étape 2 validée le 25/12/2026** : environ 1,4 s manquante, téléphone éteint en pleine prise. **Étape 3 en cours, « Une coupure ne perd rien ».** Le code de l'application est dans `temoin/`.
-- Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf défaut prouvé et accord de la personne.
+- Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf la suppression des vidéos, demandée par la personne le 25/12/2026.
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
@@ -17,7 +17,12 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 3. [x] Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels, version « étape 3, essai 1 » (`versionCode` 4), commit `da1ffb7`.
 4. [x] Accord donné pour cette seule version, « étape 3, essai 1 » signée et déposée.
 5. [ ] **Essai réel n° 1 bon** (résultats dans `ETAPES.md`), aucun défaut à corriger. **Validé le 25/12/2026.**
-6. [ ] Étape 4 ouverte. La personne demande aussi la suppression des vidéos, sur le téléphone et sur l'ordinateur, avec avis au téléphone : 10 questions posées, réponses et ordre à noter ici.
+6. **Étape 3 bis en cours, « Je supprime mes vidéos »**, avant l'étape 4 (choix de la personne). Règles : D15 du cahier des charges.
+   - [x] Téléphone : `DeleteScreen`, `Owner` (empreinte ou code), `Library.delete`. Essai automatique dans `envoi.py`, `supprimer`, premier passage en cours.
+   - [ ] Échange : écrire d'abord dans `ECHANGE.md` comment le téléphone apprend qu'une vidéo n'est plus sur l'ordinateur, et annonce les siennes supprimées. Un téléphone volé ne doit rien apprendre de plus.
+   - [ ] Ordinateur : sélection, case à cocher, Corbeille, avertissement rouge. Supprimer aussi les morceaux, sinon la vidéo se refait.
+   - [ ] Téléphone : notification à l'ouverture, « Renvoyer ».
+   - [ ] Relecture, essais longs, **accord demandé** pour le téléphone et pour le logiciel Windows.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -26,7 +31,7 @@ Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle ann
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Les 10 questions sur la suppression des vidéos.
+Rien.
 
 ## Travail non terminé
 Étape 3, voir les cases ci-dessus.

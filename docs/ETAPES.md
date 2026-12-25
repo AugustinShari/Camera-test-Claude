@@ -107,7 +107,12 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 - À l'ouverture de 20:14, l'ordinateur n'a pas répondu en 4 s ; joint 16 s plus tard. Sans suite.
 - Pas fait : ordinateur éteint plusieurs heures avec une vidéo en attente.
 
-### Étape 4 : « Ça marche dans la rue » *(en cours)*
+### Étape 3 bis : « Je supprime mes vidéos, sans erreur » *(en cours)*
+Ajoutée le 25/12/2026 à la demande de la personne, avant l'étape 4. Règles : décision D15 du cahier des charges. Deux morceaux, l'un après l'autre : le téléphone, puis l'ordinateur et l'avis au téléphone.
+**Essai :** supprimer une vidéo à l'abri, puis une copie unique ; refuser l'empreinte ; tout supprimer. Sur l'ordinateur, supprimer une vidéo, puis ouvrir Témoin sur le téléphone.
+**Validé si :** rien ne part sans l'empreinte ou le code, le message dit vrai à chaque fois, et le téléphone prévient quand l'ordinateur n'a plus la vidéo.
+
+### Étape 4 : « Ça marche dans la rue »
 Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
 **Validé si :** la copie légère est arrivée pendant la prise (heure notée par l'ordinateur), et la haute qualité au retour en Wi-Fi.
