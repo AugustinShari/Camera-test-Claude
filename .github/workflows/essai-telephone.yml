@@ -37,9 +37,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Le logiciel Windows qui va avec : même réglages et même liaison que la version installée, qu'il remplace.
+  ordinateur:
+    if: ${{ inputs.accord && github.ref == 'refs/heads/main' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - shell: bash
+        run: |
+          ./gradlew --no-daemon :desktop:test --tests '*TrashTest*' :desktop:packageMsi
+          mkdir msi; cp desktop/build/compose/binaries/main/msi/*.msi msi/Temoin-ordinateur-Windows-essai.msi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: essai-ordinateur
+          path: msi/
+          if-no-files-found: error
+          retention-days: 7
+
   # Seul ce travail voit la clé, et il n'exécute aucun code venu d'ailleurs.
   signature:
-    needs: compilation
+    needs: [compilation, ordinateur]
     concurrency:
       group: publication
       cancel-in-progress: false
@@ -57,16 +81,20 @@ jobs:
         with:
           name: essai-sans-signature
           path: recu
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: essai-ordinateur
+          path: recu-ordinateur
       - name: Signature
         env:
           CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}
         run: |
           mkdir publie
           NOUVELLE=oui outils/signature/signer.sh recu/app-release-unsigned.apk temoin-essai.apk
-          mv temoin-essai.apk publie/; (cd publie && sha256sum temoin-essai.apk > SHA256SUMS && cat SHA256SUMS)
+          mv temoin-essai.apk publie/; cp recu-ordinateur/Temoin-ordinateur-Windows-essai.msi publie/; (cd publie && sha256sum *.apk *.msi > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: publie/temoin-essai.apk
+          subject-path: publie/*
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,7 +102,7 @@ jobs:
         run: |
           VERSION=$(grep versionName temoin/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           printf '%s\n' "Version d'essai ($VERSION), compilée depuis ${GITHUB_SHA::7}. Elle s'installe à côté de Témoin 0.9.1 et ne touche pas à ses vidéos." "" \
-            "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, **à la maison, en Wi-Fi**. Sans ordinateur relié, rien n'est envoyé." "" \
+            "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, **à la maison, en Wi-Fi**. Sans ordinateur relié, rien n'est envoyé. Le logiciel Windows ci-dessous remplace celui déjà installé, et garde vidéos et réglages." "" \
             "Empreinte de la clé :" "\`$(cat temoin-essai.apk.empreinte)\`" > notes.md
           gh release delete version-essai --yes --cleanup-tag || true
           gh release create version-essai publie/* --prerelease --target "$GITHUB_SHA" --title "Version d'essai" --notes-file notes.md
