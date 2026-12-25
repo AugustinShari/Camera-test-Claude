@@ -16,7 +16,8 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 2. [x] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essais courts réussis sur Android 11 et 17 virtuels : téléphone redémarré, la suite arrive en 3 à 6 s sans rouvrir Témoin, puis plus aucun réveil prévu.
 3. [x] Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels, version « étape 3, essai 1 » (`versionCode` 4), commit `da1ffb7`.
 4. [x] Accord donné pour cette seule version, « étape 3, essai 1 » signée et déposée.
-5. [ ] **Essai réel n° 1 bon** (résultats dans `ETAPES.md`), aucun défaut à corriger. Attendre le mot « validé ».
+5. [ ] **Essai réel n° 1 bon** (résultats dans `ETAPES.md`), aucun défaut à corriger. **Validé le 25/12/2026.**
+6. [ ] Étape 4 ouverte. La personne demande aussi la suppression des vidéos, sur le téléphone et sur l'ordinateur, avec avis au téléphone : 10 questions posées, réponses et ordre à noter ici.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -25,7 +26,7 @@ Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle ann
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-« validé » pour l'étape 3.
+Les 10 questions sur la suppression des vidéos.
 
 ## Travail non terminé
 Étape 3, voir les cases ci-dessus.

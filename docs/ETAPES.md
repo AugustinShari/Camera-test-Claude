@@ -89,7 +89,7 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 - Pour l'étape 3 : Android a fermé l'application en arrière-plan deux fois dans la journée (« mémoire insuffisante »), hors de toute prise.
 - Pas fait : une minute avant l'extinction (21 s ici), 3 minutes couché.
 
-### Étape 3 : « Une coupure ne perd rien » *(en cours)*
+### Étape 3 : « Une coupure ne perd rien » *(validée le 25/12/2026)*
 *(F7, F10)*
 **Essai :** filmer 3 minutes avec 1 minute de mode avion au milieu, arrêter, redémarrer le téléphone.
 **Validé si :** une seule vidéo complète arrive sans rien toucher, et « à l'abri » ne s'affiche qu'à ce moment.
@@ -107,7 +107,7 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 - À l'ouverture de 20:14, l'ordinateur n'a pas répondu en 4 s ; joint 16 s plus tard. Sans suite.
 - Pas fait : ordinateur éteint plusieurs heures avec une vidéo en attente.
 
-### Étape 4 : « Ça marche dans la rue »
+### Étape 4 : « Ça marche dans la rue » *(en cours)*
 Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
 **Validé si :** la copie légère est arrivée pendant la prise (heure notée par l'ordinateur), et la haute qualité au retour en Wi-Fi.
@@ -137,7 +137,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 | 0 | 0.9.1 | S25 Ultra, Android 17 | 24/12/2026 | moteur bon, deux défauts téléphone couché ; maquette acceptée | validé le 24/12/2026 |
 | 1 | étape 1, essai 2 | S25 Ultra, Android 17 | 25/12/2026 | bon ; 3 min couché et lecture sur l'ordinateur Windows à vérifier à l'étape 2 | validé le 25/12/2026 |
 | 2 | étape 2, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon, environ 1,4 s manquante ; 3 min couché à faire à l'étape 3 | validé le 25/12/2026 |
-| 3 | | | | | |
+| 3 | étape 3, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon : coupure de 46 s et redémarrage, vidéos entières | validé le 25/12/2026 |
 | 4 | | | | | |
 | 5 | | | | | |
 | 6 | | | | | |
