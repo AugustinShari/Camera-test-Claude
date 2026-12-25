@@ -13,12 +13,12 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Prochaine action
 Étape 3 :
 1. [x] `CatchUpJob` : Android réveille Témoin, fermé ou après un redémarrage, tant qu'il reste une vidéo à envoyer (`JobScheduler`, composant d'Android).
-2. [ ] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essai automatique en cours : prise finie sans réseau, téléphone redémarré, Témoin jamais rouvert (`envoi.py`, `redemarre`).
-3. [ ] Relecture ciblée, essais longs, version « étape 3, essai 1 » (`versionCode` 4), **demander l'accord**, puis `essai-telephone.yml`.
+2. [x] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essais courts réussis sur Android 11 et 17 virtuels : téléphone redémarré, la suite arrive en 3 à 6 s sans rouvrir Témoin, puis plus aucun réveil prévu.
+3. [ ] Essais longs lancés le 25/12/2026, version « étape 3, essai 1 » (`versionCode` 4). Ensuite **demander l'accord**, puis `essai-telephone.yml`.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
-À surveiller : une fois, sur Android 17 virtuel, la caméra avant s'est figée à l'extinction de l'écran. Jamais revu, cause non établie.
+Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle annonce les images sans les livrer (`metadata arrived: true, buffers left: 2`), avant l'extinction de l'écran. Témoin le détecte en 8,5 s. À vérifier sur le vrai téléphone : 30 s de caméra avant, écran éteint au milieu.
 
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
