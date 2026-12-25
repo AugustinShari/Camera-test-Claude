@@ -17,5 +17,6 @@ for i in $(seq 150); do
 done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "démarrage trop long"; tail -20 "$JOURNAL"; exit 1; }
 for r in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $r 0; done
+adb shell settings put global hide_error_dialogs 1; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null # accueil lent qui se met devant Témoin
 adb shell svc power stayon true; adb shell input keyevent 82
 echo "téléphone virtuel prêt : Android $(adb shell getprop ro.build.version.release | tr -d '\r'), démarré en $((i*2)) s"
