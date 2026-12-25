@@ -107,7 +107,7 @@ def main():
     b = f'{RACINE}/temoin'
     for f in (f'{b}/app/build/outputs/apk/release/*.apk', f'{b}/app/build/outputs/apk/androidTest/release/*.apk', f'{b}/media/build/outputs/apk/androidTest/debug/*.apk'):
         adb('install', '-r', glob.glob(f)[0], timeout=300)
-    adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; logcat -G 8M; logcat -c')
+    adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
