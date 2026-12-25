@@ -14,7 +14,8 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 Étape 3 :
 1. [x] `CatchUpJob` : Android réveille Témoin, fermé ou après un redémarrage, tant qu'il reste une vidéo à envoyer (`JobScheduler`, composant d'Android).
 2. [x] Témoin fermé ne tourne que s'il reste une vidéo à envoyer (décision D14, demande de la personne). Essais courts réussis sur Android 11 et 17 virtuels : téléphone redémarré, la suite arrive en 3 à 6 s sans rouvrir Témoin, puis plus aucun réveil prévu.
-3. [ ] Essais longs lancés le 25/12/2026, version « étape 3, essai 1 » (`versionCode` 4). Ensuite **demander l'accord**, puis `essai-telephone.yml`.
+3. [x] Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels, version « étape 3, essai 1 » (`versionCode` 4), commit `da1ffb7`.
+4. [ ] **Accord demandé le 25/12/2026.** À « oui » : `essai-telephone.yml` avec l'option `accord`, vérifier la page, donner les gestes de l'essai réel.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -23,7 +24,7 @@ Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle ann
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Rien.
+Accord pour signer et déposer « étape 3, essai 1 ».
 
 ## Travail non terminé
 Étape 3, voir les cases ci-dessus.
