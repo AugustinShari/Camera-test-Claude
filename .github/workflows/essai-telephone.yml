@@ -28,7 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Tests et compilation
         run: >
-          ./gradlew --no-daemon :temoin:contrat:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest
+          ./gradlew --no-daemon :temoin:contrat:test :temoin:envoi:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest
           :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease -PsansSignature
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -74,7 +74,7 @@ jobs:
         run: |
           VERSION=$(grep versionName temoin/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           printf '%s\n' "Version d'essai ($VERSION), compilée depuis ${GITHUB_SHA::7}. Elle s'installe à côté de Témoin 0.9.1 et ne touche pas à ses vidéos." "" \
-            "Elle filme et garde tout sur le téléphone : **rien n'est encore envoyé sur l'ordinateur.**" "" \
+            "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, **à la maison, en Wi-Fi**. Sans ordinateur relié, rien n'est envoyé." "" \
             "Empreinte de la clé :" "\`$(cat temoin-essai.apk.empreinte)\`" > notes.md
           gh release delete version-essai --yes --cleanup-tag || true
           gh release create version-essai publie/* --prerelease --target "$GITHUB_SHA" --title "Version d'essai" --notes-file notes.md
