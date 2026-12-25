@@ -4,7 +4,7 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Où l'on en est
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
-- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne depuis le 25/12/2026 : « étape 2, essai 1 », commit `3f01b00`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - **Étape 2 en cours, « La vidéo arrive ailleurs pendant que je filme ».** Le code de l'application est dans `temoin/`.
 - Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf défaut prouvé et accord de la personne.
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
@@ -19,7 +19,8 @@ Construire l'étape 2, un morceau commité à la fois :
 5. [x] `app` : « Mon ordinateur », lecture du QR code, phrases d'état, états de « Mes vidéos ».
 6. [x] Essai automatique avec le vrai logiciel d'ordinateur (`outils/banc/envoi.py`), Android 11 et 17, commit `d424446` : deux coupures de réseau, application tuée, puis téléphone éteint d'un coup : 1,1 à 1,3 s manquantes. **Téléphones virtuels seulement.**
 7. [x] Relecture ciblée faite par l'assistant seul. Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels (commit `3cffaaa`) : 200 s avec écran éteint et deux coupures, vidéo entière ; téléphone éteint d'un coup après 70 s, 0,1 à 2,3 s manquantes d'après le compteur de l'écran.
-8. [ ] **Accord demandé le 25/12/2026** pour signer et déposer « étape 2, essai 1 » (`versionCode` 3). À « oui » : `essai-telephone.yml` avec l'option `accord`, vérifier la page, puis donner les gestes de l'essai réel et demander le diagnostic avec `journal-reception.txt` (il contient l'adresse du téléphone : ne pas le publier).
+8. [x] Accord donné, « étape 2, essai 1 » signée et déposée le 25/12/2026 (commit `3f01b00`), empreinte de clé vérifiée. L'accord ne valait que pour cette version.
+9. [ ] **Attendre l'essai réel**, puis lire le diagnostic et `journal-reception.txt` (il contient l'adresse du téléphone : ne pas le publier) avant toute correction.
 
 Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'envoi depuis un vrai téléphone.
 À surveiller : une fois, sur Android 17 virtuel, la caméra avant s'est figée à l'extinction de l'écran (6,6 s d'image pour 12,6 s de son). Pas revu au passage suivant, cause non établie.
@@ -29,7 +30,7 @@ Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer la version « étape 2, essai 1 ».
+Résultat de l'essai réel n° 1 de l'étape 2.
 
 ## Travail non terminé
 Étape 2, voir les cases ci-dessus.
