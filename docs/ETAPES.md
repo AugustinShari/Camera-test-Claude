@@ -74,7 +74,7 @@ QR code, envoi pendant la prise, une seule vidéo sur l'ordinateur. *(F5, F6, F9
 **À vérifier en même temps :** une vidéo faite téléphone couché, lue sur l'ordinateur Windows ; si possible, une prise de 3 minutes couchée.
 Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur attendre 2 minutes avant d'assembler ce qu'il a reçu. Et l'envoi application fermée ou téléphone redémarré, sans rouvrir Témoin, est l'étape 3.
 
-**Essai réel n° 1, le 25/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 2, essai 1 ») : d'après trois rapports du logiciel d'ordinateur et le récit de la personne. Diagnostic du téléphone pas encore reçu.
+**Essai réel n° 1, le 25/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 2, essai 1 ») : d'après trois rapports du logiciel d'ordinateur et le récit de la personne. Diagnostic du téléphone lu ensuite.
 
 | Prise | Morceaux reçus | Arrivée du premier et du dernier, après le nom de la prise | Constat |
 |---|---|---|---|
@@ -84,7 +84,10 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 
 - D'après la personne : son et image calés, l'enregistrement continue téléphone verrouillé.
 - Prise coupée : aucun morceau n'est arrivé après l'extinction, donc le téléphone n'en gardait aucun de plus. Sa liste a été refermée à la réouverture.
-- Pas précisé ou pas fait : prise d'une minute avant l'extinction (20 s ici), vidéo couchée lue sur Windows, 3 minutes couché.
+- Diagnostic du téléphone : prise coupée, première image à 18:43:54,5, dernière ligne écrite à 18:44:15,9, soit 21,4 s ; vidéo de 20,0 s : **environ 1,4 s manquante**. À chaque relevé, 1,3 s environ entre ce qui est filmé et ce qui est à l'abri. Aucun échec d'envoi, 1 image perdue par prise, aucun trou dans le son. Code QR lu 2 s après l'ouverture du lecteur.
+- La prise de 18:47 a été faite téléphone couché, écran éteint 15 s : 33 s, rotation 0°, entière. Son sens sur Windows n'a pas été confirmé par la personne.
+- Pour l'étape 3 : Android a fermé l'application en arrière-plan deux fois dans la journée (« mémoire insuffisante »), hors de toute prise.
+- Pas fait : une minute avant l'extinction (21 s ici), 3 minutes couché.
 
 ### Étape 3 : « Une coupure ne perd rien »
 *(F7, F10)*

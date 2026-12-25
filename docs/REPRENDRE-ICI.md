@@ -20,7 +20,7 @@ Construire l'étape 2, un morceau commité à la fois :
 6. [x] Essai automatique avec le vrai logiciel d'ordinateur (`outils/banc/envoi.py`), Android 11 et 17, commit `d424446` : deux coupures de réseau, application tuée, puis téléphone éteint d'un coup : 1,1 à 1,3 s manquantes. **Téléphones virtuels seulement.**
 7. [x] Relecture ciblée faite par l'assistant seul. Essais longs réussis le 25/12/2026 sur Android 11 et 17 virtuels (commit `3cffaaa`) : 200 s avec écran éteint et deux coupures, vidéo entière ; téléphone éteint d'un coup après 70 s, 0,1 à 2,3 s manquantes d'après le compteur de l'écran.
 8. [x] Accord donné, « étape 2, essai 1 » signée et déposée le 25/12/2026 (commit `3f01b00`), empreinte de clé vérifiée. L'accord ne valait que pour cette version.
-9. [ ] **Essai réel n° 1 bon** d'après la personne et trois rapports de l'ordinateur (résultats dans `ETAPES.md`). Attendre le mot « validé » et le diagnostic du téléphone. Lire le diagnostic et `journal-reception.txt` (il contient l'adresse du téléphone : ne pas le publier) avant toute correction.
+9. [ ] **Essai réel n° 1 bon** d'après la personne et trois rapports de l'ordinateur (résultats dans `ETAPES.md`). Diagnostic du téléphone lu : environ 1,4 s manquante, aucun défaut à corriger. Attendre le mot « validé ». Lire le diagnostic et `journal-reception.txt` (il contient l'adresse du téléphone : ne pas le publier) avant toute correction.
 
 Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'envoi depuis un vrai téléphone.
 À surveiller : une fois, sur Android 17 virtuel, la caméra avant s'est figée à l'extinction de l'écran (6,6 s d'image pour 12,6 s de son). Pas revu au passage suivant, cause non établie.
@@ -30,7 +30,7 @@ Jamais essayé : le lecteur de code QR devant un vrai écran d'ordinateur, et l'
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-« validé » pour l'étape 2, et le diagnostic du téléphone.
+« validé » pour l'étape 2.
 
 ## Travail non terminé
 Étape 2, voir les cases ci-dessus.
