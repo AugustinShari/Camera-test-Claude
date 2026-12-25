@@ -12,15 +12,15 @@ Mis à jour le 24/12/2026. À lire en premier dans toute nouvelle session. À co
 - La publication est manuelle. En ligne aujourd'hui : 0.9.1, signée avec la clé du propriétaire.
 
 ## Prochaine action
-1. **Essai réel n° 2 fait le 25/12/2026, bon** (résultats dans `ETAPES.md`), mais avec des prises de quelques secondes seulement. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-2. Attendre deux prises de 3 minutes, dans les deux sens, écran éteint au milieu : le diagnostic suffit, pas besoin des vidéos. Le lire.
-3. Si la personne écrit « validé » : noter la date dans le tableau d'`ETAPES.md`, passer l'étape 1 en vert et ouvrir l'étape 2 dans `DIAGRAMMES.md`, puis commencer l'étape 2.
+1. **Essai réel n° 2 bon** (résultats dans `ETAPES.md`), y compris 3 min 07 s téléphone droit, écran éteint 1 min 15 s. Version en ligne : « étape 1, essai 2 », commit `bdc7388`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+2. **Attendre le mot « validé ».** Deux points signalés à la personne : pas de prise de 3 minutes couché en vrai, et lecture sur l'ordinateur non confirmée. C'est à elle de décider si cela suffit.
+3. À « validé » : noter la date dans le tableau d'`ETAPES.md`, passer l'étape 1 en vert et ouvrir l'étape 2 dans `DIAGRAMMES.md`, puis commencer l'étape 2.
 4. Pour une nouvelle version : augmenter `versionCode` et `versionName`, refaire les essais, **redemander l'accord**, puis lancer `essai-telephone.yml` avec l'option `accord`.
 
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Le diagnostic des prises de 3 minutes, l'avis sur l'aperçu, le son et la lecture sur l'ordinateur, puis « validé ».
+« validé » pour l'étape 1.
 
 ## Travail non terminé
 Rien.
