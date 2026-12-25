@@ -53,6 +53,7 @@ jobs:
       - shell: bash
         run: |
           ./gradlew --no-daemon :desktop:test --tests '*TrashTest*' :desktop:packageMsi
+          grep -q 'tests="2" skipped="0" failures="0" errors="0"' desktop/build/test-results/test/*TrashTest.xml
           mkdir msi; cp desktop/build/compose/binaries/main/msi/*.msi msi/Temoin-ordinateur-Windows-essai.msi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

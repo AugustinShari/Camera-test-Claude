@@ -114,7 +114,11 @@ jobs:
       - name: Corbeille de Windows
         if: runner.os == 'Windows'
         shell: bash
-        run: ./gradlew --no-daemon :desktop:test --tests '*TrashTest*' -i | grep -E "TrashTest|BUILD|Error|at org.temoin"; exit ${PIPESTATUS[0]}
+        run: |
+          ./gradlew --no-daemon :desktop:test --tests '*TrashTest*'
+          # Preuve qu'il a eu lieu : deux essais, aucun sauté.
+          r=$(grep -h "<testsuite " desktop/build/test-results/test/*TrashTest.xml); echo "CORBEILLE $r"
+          grep -q 'tests="2" skipped="0" failures="0" errors="0"' <<< "$r"
       - name: Installateur
         shell: bash
         run: ./gradlew --no-daemon :desktop:packageDistributionForCurrentOS
