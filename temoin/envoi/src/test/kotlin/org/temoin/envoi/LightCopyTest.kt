@@ -175,6 +175,18 @@ class LightCopyTest {
         assertEquals("h l L1 L2", sent())
     }
 
+    /** Trois heures filmées dehors : chercher ce qui peut partir ne coûte presque rien, donc pas de batterie. */
+    @Test fun aVeryLongTakeCostsNothingWhileItWaits() {
+        mobile = true
+        film(0..10_799)
+        finish()
+        while (outbox.next()?.also { outbox.answered(it, Answer.Kept) } != null) Unit
+        val began = System.nanoTime()
+        repeat(10) { assertEquals(null, outbox.next()) }
+        val ms = (System.nanoTime() - began) / 10_000_000
+        assertTrue("$ms ms par recherche", ms < 500)
+    }
+
     /** « Renvoyer » pèse autant que la vidéo entière : jamais en données mobiles. */
     @Test fun sendingAgainWaitsForWifi() {
         film(0..1)

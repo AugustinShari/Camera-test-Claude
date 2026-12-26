@@ -41,8 +41,11 @@ internal class Shipment(
             light?.unsent(dir)?.forEach { (_, f) -> yield(parcel(light.path(f.name), Content.of(f))) }
             val wait = light != null && metered()
             if (wait && !light!!.list.finished) held = true // elle suit la prise, à deux secondes près
-            else for ((p, f) in pieces) {
-                if (wait && cover.byLight(p)) held = true else yield(parcel(high.path(f.name), Content.of(f), f.name))
+            else {
+                val shown = if (wait) cover.byLight() else { _ -> false }
+                for ((p, f) in pieces) {
+                    if (shown(p)) held = true else yield(parcel(high.path(f.name), Content.of(f), f.name))
+                }
             }
         }
     }
@@ -189,9 +192,13 @@ internal class Cover(private val high: Track, private val light: Track?) {
     private fun follows(p: Listed, firstMissing: Listed?) =
         p.startUs <= untilUs + SEAM_US || firstMissing != null && firstMissing.startUs >= p.startUs - SEAM_US
 
-    /** La copie légère, finie, montre-t-elle tout ce morceau ? */
-    fun byLight(p: Listed): Boolean {
+    /** La copie légère, finie, montre-t-elle tout un morceau ? Sa liste, parfois longue, n'est lue qu'une fois. */
+    fun byLight(): (Listed) -> Boolean {
         val small = light?.list?.pieces().orEmpty()
+        return { shows(small, it) }
+    }
+
+    private fun shows(small: List<Listed>, p: Listed): Boolean {
         var i = small.binarySearchBy(p.startUs) { it.startUs }.let { if (it >= 0) it else maxOf(0, -it - 2) }
         var shown = 0L
         while (i < small.size && small[i].startUs < p.endUs) {
