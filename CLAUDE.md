@@ -33,7 +33,7 @@ L'ancienne base complète est au commit `d71c0a8`, aussi marqué par la version 
 
 ## Vérifier et livrer
 - À chaque modification : tests rapides, contrôle Android (lint), un essai court sur émulateur, avec la plus ancienne version prise en charge et celle du téléphone de référence (Galaxy S25 Ultra, Android 17). Les longs essais seulement avant de proposer une étape.
-- Une seule relecture ciblée par étape. Pas de relecture par plusieurs agents sans demande explicite : le quota de la personne est limité.
+- Une seule relecture ciblée par étape. Une relecture par plusieurs agents est permise quand la fiabilité ou la sécurité le demande : à l'assistant d'en juger (accord de la personne, 26/12/2026). Son quota reste limité : moins de dix agents, et dire pourquoi.
 - **Rien n'est signé ni publié sans son accord, à chaque fois.** Une publication se lance à la main : tâche « Compilation » sur `main`, avec l'option `publier`. Un simple push ne publie plus. La vraie clé de signature ne passe jamais par une conversation, un conteneur ou un dépôt.
 - `docs/DIAGRAMMES.md` suit le cahier des charges : le mettre à jour dans la même modification quand une fonction change, qu'une étape s'ouvre ou qu'elle est validée. Vérifier le rendu.
 - **Point de reprise : `docs/REPRENDRE-ICI.md` est mis à jour, commité et poussé après chaque morceau de travail terminé**, pas seulement en fin d'étape.
