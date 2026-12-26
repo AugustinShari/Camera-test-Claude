@@ -21,12 +21,13 @@ Mis à jour le 26/12/2026. À lire en premier dans toute nouvelle session. À co
 3. [x] Tailscale guidé sur le téléphone (`Tailscale`, `OutsideCard`). L'ordinateur avait déjà son guide. **Aucun essai avec un vrai Tailscale** : il faut un compte, seul l'essai réel le dira.
 4. [x] Relecture par huit agents, le 26/12/2026 (accord de la personne) : 22 défauts, aucun écarté par les contradicteurs, tous corrigés (avec un essai automatique, sauf cinq qui ne se voient que sur une vraie caméra ou une vraie notification), sauf un laissé exprès (encodeur principal impossible à recréer : garder la petite image vaut mieux que rien). Les plus graves : avec Tailscale, le réseau des appels 4G faisait croire à un réseau gratuit ; un fichier d'avis impossible à écrire empêchait le logiciel Windows de s'ouvrir ; « Renvoyer » une grosse vidéo recommençait sans fin.
    - Essai long `10bf9f4` : téléphone coupé, l'ordinateur prenait la petite image comme vidéo principale. Corrigé des deux côtés (`Shipment`, `Assembler.lightIsMain`).
-5. [ ] Essais longs avec ces corrections, puis demander l'accord pour les deux versions. `essai-telephone.yml` est prêt pour 1.5.0 : mise à jour depuis 1.4.0, et avis envoyé par le programme installé.
+5. [x] Essais longs du 26/12/2026 (`e257a3b`) : trois séries sur quatre entièrement bonnes, dont les deux de l'envoi. La quatrième (Android 17 virtuel, caméra avant) bute sur la caméra virtuelle, voir plus bas. Logiciel Windows : essais bons sur un vrai Windows.
+   - [ ] Demander l'accord pour les deux versions. `essai-telephone.yml` est prêt pour 1.5.0 : mise à jour depuis 1.4.0, et avis envoyé par le programme installé.
 6. [ ] Guider la personne pour le compte Tailscale **avant** toute installation.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
-Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle annonce les images sans les livrer (`metadata arrived: true, buffers left: 2`), avant l'extinction de l'écran. Témoin le détecte en 8,5 s. À vérifier sur le vrai téléphone : 30 s de caméra avant, écran éteint au milieu.
+Caméra avant figée cinq fois sur Android 17 virtuel, dont deux fois de suite à l'étape 4 : la caméra virtuelle annonce les images sans les livrer (`metadata arrived: true, buffers left: 2`), avant l'extinction de l'écran. Témoin le détecte en 8,5 s. À vérifier sur le vrai téléphone : 30 s de caméra avant, écran éteint au milieu.
 
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
