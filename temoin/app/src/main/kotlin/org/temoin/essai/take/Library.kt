@@ -11,8 +11,8 @@ import org.temoin.media.TakeVideo
 import java.io.File
 import java.time.LocalDateTime
 
-/** Où se trouve une vidéo. */
-enum class Whereabouts { SAFE, WAITING, PHONE_ONLY }
+/** Où se trouve une vidéo. [LIGHT] : l'ordinateur en a une copie légère, la haute qualité attend le Wi-Fi. */
+enum class Whereabouts { SAFE, LIGHT, WAITING, PHONE_ONLY }
 
 /** Une vidéo terminée. */
 data class Video(
@@ -29,13 +29,19 @@ class Library(
 ) {
     fun folder(take: String) = File(root, take)
 
-    /** Prépare une prise : dossier des morceaux, et leur liste encore vide. */
-    fun create(take: String): Manifest {
-        pieces(folder(take)).mkdirs()
-        return Manifest.begin(folder(take), app, journal)
+    /**
+     * Prépare une prise : le dossier des morceaux et leur liste encore vide, puis les mêmes pour la copie légère. Sans
+     * ordinateur relié elle ne servirait à personne : null, et la batterie est épargnée.
+     */
+    fun create(take: String): Pair<Manifest, Manifest?> {
+        val dir = folder(take)
+        pieces(dir).mkdirs()
+        val small = light(dir).takeIf { linked() && it.mkdirs() } // avant la liste de la prise, qui l'annonce
+        return Manifest.begin(dir, app, journal) to small?.let { Manifest.begin(it, app, journal) }
     }
 
     fun pieces(take: File) = File(take, Names.PIECES_DIR)
+    fun light(take: File) = File(take, Names.LIGHT_DIR)
 
     fun finish(take: String, pieces: List<Piece>): File = TakeVideo.assemble(folder(take), pieces, journal)
 
@@ -50,6 +56,7 @@ class Library(
         if (!video(dir).exists() || !TakeVideo.hasPieces(dir)) return
         if (!Receipts.whole(dir) && (linked() || !justMade)) return
         try {
+            light(dir).deleteRecursively() // d'abord : elle ne survit jamais seule, sans que personne ne la range
             TakeVideo.removePieces(dir, listed(dir), journal)
         } catch (e: Exception) { // illisible : tout est gardé
             journal.note("assemblage", "$take : contrôle impossible, morceaux gardés", e)
@@ -92,7 +99,9 @@ class Library(
             }
             val made = video(dir).exists()
             try {
-                Manifest.close(dir, app, journal) { TakeVideo.durationUs(it, journal) }
+                for (d in listOf(light(dir), dir)) if (d.isDirectory) {
+                    Manifest.close(d, app, journal) { TakeVideo.durationUs(it, journal) }
+                }
                 if (!made) {
                     TakeVideo.assemble(dir, listed(dir), journal)
                     journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
@@ -104,8 +113,14 @@ class Library(
         }
     }
 
-    /** Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. */
-    fun waiting(): Boolean = linked() && takes().any(::toSend)
+    /**
+     * Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. [metered] :
+     * ne compter que ce qui peut partir sur les données mobiles.
+     */
+    fun waiting(metered: Boolean = false): Boolean =
+        linked() && takes().any { toSend(it) && !(metered && needsWifi(it)) }
+
+    private fun needsWifi(take: File) = Receipts.light(take) || Receipts.again(take)
 
     private fun toSend(take: File) =
         !Receipts.whole(take) && (TakeVideo.hasPieces(take) || Receipts.again(take))
@@ -123,6 +138,7 @@ class Library(
 
     private fun where(take: File) = when {
         Receipts.whole(take) -> Whereabouts.SAFE
+        linked() && toSend(take) && Receipts.light(take) -> Whereabouts.LIGHT
         linked() && toSend(take) -> Whereabouts.WAITING
         else -> Whereabouts.PHONE_ONLY
     }

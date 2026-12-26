@@ -109,10 +109,11 @@ private fun VideoCard(
 
 @Composable
 private fun Where(where: Whereabouts) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    val safe = where == Whereabouts.SAFE
+    val safe = where == Whereabouts.SAFE || where == Whereabouts.LIGHT
     val color = if (safe) Colors.Good else Colors.Wait
     val text = when (where) {
         Whereabouts.SAFE -> R.string.video_safe
+        Whereabouts.LIGHT -> R.string.video_light
         Whereabouts.WAITING -> R.string.video_waiting
         Whereabouts.PHONE_ONLY -> R.string.video_here
     }

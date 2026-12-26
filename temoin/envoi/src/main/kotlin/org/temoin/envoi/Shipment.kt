@@ -1,0 +1,205 @@
+package org.temoin.envoi
+
+import org.temoin.contrat.Listed
+import org.temoin.contrat.Manifest
+import org.temoin.contrat.Names
+import java.io.File
+
+/**
+ * Une prise vue par l'envoi : sa vidéo en haute qualité, sa copie légère s'il y en a une, et ce que l'ordinateur en a
+ * confirmé. La copie légère part d'abord. [metered] : sur les données mobiles, la haute qualité qu'elle remplace attend
+ * le Wi-Fi ; ce qu'elle ne montre pas part quand même, pour ne rien risquer de perdre.
+ */
+internal class Shipment(
+    private val dir: File, val list: Manifest, light: Manifest?, private val receipts: Receipts,
+    private val aside: SetAside, private val metered: () -> Boolean, private val now: () -> Long,
+) {
+    private val again = File(dir, AGAIN)
+    private val high = Track(list, "", "${Names.PIECES_DIR}/", receipts, now)
+    private val light = light?.let { Track(it, "${Names.LIGHT_DIR}/", "${Names.LIGHT_DIR}/", receipts, now) }
+    private val cover = Cover(high, this.light)
+
+    val whole get() = receipts.has(Receipts.WHOLE)
+    val lightWhole get() = receipts.has(Receipts.LIGHT)
+
+    /** Vrai après [next] si de la haute qualité attend seulement le Wi-Fi. */
+    var held = false
+        private set
+
+    /** Jusqu'où tout est à l'abri depuis le début, dans une qualité ou dans l'autre. */
+    fun safeUntilUs(): Long = cover.safeUntilUs()
+
+    /** Ce qui peut partir, dans l'ordre : les listes en retard, la copie légère, puis la haute qualité. */
+    private fun waiting(): Sequence<Parcel> {
+        held = false
+        if (again.exists()) return wholeAgain()
+        val pieces = high.unsent(dir)
+        // Vidéo gardée ici, morceaux déjà supprimés : sa liste seule ne servirait à rien.
+        if (list.pieces().isEmpty() || high.sure == 0 && pieces.none()) return emptySequence()
+        return sequence {
+            for (t in listOfNotNull(high, light)) t.dueList()?.let { yield(listParcel(t, it)) }
+            light?.unsent(dir)?.forEach { (_, f) -> yield(parcel(light.path(f.name), Content.of(f))) }
+            val wait = light != null && metered()
+            if (wait && !light!!.list.finished) held = true // elle suit la prise, à deux secondes près
+            else for ((p, f) in pieces) {
+                if (wait && cover.byLight(p)) held = true else yield(parcel(high.path(f.name), Content.of(f), f.name))
+            }
+        }
+    }
+
+    /** « Renvoyer » : les morceaux n'existent plus, la vidéo entière part d'un bloc, après sa liste. */
+    private fun wholeAgain(): Sequence<Parcel> = sequence {
+        val video = File(dir, Names.video(dir.name))
+        if (!video.exists()) return@sequence
+        held = metered()
+        if (held) return@sequence
+        if (!receipts.has(LIST_AGAIN)) yield(parcel(Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
+        if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video)))
+    }
+
+    /** Le dossier de cette prise vient d'être recréé là-bas : les confirmations d'avant ne valent plus rien. */
+    fun lost() {
+        receipts.forget()
+        high.restart()
+        light?.restart()
+        cover.restart()
+    }
+
+    fun next(): Parcel? = waiting().firstOrNull { aside.ready(it.path) }
+        ?: waiting().firstOrNull { aside.onlyStumbled(it.path) }
+
+    private fun parcel(path: String, content: Content, receipt: String = path) =
+        Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt)
+
+    private fun listParcel(t: Track, receipt: String) = parcel(t.listPath, Content.of(t.list.bytes()), receipt)
+
+    fun kept(p: Parcel) {
+        receipts.add(p.receipt)
+        aside.succeeded(p.path)
+        listOfNotNull(high, light).firstOrNull { it.listPath == p.name }?.listKept(p.content.size)
+        if (again.exists()) {
+            if (!receipts.has(LIST_AGAIN) || !receipts.has(Names.video(dir.name))) return
+            receipts.add(Receipts.WHOLE)
+            again.delete()
+            return
+        }
+        if (!list.finished || !receipts.has(high.receipt(list.pieces().size))) return
+        if (high.allKept()) receipts.add(Receipts.WHOLE)
+        val end = list.pieces().last().endUs
+        if (light?.closed() == true && safeUntilUs() >= end - Cover.SEAM_US) receipts.add(Receipts.LIGHT)
+    }
+
+    companion object {
+        /** Présent dans le dossier d'une prise que la personne a demandé de renvoyer. */
+        const val AGAIN = "a-renvoyer"
+        private const val LIST_AGAIN = "liste entière"
+    }
+}
+
+/** L'une des deux vidéos d'une prise. [home] : dossier de sa liste ; [folder] : dossier de ses morceaux. */
+internal class Track(
+    val list: Manifest, home: String, private val folder: String, private val receipts: Receipts,
+    private val now: () -> Long,
+) {
+    val listPath = home + Manifest.NAME
+    private var listAt = 0L
+    private var listBytes = 0L
+
+    /** Nombre de morceaux confirmés sans aucun trou depuis le début. */
+    var sure = 0
+        private set
+
+    fun path(name: String) = folder + name
+
+    /** Les morceaux de la haute qualité sont notés sous leur seul nom, comme avant la copie légère. */
+    fun has(p: Listed) = receipts.has(p.name.takeIf { folder == "${Names.PIECES_DIR}/" } ?: path(p.name))
+
+    fun restart() {
+        sure = 0
+        listAt = 0
+    }
+
+    /** Morceaux pas encore confirmés et toujours là, anciens d'abord. */
+    fun unsent(take: File): Sequence<Pair<Listed, File>> {
+        val pieces = list.pieces()
+        while (sure < pieces.size && has(pieces[sure])) sure++
+        return pieces.asSequence().drop(sure).filter { !has(it) }.map { it to File(take, path(it.name)) }
+            .filter { it.second.exists() }
+    }
+
+    fun allKept() = list.pieces().all(::has)
+
+    fun receipt(pieces: Int) = "$listPath $pieces${if (list.finished) " fin" else ""}"
+
+    /** Sa liste finie est arrivée. */
+    fun closed() = list.finished && (list.pieces().isEmpty() || receipts.has(receipt(list.pieces().size)))
+
+    /** Confirmation attendue pour la liste si elle doit partir maintenant, null sinon. */
+    fun dueList(): String? {
+        val pieces = list.pieces()
+        val receipt = receipt(pieces.size)
+        if (pieces.isEmpty() || receipts.has(receipt)) return null
+        // Elle grossit : pendant la prise, elle coûterait sinon autant que la vidéo elle-même.
+        val tooSoon = now() - listAt < maxOf(LIST_EVERY_MS, listBytes / LIST_BYTES_PER_MS)
+        return receipt.takeIf { list.finished || !tooSoon }
+    }
+
+    fun listKept(bytes: Long) {
+        listAt = now()
+        listBytes = bytes
+    }
+
+    private companion object {
+        const val LIST_EVERY_MS = 4_000L
+        const val LIST_BYTES_PER_MS = 5L
+    }
+}
+
+/**
+ * Jusqu'où une prise est à l'abri, avec ses deux vidéos réunies. Elles sont coupées presque aux mêmes instants, mais
+ * pas à l'image près : un écart de moins d'une demi-seconde n'est pas un trou.
+ */
+internal class Cover(private val high: Track, private val light: Track?) {
+    private var untilUs = 0L
+    private var h = 0
+    private var l = 0
+
+    fun restart() {
+        untilUs = 0
+        h = 0
+        l = 0
+    }
+
+    fun safeUntilUs(): Long {
+        val full = high.list.pieces()
+        val small = light?.list?.pieces().orEmpty()
+        while (true) {
+            while (h < full.size && passed(full[h])) h++
+            while (l < small.size && passed(small[l])) l++
+            val next = full.getOrNull(h)?.takeIf(high::has)
+                ?: small.getOrNull(l)?.takeIf { light!!.has(it) && follows(it, full.getOrNull(h)) }
+                ?: return untilUs
+            untilUs = next.endUs
+        }
+    }
+
+    private fun passed(p: Listed) = p.endUs <= untilUs + if (untilUs == 0L) 0 else SEAM_US
+
+    /** Rien n'a été filmé entre ce qui est à l'abri et ce morceau léger : il le touche, ou la caméra s'était tue. */
+    private fun follows(p: Listed, firstMissing: Listed?) =
+        p.startUs <= untilUs + SEAM_US || firstMissing != null && firstMissing.startUs >= p.startUs - SEAM_US
+
+    /** La copie légère, finie, montre-t-elle tout ce morceau ? */
+    fun byLight(p: Listed): Boolean {
+        val small = light?.list?.pieces().orEmpty()
+        var i = small.binarySearchBy(p.startUs) { it.startUs }.let { if (it >= 0) it else maxOf(0, -it - 2) }
+        var shown = 0L
+        while (i < small.size && small[i].startUs < p.endUs) {
+            shown += maxOf(0, minOf(small[i].endUs, p.endUs) - maxOf(small[i].startUs, p.startUs))
+            i++
+        }
+        return shown >= p.durationUs - SEAM_US
+    }
+
+    companion object { const val SEAM_US = 500_000L }
+}

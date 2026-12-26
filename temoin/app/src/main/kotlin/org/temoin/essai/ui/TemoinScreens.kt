@@ -8,12 +8,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.temoin.capture.Facing
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.MainActivity
+import org.temoin.essai.send.Outside
 import org.temoin.essai.take.Video
 
 private enum class Place { FILM, VIDEOS, SETTINGS, SCAN, DIAGNOSTIC }
@@ -78,10 +82,20 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onLink: () -> Uni
         link = onLink,
         check = window::checkComputer,
         unlink = window.app.sending::unlink,
+        tailscale = window::openTailscale,
         share = { window.shareDiagnostic(null) },
         read = onRead,
     )
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, actions)
+    val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
+        // Relu tant que l'écran est regardé : la personne revient de Tailscale et voit l'étape suivante.
+        window.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = withContext(Dispatchers.IO) { window.app.sending.outside() }
+                delay(2_000)
+            }
+        }
+    }
+    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, actions)
 }
 
 @Composable
@@ -89,7 +103,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val videos by produceState<List<Video>?>(
-        null, shelter.arrived, shelter.lost, shelter.link == null, window.changes,
+        null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes,
     ) {
         value = withContext(Dispatchers.IO) { library.videos() }
     }

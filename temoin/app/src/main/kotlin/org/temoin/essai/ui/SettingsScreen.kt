@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
+import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
 
 class SettingsActions(
@@ -31,17 +32,21 @@ class SettingsActions(
     val link: () -> Unit = {},
     val check: () -> Unit = {},
     val unlink: () -> Unit = {},
+    val tailscale: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
 )
 
-/** [checking] : une vérification demandée par la personne est en cours. */
+/** [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié. */
 @Composable
-fun SettingsScreen(version: String, shelter: Shelter, checking: Boolean, actions: SettingsActions) = Column(
+fun SettingsScreen(
+    version: String, shelter: Shelter, checking: Boolean, outside: Outside?, actions: SettingsActions,
+) = Column(
     Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
 ) {
     ScreenTitle(stringResource(R.string.settings), actions.back)
     ComputerCard(shelter, checking, actions)
+    if (outside != null) OutsideCard(outside, actions.tailscale, actions.link)
     Panel {
         Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)

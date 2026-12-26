@@ -15,8 +15,9 @@ data class Listed(val name: String, val startUs: Long, val durationUs: Long) {
 }
 
 /**
- * La liste des morceaux d'une prise (docs/ECHANGE.md, partie 4). Chaque morceau y a son empreinte, et une empreinte
- * enchaînée qui dépend de tous les précédents : en retirer un, le modifier ou le déplacer se voit.
+ * La liste des morceaux d'une prise, ou de sa copie légère (docs/ECHANGE.md, partie 4). Chaque morceau y a son
+ * empreinte, et une empreinte enchaînée qui dépend de tous les précédents : en retirer un, le modifier ou le déplacer
+ * se voit.
  *
  * Elle grossit : le fichier entier n'est pas réécrit à chaque morceau, mais chaque ligne est aussitôt ajoutée à un
  * petit carnet, relu si le téléphone s'éteint d'un coup.
@@ -27,6 +28,13 @@ class Manifest private constructor(
     private val journal: Journal,
     private val now: () -> Long,
 ) {
+    /** La copie légère a sa propre liste, à côté de ses morceaux. */
+    private val light = dir.name == Names.LIGHT_DIR
+    private val take = if (light) dir.parentFile!!.name else dir.name
+    private val prefix = if (light) "" else "${Names.PIECES_DIR}/"
+
+    /** Une copie légère accompagne cette prise : dit dès le début, sinon l'ordinateur la mettrait à part. */
+    private var announced = !light && File(dir, Names.LIGHT_DIR).isDirectory
     private val file = File(dir, NAME)
     private val notebook = File(dir, NOTEBOOK)
     private val entries = JSONArray()
@@ -53,10 +61,10 @@ class Manifest private constructor(
             update(chain)
             digest(sha)
         }
-        val entry = JSONObject().put("file", "${Names.PIECES_DIR}/${piece.name}").put("bytes", piece.length())
+        val entry = JSONObject().put("file", prefix + piece.name).put("bytes", piece.length())
             .put("startUs", startUs).put("durationMs", durationUs / 1000).put("sha256", sha.hex())
             .put("chain", chain.hex()).put("closedAtMs", now())
-        take(entry)
+        enter(entry)
         try {
             sync(piece)
             FileOutputStream(notebook, true).use {
@@ -81,9 +89,10 @@ class Manifest private constructor(
 
     /** Le contenu à envoyer, d'un seul tenant, tel qu'il est à cet instant. */
     @Synchronized
-    fun bytes(): ByteArray = JSONObject().put("app", app).put("session", dir.name).put("variant", "full")
-        .put("encrypted", "non").put("algorithm", ALGORITHM).put("tracks", JSONArray()).put("segments", entries)
-        .apply {
+    fun bytes(): ByteArray = JSONObject().put("app", app).put("session", take)
+        .put("variant", if (light) LIGHT else "full").put("encrypted", "non").put("algorithm", ALGORITHM)
+        .put("segments", entries).apply {
+            if (!light) put("tracks", JSONArray(if (announced) listOf(LIGHT) else emptyList<String>()))
             if (interrupted) put("interrupted", true)
             if (finishedAt > 0) put("finishedAtMs", finishedAt)
         }.toString().toByteArray()
@@ -115,7 +124,7 @@ class Manifest private constructor(
 
     private fun sync(f: File) = FileInputStream(f).use { it.fd.sync() }
 
-    private fun take(entry: JSONObject) {
+    private fun enter(entry: JSONObject) {
         entries.put(entry)
         val name = entry.getString("file").substringAfterLast('/')
         listed += Listed(name, entry.getLong("startUs"), entry.getLong("durationMs") * 1000)
@@ -128,7 +137,8 @@ class Manifest private constructor(
         old?.optString("app")?.takeIf { it.isNotEmpty() }?.let { app = it }
         finishedAt = old?.optLong("finishedAtMs") ?: 0
         interrupted = old?.optBoolean("interrupted") == true
-        old?.optJSONArray("segments")?.let { a -> for (i in 0 until a.length()) take(a.getJSONObject(i)) }
+        old?.optJSONArray("segments")?.let { a -> for (i in 0 until a.length()) enter(a.getJSONObject(i)) }
+        old?.optJSONArray("tracks")?.let { announced = it.length() > 0 }
         if (finishedAt > 0 || !notebook.exists()) return
         val known = listed.mapTo(HashSet()) { it.name }
         for (line in notebook.readLines()) {
@@ -138,7 +148,7 @@ class Manifest private constructor(
                 journal.note("liste", "carnet coupé en route (${e.javaClass.simpleName})")
                 break
             }
-            if (known.add(entry.getString("file").substringAfterLast('/'))) take(entry)
+            if (known.add(entry.getString("file").substringAfterLast('/'))) enter(entry)
         }
     }
 
@@ -151,19 +161,20 @@ class Manifest private constructor(
 
     companion object {
         const val NAME = "manifest.json"
+        private const val LIGHT = "light"
         private const val NOTEBOOK = ".manifest.json.carnet"
         private const val ALGORITHM =
             "chain_n = SHA-256(chain_{n-1} || SHA-256(segment_n)), chain_0 = 32 octets nuls"
 
-        /** Liste d'une prise qui commence. [app] : nom et version de l'application. */
-        fun begin(take: File, app: String, journal: Journal, now: () -> Long = System::currentTimeMillis) =
-            Manifest(take, app, journal, now)
+        /** Liste qui commence, dans le dossier de la prise ou de sa copie légère. [app] : nom et version de Témoin. */
+        fun begin(dir: File, app: String, journal: Journal, now: () -> Long = System::currentTimeMillis) =
+            Manifest(dir, app, journal, now)
 
-        /** Liste d'une prise finie, ou null si elle ne l'est pas, ou ne se lit pas. */
-        fun read(take: File, journal: Journal): Manifest? = try {
-            Manifest(take, "", journal, System::currentTimeMillis).apply { load() }.takeIf { it.finished }
+        /** Liste finie, ou null si elle ne l'est pas, ou ne se lit pas. */
+        fun read(dir: File, journal: Journal): Manifest? = try {
+            Manifest(dir, "", journal, System::currentTimeMillis).apply { load() }.takeIf { it.finished }
         } catch (e: JSONException) {
-            journal.note("liste", "${take.name} incomplète (${e.javaClass.simpleName})")
+            journal.note("liste", "${dir.name} incomplète (${e.javaClass.simpleName})")
             null
         }
 
@@ -172,14 +183,14 @@ class Manifest private constructor(
          * [durationUs] : durée lue dans le fichier, 0 s'il est illisible.
          */
         fun close(
-            take: File, app: String, journal: Journal, now: () -> Long = System::currentTimeMillis,
+            dir: File, app: String, journal: Journal, now: () -> Long = System::currentTimeMillis,
             durationUs: (File) -> Long,
         ) {
-            val m = Manifest(take, app, journal, now)
+            val m = Manifest(dir, app, journal, now)
             m.load()
             if (m.finished) return
             val known = m.listed.mapTo(HashSet()) { it.name }
-            val here = File(take, Names.PIECES_DIR).listFiles { f -> Names.isPiece(f.name) }.orEmpty()
+            val here = File(dir, m.prefix).listFiles { f -> Names.isPiece(f.name) }.orEmpty()
             for (f in here.sortedBy { it.name }) {
                 if (f.name in known) continue
                 val length = durationUs(f)

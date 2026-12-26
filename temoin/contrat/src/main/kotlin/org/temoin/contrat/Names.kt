@@ -12,6 +12,9 @@ import java.util.Locale
 object Names {
     const val PIECES_DIR = "morceaux"
 
+    /** Copie légère de la prise : sa liste et ses morceaux, côte à côte. */
+    const val LIGHT_DIR = "version-legere"
+
     /** Lettres et chiffres de la fin du nom, sans ceux qui se confondent. */
     private const val ENDING = "abcdefghjkmnpqrstuvwxyz23456789"
     private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)

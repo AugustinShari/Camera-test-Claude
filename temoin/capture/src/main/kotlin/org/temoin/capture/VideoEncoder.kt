@@ -22,6 +22,8 @@ internal class VideoEncoder(
     private val onImage: () -> Unit,
     /** L'encodeur s'est arrêté sans qu'on le lui demande. */
     private val onDead: (VideoEncoder) -> Unit,
+    /** Copie légère : petite image en H.264, que tous les téléphones savent faire en plus de la première. */
+    light: Boolean = false,
 ) {
     private val codec: MediaCodec
     val surface: Surface
@@ -32,8 +34,9 @@ internal class VideoEncoder(
     private val drainer: Thread
 
     init {
-        val mime = mime()
-        val bitsPerPixel = if (mime == MediaFormat.MIMETYPE_VIDEO_HEVC) 3 else 5 // environ 6 ou 10 Mbit/s en 1080p
+        val mime = if (light) MediaFormat.MIMETYPE_VIDEO_AVC else mime()
+        // Environ 6 ou 10 Mbit/s en 1080p, 0,7 pour la copie légère.
+        val bitsPerPixel = if (light || mime == MediaFormat.MIMETYPE_VIDEO_HEVC) 3 else 5
         val format = MediaFormat.createVideoFormat(mime, size.width, size.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitsPerPixel * size.width * size.height)

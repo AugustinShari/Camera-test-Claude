@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Étape 2 sur un téléphone Android virtuel, relié au vrai logiciel d'ordinateur : relier, filmer avec le réseau coupé deux fois,
-application tuée en pleine prise, puis téléphone éteint d'un coup. Ce qui est arrivé sur l'ordinateur est comparé à ce qui a été filmé.
+"""Étapes 2 à 4 sur un téléphone Android virtuel, relié au vrai logiciel d'ordinateur : relier, filmer avec le réseau coupé deux fois,
+application tuée en pleine prise, avis de l'ordinateur, filmer sans Wi-Fi, puis téléphone éteint d'un coup. Ce qui est arrivé sur l'ordinateur est comparé à ce qui a été filmé.
 
 usage : envoi.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
         ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :desktop:classes
@@ -63,7 +63,16 @@ def avion(oui):
         if adb('shell', 'settings', 'get', 'global', 'airplane_mode_on', ok=False) == ('1' if oui else '0'): return
 
 
-GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False)}
+def wifi(oui):
+    """Sans lui, le téléphone virtuel passe par ses données mobiles, qu'Android compte."""
+    adb('shell', 'svc', 'wifi', 'enable' if oui else 'disable')
+    for _ in range(40):
+        actif = 'WIFI' in adb('shell', "dumpsys connectivity | grep -m1 -A0 'Active default network' ; dumpsys connectivity | grep -E 'NetworkAgentInfo.*(WIFI|CELLULAR|MOBILE)' | head -4", ok=False).upper().replace('WIFI AWARE', '')
+        if actif == oui: break
+        time.sleep(0.5)
+
+
+GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False), 'WIFI': lambda: wifi(True)}
 
 
 def essai(methode, gestes={}, **args):
@@ -132,11 +141,12 @@ def prevenir(effacer):
     if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
     adb('shell', 'input keyevent HOME'); time.sleep(4); adb('shell', f'am kill {APP}'); time.sleep(2)
     constat('Témoin est fermé, aucun réveil prévu, aucune notification', not adb('shell', 'pidof', APP, ok=False) and not reveils() and not avis_affiche())
-    effacer(); parti = None; fin = time.time() + 120
-    while time.time() < fin and not avis_affiche():
-        if not parti and 'Téléphone prévenu' in lire(f'{R}/ordinateur.log'): parti = time.time()
-        time.sleep(0.3)
-    constat(f"vidéo supprimée de l'ordinateur, Témoin fermé : la notification s'affiche, {time.time() - (parti or 0):.1f} s après l'envoi", parti and avis_affiche())
+    efface = time.time(); effacer(); parti = lambda: 'Téléphone prévenu' in lire(f'{R}/ordinateur.log')
+    while time.time() < efface + 60 and not parti(): time.sleep(0.1)
+    envoi = time.time()
+    while time.time() < envoi + 90 and not avis_affiche(): time.sleep(0.1)
+    # Supprimée à la main, elle est remarquée en 20 s au plus ; par le bouton du logiciel, tout de suite.
+    constat(f"vidéo supprimée de l'ordinateur, Témoin fermé : prévenu {envoi - efface:.0f} s après, et notification affichée {time.time() - envoi:.1f} s plus tard", parti() and avis_affiche())
     constat('batterie : cet avis ne laisse aucun réveil derrière lui', not reveils())
 
 
@@ -162,18 +172,52 @@ def supprimer():
     constat(f"supprimer : les {len(avant)} vidéos de l'ordinateur sont intactes", len(avant) >= 2 and videos() == avant)
 
 
+def rallume():
+    """Attend la fin d'un redémarrage, et déverrouille. Témoin n'est pas rouvert."""
+    time.sleep(15); adb('wait-for-device', timeout=180)
+    for _ in range(90):
+        if adb('shell', 'getprop', 'sys.boot_completed', ok=False) == '1': break
+        time.sleep(2)
+    adb('root', ok=False); time.sleep(4); adb('wait-for-device'); time.sleep(10)
+    adb('shell', 'input keyevent 82; wm dismiss-keyguard', ok=False)
+
+
+def arrives(prise): return [len(glob.glob(f'{PC}/reception/Temoin/{prise}/{d}/seg_*.mp4')) for d in ('version-legere', 'morceaux')]
+def largeur(prise): return int(sh('ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width', '-of', 'csv=p=0', f'{PC}/reception/Videos/{prise}.mp4').strip(',') or 0)
+
+
+def legere(nom, vu):
+    """Une prise faite sans Wi-Fi : visible sur l'ordinateur pendant qu'on filme, puis complète en petite image, sans rien de la haute qualité."""
+    prise = prises()[-1]; e = etat(prise, 'LIGHT'); a = arrives(prise)
+    constat(f"{nom} : pendant la prise, {vu.get('pendant')} morceaux légers déjà sur l'ordinateur, et rien de la haute qualité", vu.get('pendant', [0])[0] >= 3 and vu['pendant'][1] == 0)
+    if constat(f"{nom} : vidéo complète en copie légère sur l'ordinateur ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'LIGHT'):
+        constat(f'{nom} : petite image ({largeur(prise)} points), haute qualité pas encore partie {a}', largeur(prise) <= 640 and a[1] == 0 and lisible(f'{PC}/reception/Videos/{prise}.mp4'))
+    return prise
+
+
+def rue():
+    """Étape 4 : sans Wi-Fi, la copie légère arrive pendant la prise ; la haute qualité, au retour du Wi-Fi."""
+    wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]))
+    bon = essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue')
+    if not constat("dans la rue : l'écran dit « copie légère », attend le Wi-Fi, puis dit « à l'abri »", bon and 'prise' in vu): return wifi(True)
+    arrivee('retour en Wi-Fi', vu['prise'], 10); constat(f"retour en Wi-Fi : l'ordinateur a remplacé la copie légère par la haute qualité ({largeur(vu['prise'])} points)", largeur(vu['prise']) > 640)
+    wifi(False); vu = {}
+    essai('lightCopyThenRestart', {'PENDANT LA PRISE': pendant, 'REDEMARRER': lambda: (vu.update(fin=1), time.sleep(3), adb('reboot', ok=False))}, nom='rue2')
+    if not constat('dans la rue, puis téléphone redémarré : copie légère annoncée', 'fin' in vu): return wifi(True)
+    prise = legere('redémarré sans Wi-Fi', vu); rallume(); time.sleep(20)
+    r = adb('shell', f'dumpsys jobscheduler {APP}', ok=False)
+    constat(f"redémarré sans Wi-Fi : rien de plus n'est parti {arrives(prise)}, le réveil attend le Wi-Fi", arrives(prise)[1] == 0 and re.search(r'Required network:.*WIFI', r))
+    wifi(True); retour = time.time(); e = etat(prise, 'COMPLETE', 240)
+    if constat(f"Wi-Fi revenu, Témoin jamais rouvert : la haute qualité arrive, {time.time() - retour:.0f} s après ({e.get('etat')})", e.get('etat') == 'COMPLETE'): arrivee('Wi-Fi revenu', prise, 10)
+
+
 def redemarre():
     """Étape 3 : prise finie sans réseau, téléphone redémarré, réseau revenu. Témoin n'est jamais rouvert."""
     vu = []
     essai('offlineUntilRestart', {'REDEMARRER': lambda: (vu.append(1), time.sleep(3), adb('reboot', ok=False))}, nom='redemarre')
     if not constat("filmer, perdre le réseau, arrêter : l'écran dit que la vidéo est gardée", vu): return
     prise = prises()[-1]; avant = len(glob.glob(f'{PC}/reception/Temoin/{prise}/morceaux/*.mp4'))
-    time.sleep(15); adb('wait-for-device', timeout=180)
-    for _ in range(90):
-        if adb('shell', 'getprop', 'sys.boot_completed', ok=False) == '1': break
-        time.sleep(2)
-    adb('root', ok=False); time.sleep(4); adb('wait-for-device'); time.sleep(10)
-    adb('shell', 'input keyevent 82; wm dismiss-keyguard', ok=False); avion(False); retour = time.time()
+    rallume(); avion(False); retour = time.time()
     e = etat(prise, 'COMPLETE', 240)
     print('\n'.join('      ' + l for l in adb('shell', f'dumpsys jobscheduler {APP}', ok=False).splitlines() if re.search(r'CatchUp|Required|Unsatisfied|Ready|bucket', l))[:2500])
     constat(f"téléphone redémarré : la suite part toute seule, {time.time() - retour:.0f} s après le retour du réseau ({avant} morceaux avant, {e.get('etat')})", e.get('etat') == 'COMPLETE')
@@ -212,7 +256,7 @@ def derouler(code):
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6)
-    renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre()
+    renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre(); rue()
     dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]
     constat(f"l'ordinateur sait que le téléphone n'a plus les {len(supprimees)} vidéos supprimées ({len(dits)} annoncées)", dits == supprimees)
     recuperer(); eteint()

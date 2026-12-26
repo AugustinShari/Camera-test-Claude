@@ -1,6 +1,7 @@
 package org.temoin.essai
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -121,6 +122,12 @@ class MainActivity : ComponentActivity() {
     fun link(code: PairingCode) {
         app.sending.link(code)
         checkComputer()
+    }
+
+    fun openTailscale() = try {
+        startActivity(app.sending.tailscale.open())
+    } catch (e: ActivityNotFoundException) { // ni boutique, ni navigateur
+        app.diagnostics.note("Tailscale", "rien pour l'ouvrir", e)
     }
 
     fun checkComputer() {

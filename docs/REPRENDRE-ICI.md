@@ -15,10 +15,11 @@ Mis à jour le 26/12/2026. À lire en premier dans toute nouvelle session. À co
 1. **Notification à tout moment** (`ECHANGE.md`, partie 9).
    - [x] Ordinateur : `WebPush` (chiffrement contrôlé avec l'exemple officiel de la RFC 8291), `Notices`, `Receiver`, `Assembler.vanished` (dossier supprimé à la main).
    - [x] Téléphone : `NoticeLine`, `NoticeService`, `Sender.noticed`. Bibliothèques UnifiedPush, sans compte Google.
-   - [ ] Banc `envoi.py`, `prevenir` : vrai aller-retour par Google, Témoin fermé. **Jamais encore réussi : lire le résultat.**
-2. [ ] Copie légère, envoyée d'abord ; haute qualité en attente du Wi-Fi. L'ordinateur sait déjà la recevoir (`version-legere`).
-3. [ ] Tailscale guidé sur le téléphone. L'ordinateur a déjà son guide (`OutsideCard`).
-4. [ ] Essais longs, puis demander l'accord pour les deux versions. `essai-telephone.yml` vérifie encore 1.4.0 : passer à 1.5.0.
+   - [x] Banc `envoi.py`, `prevenir` : vrai aller-retour par Google réussi le 26/12/2026 sur Android 11 et 17 virtuels, Témoin fermé : moins d'une seconde.
+2. [x] Copie légère écrite : `LightCopy` (caméra, second encodeur), `Shipment` et `Cover` (ordre d'envoi, attente du Wi-Fi), `Listing` pour chaque vidéo.
+   - [ ] Banc `envoi.py`, `rue` : sans Wi-Fi, puis retour du Wi-Fi, avec un redémarrage. **Jamais encore réussi : lire le résultat.**
+3. [x] Tailscale guidé sur le téléphone (`Tailscale`, `OutsideCard`). L'ordinateur avait déjà son guide. **Aucun essai avec un vrai Tailscale** : il faut un compte, seul l'essai réel le dira.
+4. [ ] Essais longs, puis demander l'accord pour les deux versions. `essai-telephone.yml` est prêt pour 1.5.0 : mise à jour depuis 1.4.0, et avis envoyé par le programme installé.
 5. [ ] Guider la personne pour le compte Tailscale **avant** toute installation.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.

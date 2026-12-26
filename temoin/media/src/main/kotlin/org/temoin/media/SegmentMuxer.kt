@@ -9,11 +9,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
-/** Un morceau terminé : sa place dans la prise ([startUs], depuis la première image) et sa durée. */
-class Piece(val file: File, val startUs: Long, val durationUs: Long)
-
-enum class MuxProblem { STORAGE_FULL, PIECE_LOST }
-
 /**
  * Découpe le flux encodé en petites vidéos MP4 autonomes, sans trou : chaque morceau commence sur une image clé, et le
  * précédent reste ouvert le temps de recevoir le son qui lui appartient. Un morceau ne prend son nom définitif qu'une
@@ -27,6 +22,7 @@ class SegmentMuxer(
     private var expectAudio: Boolean,
     private val journal: Journal,
     private val onProblem: (MuxProblem) -> Unit = {},
+    private val origin: Origin = Origin(),
     private val onPiece: (Piece) -> Unit,
 ) {
     private class Open(val muxer: MediaMuxer, val part: File, val startUs: Long, val video: Int, val audio: Int) {
@@ -180,7 +176,7 @@ class SegmentMuxer(
             throw IOException("mémoire pleine")
         }
         if (originUs < 0) {
-            originUs = startUs
+            originUs = origin.orStartAt(startUs)
             lastSoundUs = maxOf(lastSoundUs, startUs) // le premier son aussi peut tarder
         }
         nextCutUs = originUs + cutAfter(startUs - originUs, pieceUs)
@@ -215,7 +211,7 @@ class SegmentMuxer(
         val done = File(piece.part.path.removeSuffix(".part"))
         if (ok && piece.part.renameTo(done)) {
             writtenBytes += done.length()
-            onPiece(Piece(done, piece.startUs - originUs, piece.lastUs - piece.startUs))
+            onPiece(Piece(done, maxOf(0, piece.startUs - originUs), piece.lastUs - piece.startUs))
         } else {
             piece.part.delete()
             val full = dir.usableSpace < NEARLY_FULL

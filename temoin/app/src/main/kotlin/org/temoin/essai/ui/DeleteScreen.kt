@@ -32,19 +32,24 @@ fun DeleteScreen(videos: List<Video>, all: Boolean, onKeep: () -> Unit, onDelete
         .padding(24.dp),
     Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
 ) {
-    val (safe, only) = videos.partition { it.where == Whereabouts.SAFE }
+    val (safe, risky) = videos.partition { it.where == Whereabouts.SAFE }
+    val (light, only) = risky.partition { it.where == Whereabouts.LIGHT }
     val title = stringResource(if (all) R.string.delete_all_title else R.string.delete_one_title)
     Text(title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
     if (safe.isNotEmpty()) {
         Copy(true, if (all) pluralStringResource(R.plurals.count_safe, safe.size, safe.size)
             else stringResource(R.string.delete_safe))
     }
+    if (light.isNotEmpty()) {
+        Copy(false, if (all) pluralStringResource(R.plurals.count_light, light.size, light.size)
+            else stringResource(R.string.delete_light))
+    }
     if (only.isNotEmpty()) {
         Copy(false, if (all) pluralStringResource(R.plurals.count_only, only.size, only.size)
             else stringResource(R.string.delete_only))
     }
     MainButton(stringResource(R.string.delete_no), Modifier.fillMaxWidth(), onKeep)
-    if (safe.isNotEmpty() && only.isNotEmpty()) {
+    if (safe.isNotEmpty() && risky.isNotEmpty()) {
         SecondButton(stringResource(R.string.delete_yes_safe), Modifier.fillMaxWidth()) { onDelete(safe) }
         SecondButton(stringResource(R.string.delete_yes_all), Modifier.fillMaxWidth()) { onDelete(videos) }
     } else {

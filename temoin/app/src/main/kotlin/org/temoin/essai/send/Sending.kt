@@ -32,7 +32,14 @@ import java.io.File
 data class Shelter(
     val link: Link?, val online: Boolean = true, val take: String? = null, val safeUntilMs: Long = 0,
     val arrived: Set<String> = emptySet(), val lost: Int = 0,
-)
+    /** Données mobiles : la haute qualité attend un Wi-Fi. */
+    val metered: Boolean = false,
+    /** Prises arrivées au moins en copie légère. */
+    val light: Set<String> = emptySet(),
+) {
+    /** Tout ce qui pouvait partir de cette prise maintenant est arrivé. */
+    fun done(take: String) = take in arrived || metered && take in light
+}
 
 /** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */
 class Sending(
@@ -48,17 +55,21 @@ class Sending(
     private var watched = false
     private var news: Job? = null
     private val line = NoticeLine(context, journal)
+    val tailscale = Tailscale(context)
     private val farewells = Farewells(File(context.noBackupFilesDir, "a-annoncer.txt"), journal)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<Shelter> = combine(
-        sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online,
-    ) { s, online -> shelter(s, online) }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
+        sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online, network.metered,
+    ) { s, online, metered -> shelter(s, online, metered) }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
 
     val linked get() = sender.value != null
 
-    private fun shelter(s: SendState?, online: Boolean) =
-        if (s == null) Shelter(null, online) else Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived, s.lost)
+    /** Hors de la maison. Null : aucun ordinateur relié. */
+    fun outside(): Outside? = if (linked) store.read()?.let { tailscale.state(it.urls) } else null
+
+    private fun shelter(s: SendState?, online: Boolean, metered: Boolean) = if (s == null) Shelter(null, online) else
+        Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived, s.lost, metered, s.light)
 
     fun start() {
         network.start()
@@ -72,7 +83,7 @@ class Sending(
         val before = sender.value?.id
         sender.value = code?.let {
             val computer = Computer(it, journal, sockets)
-            Sender(computer, Outbox(prises, computer.id, journal), journal)
+            Sender(computer, Outbox(prises, computer.id, journal, network.metered::value), journal)
         }
         if (before != null && before != sender.value?.id) line.close(before)
         sender.value?.watched = watched
@@ -140,7 +151,7 @@ class Sending(
     fun again(take: String, app: String): Boolean = sender.value?.again(take, app) ?: false
 
     fun expect(take: String?) { sender.value?.expect(take) }
-    fun follow(take: File, list: Manifest) { sender.value?.follow(take, list) }
+    fun follow(take: File, list: Manifest, light: Manifest?) { sender.value?.follow(take, list, light) }
     fun poke() { sender.value?.poke() }
     fun figures(): String = sender.value?.figures() ?: "aucun envoi"
 
@@ -148,7 +159,7 @@ class Sending(
     suspend fun finish() {
         while (true) {
             val s = state.value
-            if (s.link == null || s.take == null || s.take in s.arrived) return
+            if (s.link == null || s.take == null || s.done(s.take)) return
             withTimeoutOrNull(PATIENCE_MS) { state.first { it != s } } ?: return
         }
     }

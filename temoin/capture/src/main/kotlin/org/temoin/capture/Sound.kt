@@ -23,7 +23,8 @@ import kotlin.concurrent.thread
  */
 @SuppressLint("MissingPermission") // vérifiée par l'appelant
 internal class Sound(
-    private val muxer: SegmentMuxer,
+    /** La vidéo, et sa copie légère s'il y en a une : le même son pour les deux. */
+    private val muxers: List<SegmentMuxer>,
     private val journal: Journal,
     private val onTrouble: (Boolean) -> Unit,
 ) {
@@ -214,7 +215,7 @@ internal class Sound(
             while (idle <= 100) { // à l'arrêt, plus rien depuis 1 s : tout est écrit
                 val i = codec.dequeueOutputBuffer(info, 10_000)
                 idle = if (i >= 0 || running) 0 else idle + 1
-                if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) muxer.setAudioFormat(codec.outputFormat)
+                if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) muxers.forEach { it.setAudioFormat(codec.outputFormat) }
                 if (i < 0) continue
                 val buf = codec.getOutputBuffer(i)
                 if (buf != null && info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
@@ -232,8 +233,8 @@ internal class Sound(
     }
 
     private fun write(writer: ExecutorService, sound: ByteArray, ptsUs: Long, flags: Int) = writer.execute {
-        try {
-            muxer.writeAudio(ByteBuffer.wrap(sound), MediaCodec.BufferInfo().apply { set(0, sound.size, ptsUs, flags) })
+        for (m in muxers) try {
+            m.writeAudio(ByteBuffer.wrap(sound), MediaCodec.BufferInfo().apply { set(0, sound.size, ptsUs, flags) })
         } catch (e: Exception) {
             journal.note("son", "écriture refusée", e)
         }

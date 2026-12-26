@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import org.temoin.capture.CameraInfo
 import org.temoin.capture.Cameras
 import org.temoin.capture.Facing
+import org.temoin.capture.LightOutput
 import org.temoin.capture.Problem
 import org.temoin.capture.Recorder
 import org.temoin.contrat.Names
@@ -47,6 +48,12 @@ class TakeController(
         val pieces: MutableList<Piece> = Collections.synchronizedList(ArrayList())
         var started = false
         var listing: Listing? = null
+        var light: Listing? = null
+
+        suspend fun closeLists() {
+            light?.close()
+            listing?.close()
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -71,6 +78,12 @@ class TakeController(
                     takes.forEach { library.tidy(it) }
                     if (takes.isNotEmpty()) planCatchUp()
                 }
+        }
+        scope.launch {
+            sending.state.map { it.light }.distinctUntilChanged().collect { takes ->
+                flow.first { !it.busy } // la fin de la liste arrive avant que la vidéo ne soit assemblée
+                if (takes.isNotEmpty()) planCatchUp(soon = true)
+            }
         }
     }
 
@@ -118,9 +131,13 @@ class TakeController(
                     val take = library.folder(c.name)
                     // Dès le départ : téléphone éteint d'un coup, Android saura qu'il reste quelque chose à envoyer.
                     if (sending.linked) CatchUpJob.planForTake(context, diagnostics)
-                    val listing = Listing(scope, take, library.create(c.name), sending, diagnostics)
+                    val (list, lightList) = library.create(c.name)
+                    val light = lightList?.let { Listing(scope, it, sending, diagnostics) }
+                    val listing = Listing(scope, list, sending, diagnostics) { sending.follow(take, list, lightList) }
                     c.listing = listing
-                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed()) {
+                    c.light = light
+                    val small = light?.let { LightOutput(library.light(take), it::add, it::end) }
+                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed(), small) {
                         c.pieces += it
                         listing.add(it)
                     }
@@ -178,7 +195,7 @@ class TakeController(
     }
 
     private suspend fun finish(c: Current) {
-        c.listing?.close()
+        c.closeLists()
         if (c.pieces.isEmpty()) return fail(c, Failure.CAMERA)
         try {
             val video = library.finish(c.name, c.pieces.toList())
@@ -193,7 +210,7 @@ class TakeController(
     }
 
     private suspend fun fail(c: Current, why: Failure) {
-        c.listing?.close()
+        c.closeLists()
         if (c.pieces.isEmpty()) sending.expect(null)
         val full = context.filesDir.usableSpace < FULL_BYTES
         library.discardEmpty(c.name)
@@ -204,16 +221,22 @@ class TakeController(
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
     suspend fun catchUp(): Boolean {
         flow.first { !it.busy }
-        return sending.finishAll(library::waiting)
+        return sending.finishAll { library.waiting(sending.state.value.metered) }
     }
 
-    /** Android ne réveille Témoin que s'il reste une vidéo à envoyer, et de moins en moins souvent. */
-    fun planCatchUp() {
+    /**
+     * Android ne réveille Témoin que s'il reste une vidéo à envoyer, et de moins en moins souvent. Seule la haute
+     * qualité attend : pas de réveil avant le Wi-Fi. [soon] : une copie légère vient d'arriver, la suite partira dès le
+     * retour du Wi-Fi. Demandé une seule fois par prise : un ordinateur éteint ferait sinon des réveils en boucle.
+     */
+    fun planCatchUp(soon: Boolean = false) {
         if (flow.value.busy) return
         val last = if (library.waiting()) library.lastWaiting() else null
         if (last == null) return CatchUpJob.cancelAll(context)
         val recent = last.isAfter(LocalDateTime.now().minusHours(2))
-        CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS)
+        val wifi = !library.waiting(metered = true)
+        if (soon && wifi) CatchUpJob.planForWifi(context, diagnostics)
+        CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS, wifi)
     }
 
     /** Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Renvoie combien n'y sont plus. */

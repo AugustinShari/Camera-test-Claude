@@ -23,11 +23,12 @@ enum class Link { UNKNOWN, GOOD, SILENT, FULL, PASSWORD, STRANGER }
 
 /**
  * [take] : dernière prise faite depuis l'ouverture de l'application, et [safeUntilMs] la durée déjà à l'abri depuis son
- * début. [arrived] : prises arrivées en entier depuis l'ouverture. [lost] : augmente quand l'ordinateur en a perdu.
+ * début. [arrived] : prises arrivées en entier depuis l'ouverture. [light] : arrivées
+ * au moins en copie légère. [lost] : augmente quand l'ordinateur en a perdu.
  */
 data class SendState(
     val link: Link = Link.UNKNOWN, val take: String? = null, val safeUntilMs: Long = 0,
-    val arrived: Set<String> = emptySet(), val lost: Int = 0,
+    val arrived: Set<String> = emptySet(), val lost: Int = 0, val light: Set<String> = emptySet(),
 )
 
 /** Envoie sans cesse ce qui attend, dans l'ordre, et recommence jusqu'à confirmation. Un seul envoi à la fois. */
@@ -59,8 +60,8 @@ class Sender(
     fun expect(take: String?) = flow.update { it.copy(take = take, safeUntilMs = 0) }
 
     /** Premier morceau inscrit : elle passe devant tout, même une grosse vidéo en route. */
-    fun follow(take: File, list: Manifest) {
-        outbox.follow(take, list)
+    fun follow(take: File, list: Manifest, light: Manifest? = null) {
+        outbox.follow(take, list, light)
         underway?.takeIf { it.first != take.name }?.second?.cancel()
     }
 
@@ -89,7 +90,8 @@ class Sender(
     /** Nombre de prises qui viennent d'être perdues là-bas : dite par les deux chemins, une prise compte une fois. */
     private fun lose(takes: List<String>): Int {
         val gone = takes.filter(outbox::gone).toSet()
-        if (gone.isNotEmpty()) flow.update { it.copy(arrived = it.arrived - gone, lost = it.lost + 1) }
+        if (gone.isEmpty()) return 0
+        flow.update { it.copy(arrived = it.arrived - gone, light = it.light - gone, lost = it.lost + 1) }
         return gone.size
     }
 
@@ -153,15 +155,19 @@ class Sender(
             val before = computer.created
             val answer = sendOrYield(parcel) ?: continue // une prise commence : elle passe devant
             if (computer.created != before) outbox.recreated(parcel.take)
-            val whole = outbox.answered(parcel, answer)
+            val arrival = outbox.answered(parcel, answer)
             if (answer == Answer.Kept) keptCount++
             note(parcel, answer, now() - began)
             outbox.safe()?.let { (take, us) ->
                 flow.update { if (it.take == take) it.copy(safeUntilMs = us / 1000) else it }
             }
-            if (whole) {
+            if (arrival == Arrival.LIGHT) {
+                journal.note("envoi", "${parcel.take} : copie légère arrivée en entier ; ${figures()}")
+                flow.update { it.copy(light = it.light + parcel.take) }
+            }
+            if (arrival == Arrival.WHOLE) {
                 journal.note("envoi", "${parcel.take} : tout est arrivé ; ${figures()}")
-                flow.update { it.copy(arrived = it.arrived + parcel.take) }
+                flow.update { it.copy(arrived = it.arrived + parcel.take, light = it.light + parcel.take) }
             }
             learn(answer)
             if (answer == Answer.Kept || answer is Answer.Refused) {

@@ -15,9 +15,9 @@ Ces pièces réussissent leurs 181 tests automatiques. Prise de vue, liaison, ra
 | 2 | `Destination`, `WebDavClient`, `Tls` | repris : module `envoi` | Chaque réponse est un `Answer`, jamais un texte. Un seul client, pour un seul ordinateur. |
 | 2 | `QrScanner` | repris : `ScanScreen`, `QrReader` | |
 | 2 | Logiciel d'ordinateur 1.3.1 (Windows) | garder sans y toucher | On ne modifie pas les deux côtés en même temps. |
-| 2 et 3 | `UploadPlan`, `UploadLoop` | repris en partie : `Outbox`, `Sender` | L'ordre et la reprise sont là. Reste à l'étape 3 : envoyer application fermée ou téléphone redémarré. À l'étape 4 : la copie légère. |
+| 2 et 3 | `UploadPlan`, `UploadLoop` | repris : `Outbox`, `Shipment`, `Sender` | L'ordre et la reprise sont là. La copie légère est dans `Shipment`. |
 | 3 | `Uploader`, `UploadJob`, `Upkeep` | réécrire | S'appuyer sur `UpkeepTest`. |
-| 4 | `Net`, aide Tailscale | reprendre, nettoyer | |
+| 4 | `Net`, aide Tailscale | repris : `Tailscale`, `OutsideCard` | |
 | 5 | `QuickRecordTile`, `RecordWidget`, `Triggers` | reprendre, nettoyer | Le bouton du téléphone conseillé ouvre l'app **sans filmer** : à corriger ou à ne pas proposer. |
 | 6 | `BioGate`, `CodeGuard` | reprendre, nettoyer | Retirer tout ce qui sert au faux arrêt. L'ancienne version n'offre aucune sortie pendant la prise si le code est oublié. |
 | 7 | Tous les écrans, `Settings`, `RecorderState`, `RecorderService` | réécrire | État global partagé partout : c'est l'erreur principale de l'ancienne base. |

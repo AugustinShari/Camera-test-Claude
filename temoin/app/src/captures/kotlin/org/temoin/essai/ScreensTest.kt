@@ -21,6 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
+import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
@@ -81,14 +82,21 @@ class ScreensTest(private val sense: String, private val size: String) {
         val at = LocalDateTime.of(2026, 12, 24, 14, 32)
         val videos = listOf(
             Video("c", at, File("c"), 76_000, Whereabouts.SAFE),
+            Video("d", at.minusHours(1), File("d"), 42_000, Whereabouts.LIGHT),
             Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
             Video("a", at.minusHours(30), File("a"), 3_700_000),
         )
         VideosScreen(videos, VideoActions())
     }
-    private fun settings(name: String, shelter: Shelter) = show(name) {
-        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, SettingsActions())
+    private fun settings(name: String, shelter: Shelter, outside: Outside? = null) = show(name) {
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, SettingsActions())
     }
+    @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
+    @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
+    @Test fun outsideScan() = settings("14-dehors-code", Shelter(Link.GOOD), Outside.COMPUTER_WITHOUT)
+    @Test fun outsideReady() = settings("14-dehors-pret", Shelter(Link.GOOD), Outside.READY)
+    @Test fun arrivedLight() = film("6-copie-legere", TakeState.Done("a"),
+        Shelter(Link.GOOD, take = "a", metered = true, light = setOf("a")))
     @Test fun settingsNone() = settings("9-reglages-sans", Shelter(null))
     @Test fun settingsGood() = settings("9-reglages-relie", Shelter(Link.GOOD))
     @Test fun settingsSilent() = settings("9-reglages-muet", Shelter(Link.SILENT))
@@ -98,8 +106,10 @@ class ScreensTest(private val sense: String, private val size: String) {
         List(n) { Video("$where$it", LocalDateTime.of(2026, 12, 24, 14, it), File("a"), 60_000, where) }
     @Test fun deleteSafe() = show("13-supprimer") { DeleteScreen(some(1, Whereabouts.SAFE), false, {}, {}) }
     @Test fun deleteOnly() = show("13-supprimer-unique") { DeleteScreen(some(1, Whereabouts.WAITING), false, {}, {}) }
+    @Test fun deleteLight() = show("13-supprimer-legere") { DeleteScreen(some(1, Whereabouts.LIGHT), false, {}, {}) }
     @Test fun deleteAll() = show("13-tout") {
-        DeleteScreen(some(5, Whereabouts.SAFE) + some(2, Whereabouts.PHONE_ONLY), true, {}, {})
+        val all = some(5, Whereabouts.SAFE) + some(3, Whereabouts.LIGHT) + some(2, Whereabouts.PHONE_ONLY)
+        DeleteScreen(all, true, {}, {})
     }
     @Test fun diagnostic() = show("10-diagnostic") {
         DiagnosticScreen(List(40) { "15:00:0$it.120 | +$it.120 s | relevé | 300 images, 0 perdues" }) {}

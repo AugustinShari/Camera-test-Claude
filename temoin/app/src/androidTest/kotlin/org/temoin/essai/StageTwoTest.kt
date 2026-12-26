@@ -149,6 +149,45 @@ class StageTwoTest {
         Thread.sleep(120_000)
     }
 
+    /** Étape 4 : plus de Wi-Fi. La copie légère arrive pendant la prise, et la haute qualité attend. */
+    private fun filmInTheStreet() {
+        film()
+        Thread.sleep(8_000)
+        phone.need(safe)
+        phone.photo("17-dans-la-rue")
+        phone.ask("PENDANT LA PRISE")
+        Thread.sleep(4_000)
+        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.need(By.textStartsWith("Dernière vidéo : à l'abri en copie légère"), 60_000)
+        phone.photo("18-copie-legere")
+    }
+
+    @Test fun lightCopyThenWifiComesBack() {
+        filmInTheStreet()
+        phone.need(By.text("Mes vidéos")).click()
+        phone.need(By.text("À l'abri en copie légère, la suite en Wi-Fi"))
+        phone.photo("19-en-attente-du-wifi")
+        phone.ask("COPIE LEGERE")
+        Thread.sleep(12_000)
+        assertTrue("toujours en attente", phone.sees(By.text("À l'abri en copie légère, la suite en Wi-Fi")))
+        phone.ask("WIFI")
+        val limit = System.currentTimeMillis() + 90_000
+        while (phone.sees(By.textStartsWith("À l'abri en copie")) && System.currentTimeMillis() < limit)
+            Thread.sleep(300)
+        phone.need(By.text("À l'abri sur mon ordinateur"))
+        phone.photo("20-tout-est-arrive")
+        phone.need(By.desc("Retour")).click()
+        phone.need(By.text("Réglages")).click()
+        phone.need(By.text("Installer Tailscale"))
+        phone.photo("21-dehors")
+    }
+
+    @Test fun lightCopyThenRestart() {
+        filmInTheStreet()
+        phone.ask("REDEMARRER")
+        Thread.sleep(120_000)
+    }
+
     /** Filme jusqu'à ce que le banc d'essai éteigne le téléphone d'un coup. */
     @Test fun filmUntilPowerIsCut() {
         film()

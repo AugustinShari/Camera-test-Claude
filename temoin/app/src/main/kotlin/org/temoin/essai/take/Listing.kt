@@ -8,23 +8,23 @@ import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.essai.send.Sending
 import org.temoin.media.Piece
-import java.io.File
 
-/** Inscrit chaque morceau dès qu'il est terminé et le confie à l'envoi, sans jamais retenir l'encodeur. */
+/**
+ * Inscrit chaque morceau dès qu'il est terminé et le confie à l'envoi, sans jamais retenir l'encodeur. Un exemplaire
+ * pour la vidéo, un pour sa copie légère. [onFirst] : le premier morceau est inscrit.
+ */
 class Listing(
-    scope: CoroutineScope, private val take: File, private val list: Manifest, private val sending: Sending,
-    private val journal: Journal,
+    scope: CoroutineScope, private val list: Manifest, private val sending: Sending, private val journal: Journal,
+    private val onFirst: () -> Unit = {},
 ) {
     private val arrivals = Channel<Piece>(Channel.UNLIMITED)
     private val job = scope.launch(Dispatchers.IO) {
-        var followed = false
         for (p in arrivals) {
             if (!inscribe(p)) continue
-            if (!followed) sending.follow(take, list)
-            followed = true
+            if (list.pieces().size == 1) onFirst()
             sending.poke()
         }
-        if (followed) list.finish()
+        list.finish()
         sending.poke()
     }
 
@@ -38,9 +38,12 @@ class Listing(
 
     fun add(p: Piece) { arrivals.trySend(p) }
 
-    /** Plus aucun morceau ne viendra. Rend la main quand tous sont inscrits et la liste finie. */
+    /** Plus aucun morceau ne viendra. */
+    fun end() { arrivals.close() }
+
+    /** Comme [end], et rend la main quand tous sont inscrits et la liste finie. */
     suspend fun close() {
-        arrivals.close()
+        end()
         job.join()
     }
 }

@@ -55,8 +55,29 @@ class ManifestTest {
 
     /** Les autres vidéos de la prise sont annoncées dès le premier morceau. */
     @Test fun otherVideosAreAnnouncedFromTheFirstPiece() {
+        assertEquals(0, begin().json().getJSONArray("tracks").length()) // aucune, et c'est dit
+        val light = File(take, Names.LIGHT_DIR).apply { mkdirs() }
         val m = begin().apply { list(1) }
-        assertEquals(0, m.json().getJSONArray("tracks").length()) // aucune à l'étape 2, et c'est dit
+        assertEquals("[\"light\"]", m.json().getJSONArray("tracks").toString())
+        m.finish()
+        light.deleteRecursively()
+        val later = Manifest.read(take, journal)!!.json().getJSONArray("tracks")
+        assertEquals("dite pour toujours, même effacée du téléphone", "[\"light\"]", later.toString())
+    }
+
+    /** La copie légère porte le nom de sa prise, et ses morceaux sont à côté de sa liste. */
+    @Test fun theLightCopyHasItsOwnList() {
+        val light = File(take, Names.LIGHT_DIR).apply { mkdirs() }
+        val m = Manifest.begin(light, "Témoin essai", journal) { clock }
+        val one = File(light, Names.piece(1)).apply { writeBytes(ByteArray(10)) }
+        m.add(one, 0, 2_000_000L)
+        File(light, Names.piece(2)).writeBytes(ByteArray(10))
+        Manifest.close(light, "Témoin", journal, { clock }) { 1_000_000 } // éteint avant la fin
+        val j = Manifest.read(light, journal)!!.json()
+        assertEquals(take.name, j.getString("session"))
+        assertEquals("light", j.getString("variant"))
+        assertEquals(Names.piece(2), j.getJSONArray("segments").getJSONObject(1).getString("file"))
+        assertTrue(!j.has("tracks"))
     }
 
     /** Téléphone éteint d'un coup, rien de ce qui était inscrit n'est oublié. */

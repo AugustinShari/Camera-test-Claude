@@ -7,12 +7,18 @@ import java.io.File
  * Récepteur sans fenêtre, pour un ordinateur sans écran (mini-serveur, vieux PC, Raspberry Pi) :
  *   Temoin --sans-fenetre [--reglages DOSSIER] [--dossier DOSSIER] [--port N] [--code] [--cle-fichier FICHIER] [--attente SECONDES]
  * --code affiche le code d'appairage à coller dans l'app (il contient le mot de passe de réception).
+ * --essai-avis : essaie seulement de parler au service qui prévient les téléphones, avec une adresse qui n'existe pas. Réussi s'il la refuse.
  * --attente : silence au bout duquel un enregistrement interrompu est assemblé (120 secondes par défaut).
  */
 object Headless {
     fun run(args: List<String>) {
         fun opt(n: String) = args.indexOf(n).takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
         fun say(m: String) = println("${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m")
+        if ("--essai-avis" in args) {
+            val keys = WebPush.newKeys(); val nobody = WebPush.Phone("https://fcm.googleapis.com/fcm/send/adresse-qui-n-existe-pas", WebPush.raw(WebPush.newKeys().public), ByteArray(16))
+            val code = runCatching { WebPush.send(byteArrayOf(1), nobody, keys) }.getOrElse { say("$it"); 0 }
+            say("Réponse du service d'avis : $code"); kotlin.system.exitProcess(if (code in 400..499) 0 else 1)
+        }
         lateinit var assembler: Assembler
         val receiver = Receiver(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), { assembler.onReceived(it) }, ::say)
         val notices = Notices(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), ::say, { receiver.takesHere() }).also { receiver.notices = it }

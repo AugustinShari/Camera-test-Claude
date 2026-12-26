@@ -6,6 +6,9 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.PersistableBundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,28 +48,44 @@ class CatchUpJob : JobService() {
     companion object {
         private const val SOON = 1
         private const val REGULAR = 2
+        private const val WIFI = "wifi"
+
+        /**
+         * Du Wi-Fi, même à travers Tailscale : « non compté » ne suffirait pas, car un VPN peut se dire compté quel que
+         * soit le réseau qui le porte. Un Wi-Fi partagé par un autre téléphone est écarté ensuite, à l'envoi.
+         */
+        private val WIFI_NETWORK = NetworkRequest.Builder().clearCapabilities()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
         const val OFTEN_MS = 15 * 60_000L
         const val RARELY_MS = 60 * 60_000L
 
         /** Une prise commence : à la première coupure passée, la suite partira dès le premier réseau. */
         fun planForTake(context: Context, journal: Journal) {
-            plan(context, journal, SOON, 0)
-            plan(context, journal, REGULAR, OFTEN_MS)
+            plan(context, journal, SOON, 0, wifi = false)
+            plan(context, journal, REGULAR, OFTEN_MS, wifi = false)
         }
 
+        /** Copie légère arrivée en 4G : la haute qualité partira au retour du Wi-Fi, Témoin fermé compris. */
+        fun planForWifi(context: Context, journal: Journal) = plan(context, journal, SOON, 0, wifi = true)
+
         /** Il reste quelque chose : seulement le travail régulier. L'autre reviendrait en boucle. */
-        fun planAgain(context: Context, journal: Journal, everyMs: Long) = plan(context, journal, REGULAR, everyMs)
+        fun planAgain(context: Context, journal: Journal, everyMs: Long, wifi: Boolean) =
+            plan(context, journal, REGULAR, everyMs, wifi)
 
         /** Gardé par Android après un redémarrage. */
-        private fun plan(context: Context, journal: Journal, id: Int, everyMs: Long) {
+        private fun plan(context: Context, journal: Journal, id: Int, everyMs: Long, wifi: Boolean) {
             val scheduler = context.getSystemService(JobScheduler::class.java)
             val known = scheduler.getPendingJob(id)
-            if (known != null && (if (known.isPeriodic) known.intervalMillis else 0) == everyMs) return
+            val every = if (known?.isPeriodic == true) known.intervalMillis else 0
+            if (known != null && every == everyMs && known.extras.getBoolean(WIFI) == wifi) return
             val job = JobInfo.Builder(id, ComponentName(context, CatchUpJob::class.java))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setPersisted(true)
+                .setPersisted(true).setExtras(PersistableBundle().apply { putBoolean(WIFI, wifi) })
+            if (wifi) job.setRequiredNetwork(WIFI_NETWORK) else job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             if (everyMs > 0) job.setPeriodic(everyMs)
             val planned = scheduler.schedule(job.build()) == JobScheduler.RESULT_SUCCESS
-            journal.note("rattrapage", "réveil n° $id, ${everyMs / 60_000} min : ${if (planned) "prévu" else "refusé"}")
+            val moment = "${everyMs / 60_000} min${if (wifi) ", en Wi-Fi" else ""}"
+            journal.note("rattrapage", "réveil n° $id, $moment : ${if (planned) "prévu" else "refusé"}")
         }
 
         fun cancelAll(context: Context) {

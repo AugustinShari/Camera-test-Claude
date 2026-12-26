@@ -56,7 +56,9 @@ La phrase d'état, pendant la prise, est l'une de celles-ci :
 Un incident de caméra ou de son passe devant. Sans micro : « Sans son, à l'abri jusqu'à 01:12 ».
 
 Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ».
-Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes.
+Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes. En 4G ou 5G : « Dernière vidéo : à l'abri en copie légère. La haute qualité partira en Wi-Fi. »
+
+**Dehors, en 4G ou 5G**, dans Réglages : une phrase et une seule chose à faire à la fois. Installer Tailscale, l'ouvrir, lire à nouveau le code de l'ordinateur, puis « Prêt pour dehors ».
 
 **Supprimer une vidéo** (décision D15). L'application dit où est l'autre copie, ou « C'est la seule copie », puis demande toujours l'empreinte ou le code du téléphone.
 Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.

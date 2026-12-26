@@ -28,6 +28,7 @@
     <string name="finishing">Fin de la vidéo : gardez le téléphone allumé</string>
     <string name="done">Dernière vidéo : gardée sur ce téléphone</string>
     <string name="done_safe">Dernière vidéo : à l\'abri</string>
+    <string name="done_light">Dernière vidéo : à l\'abri en copie légère. La haute qualité partira en Wi-Fi.</string>
     <string name="done_sending">Dernière vidéo : envoi en cours, gardez le téléphone allumé</string>
     <string name="done_later">Dernière vidéo : gardée sur ce téléphone, l\'envoi reprendra</string>
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
@@ -51,6 +52,7 @@
     <string name="videos">Mes vidéos</string>
     <string name="videos_none">Aucune vidéo pour l\'instant.</string>
     <string name="video_safe">À l\'abri sur mon ordinateur</string>
+    <string name="video_light">À l\'abri en copie légère, la suite en Wi-Fi</string>
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <plurals name="missing">
@@ -64,10 +66,15 @@
     <string name="delete_one_title">Supprimer cette vidéo ?</string>
     <string name="delete_safe">Une copie est arrivée sur votre ordinateur. Elle y restera.</string>
     <string name="delete_only">C\'est la seule copie. Elle sera perdue pour toujours.</string>
+    <string name="delete_light">Votre ordinateur n\'a qu\'une copie légère. La haute qualité sera perdue pour toujours.</string>
     <string name="delete_all_title">Tout supprimer du téléphone ?</string>
     <plurals name="count_safe">
         <item quantity="one">%d vidéo arrivée sur votre ordinateur : sa copie y restera.</item>
         <item quantity="other">%d vidéos arrivées sur votre ordinateur : leurs copies y resteront.</item>
+    </plurals>
+    <plurals name="count_light">
+        <item quantity="one">%d vidéo n\'est là-bas qu\'en copie légère : sa haute qualité serait perdue.</item>
+        <item quantity="other">%d vidéos ne sont là-bas qu\'en copie légère : leur haute qualité serait perdue.</item>
     </plurals>
     <plurals name="count_only">
         <item quantity="one">%d vidéo est la seule copie : elle serait perdue pour toujours.</item>
@@ -111,6 +118,15 @@
     <string name="computer_remove_text">Les prochaines vidéos resteront sur ce téléphone.</string>
     <string name="computer_remove_yes">Retirer l\'ordinateur</string>
     <string name="computer_remove_no">Garder</string>
+    <string name="outside">Dehors, en 4G ou 5G</string>
+    <string name="outside_install_text">Tailscale relie votre téléphone et votre ordinateur partout. C\'est gratuit, avec un compte à créer.</string>
+    <string name="outside_install">Installer Tailscale</string>
+    <string name="outside_off_text">Tailscale est installé, mais il est éteint : dehors, rien ne partira.</string>
+    <string name="outside_open">Ouvrir Tailscale</string>
+    <string name="outside_scan_text">Installez Tailscale sur l\'ordinateur, avec le même compte. Puis lisez à nouveau son code.</string>
+    <string name="outside_scan">Lire le code de l\'ordinateur</string>
+    <string name="outside_ready">Prêt pour dehors</string>
+    <string name="outside_ready_text">Une copie légère part pendant la vidéo. La haute qualité suit en Wi-Fi.</string>
     <string name="scan_text">Ouvrez Témoin sur l\'ordinateur, puis visez le carré affiché.</string>
     <string name="scan_wrong">Ce carré n\'est pas celui de Témoin.</string>
     <string name="scan_failed">La caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>

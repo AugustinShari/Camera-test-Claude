@@ -21,6 +21,8 @@
 ```
 Temoin/<prise>/manifest.json                    la liste des morceaux
 Temoin/<prise>/morceaux/seg_000001.mp4          deux secondes de vidéo, lisibles seules
+Temoin/<prise>/version-legere/manifest.json     la même chose pour la copie légère : sa liste,
+Temoin/<prise>/version-legere/seg_000001.mp4    et ses morceaux à côté (640 points de large, même son)
 Temoin/test-connexion.txt                       l'essai du bouton « Vérifier »
 ```
 `<prise>` : `AAAA-MM-JJ_HH-MM-SS_` puis 4 à 16 lettres minuscules ou chiffres. Tout autre nom est refusé (403). Toujours en chiffres 0-9.
@@ -42,7 +44,8 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
   "segments": [ { "file": "morceaux/seg_000001.mp4", "bytes": 5012345, "startUs": 0, "durationMs": 2000, "sha256": "…", "chain": "…", "closedAtMs": 1766620800000 } ],
   "interrupted": true, "finishedAtMs": 1766620860000 }
 ```
-- `tracks` : les autres vidéos de la prise (`light`, copie légère, étape 4). Annoncées **dès le premier morceau**, sinon l'ordinateur les met à part.
+- La liste de la copie légère a la même forme, avec `"variant": "light"`, sans `tracks`, et des noms de fichiers sans dossier.
+- `tracks` : les autres vidéos de la prise (`light`, copie légère). Annoncées **dès le premier morceau**, sinon l'ordinateur les met à part.
 - `startUs` : place du morceau dans la prise. `sha256` : empreinte du fichier. `chain` : empreinte qui dépend de tous les morceaux d'avant ; une rupture fait refuser la liste.
 - `finishedAtMs` : la prise est finie, rien ne s'ajoutera. `interrupted` : elle a été coupée, et refermée après coup.
 - **Une nouvelle liste doit commencer exactement comme la précédente** (mêmes morceaux, mêmes valeurs), et une liste finie ne change plus. Sinon l'ordinateur la met à part.
@@ -50,8 +53,9 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 
 ## 5. Dans quel ordre
 1. La liste, si elle est en retard : tout de suite au début et à la fin de la prise ; entre les deux, au plus toutes les 4 secondes, puis de moins en moins souvent quand elle grossit (5 ko par seconde en moyenne).
-2. Les morceaux, du plus ancien au plus récent. La prise en cours passe avant les autres.
-3. Un fichier refusé est mis de côté un moment, sans bloquer les suivants. Après une coupure, l'ordre normal revient.
+2. Les morceaux de la copie légère, puis ceux de la haute qualité, du plus ancien au plus récent. La prise en cours passe avant les autres.
+3. **Réseau compté (données mobiles) : la haute qualité attend un réseau qui ne l'est pas**, si la copie légère montre la même chose. Ce qu'elle ne montre pas part quand même. « Renvoyer » attend aussi.
+4. Un fichier refusé est mis de côté un moment, sans bloquer les suivants. Après une coupure, l'ordre normal revient.
 
 ## 6. Ce que l'ordinateur en fait
 - Liste finie et tous ses morceaux arrivés : une seule vidéo, `Videos/<prise>.mp4`, aussitôt.
@@ -61,6 +65,8 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 
 ## 7. Ce que veut dire « à l'abri »
 - « À l'abri jusqu'à 01:12 » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
+- Un passage compte s'il est arrivé dans l'une des deux qualités. Une demi-seconde d'écart entre elles n'est pas un trou.
+- « À l'abri en copie légère » : la liste finie et toute la prise sont arrivées, mais une partie seulement en copie légère. Tout reste sur le téléphone, et la haute qualité partira en Wi-Fi.
 - « À l'abri », pour une vidéo finie : tous les morceaux et la liste finie ont été confirmés. Alors seulement, les morceaux sont supprimés du téléphone ; la vidéo y reste.
 
 ## 8. Supprimer (logiciel d'ordinateur 1.4.0 et suivants)

@@ -67,6 +67,7 @@ private fun sending(s: Shelter, filmedMs: Long, withoutSound: Boolean): Phrase =
 
 private fun after(state: TakeState.Done, s: Shelter): Phrase = when {
     state.take in s.arrived -> Phrase(Tone.GOOD, R.string.done_safe)
+    s.link != null && s.done(state.take) -> Phrase(Tone.GOOD, R.string.done_light)
     s.link == null -> Phrase(Tone.WAIT, R.string.done)
     stillSending(state, s) -> Phrase(Tone.WAIT, R.string.done_sending)
     else -> Phrase(Tone.WAIT, R.string.done_later)
@@ -74,7 +75,7 @@ private fun after(state: TakeState.Done, s: Shelter): Phrase = when {
 
 /** La fin de la dernière vidéo est en train de partir : l'écran le dit jusqu'au bout. */
 fun stillSending(state: TakeState, s: Shelter) = state is TakeState.Done && state.take == s.take &&
-    state.take !in s.arrived && (s.link == Link.GOOD || s.link == Link.UNKNOWN)
+    !s.done(state.take) && (s.link == Link.GOOD || s.link == Link.UNKNOWN)
 
 /** 01:16, ou 1:02:03 au-delà d'une heure. */
 fun clockText(ms: Long): String {

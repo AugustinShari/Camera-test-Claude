@@ -1,7 +1,6 @@
 package org.temoin.envoi
 
 import org.temoin.contrat.Journal
-import org.temoin.contrat.Listed
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
 import java.io.File
@@ -11,105 +10,16 @@ class Parcel internal constructor(
     val take: String, val name: String, val path: String, val content: Content, internal val receipt: String,
 )
 
-/** Une prise vue par l'envoi : ses morceaux, sa liste, et ce que l'ordinateur en a confirmé. */
-internal class Shipment(
-    private val dir: File, val list: Manifest, private val receipts: Receipts, private val aside: SetAside,
-    private val now: () -> Long,
-) {
-    private val again = File(dir, AGAIN)
-    private var listAt = 0L
-    private var listBytes = 0L
+/** Ce qu'une réponse de l'ordinateur vient d'achever : rien, la prise en copie légère, ou la prise entière. */
+enum class Arrival { NONE, LIGHT, WHOLE }
 
-    /** Morceaux confirmés sans aucun trou depuis le début. */
-    private var sure = 0
-
-    val whole get() = receipts.has(Receipts.WHOLE)
-
-    /** Fin du dernier morceau à l'abri, tous les précédents l'étant aussi. */
-    fun safeUntilUs(): Long {
-        val pieces = list.pieces()
-        while (sure < pieces.size && receipts.has(pieces[sure].name)) sure++
-        return if (sure == 0) 0 else pieces[sure - 1].endUs
-    }
-
-    /** Ce qui peut partir, dans l'ordre : la liste si elle est en retard, puis les morceaux, anciens d'abord. */
-    private fun waiting(): Sequence<Parcel> {
-        if (again.exists()) return wholeAgain()
-        safeUntilUs()
-        val pieces = list.pieces()
-        val files = pieces.asSequence().drop(sure).filter { !receipts.has(it.name) }.map(::file).filter { it.exists() }
-        if (sure == 0 && files.none()) return emptySequence() // vidéo gardée ici, morceaux déjà supprimés
-        return sequence {
-            listParcel(pieces)?.let { yield(it) }
-            for (f in files) yield(parcel(f.name, "${Names.PIECES_DIR}/${f.name}", Content.of(f), f.name))
-        }
-    }
-
-    /** « Renvoyer » : les morceaux n'existent plus, la vidéo entière part d'un bloc, après sa liste. */
-    private fun wholeAgain(): Sequence<Parcel> = sequence {
-        val video = File(dir, Names.video(dir.name))
-        if (!video.exists()) return@sequence
-        if (!receipts.has(LIST_AGAIN)) {
-            yield(parcel(Manifest.NAME, Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
-        }
-        if (!receipts.has(video.name)) yield(parcel(video.name, video.name, Content.of(video), video.name))
-    }
-
-    /** Le dossier de cette prise vient d'être recréé là-bas : les confirmations d'avant ne valent plus rien. */
-    fun lost() {
-        receipts.forget()
-        sure = 0
-        listAt = 0
-    }
-
-    fun next(): Parcel? = waiting().firstOrNull { aside.ready(it.path) }
-        ?: waiting().firstOrNull { aside.onlyStumbled(it.path) }
-
-    private fun file(p: Listed) = File(dir, "${Names.PIECES_DIR}/${p.name}")
-
-    private fun parcel(name: String, path: String, content: Content, receipt: String) =
-        Parcel(dir.name, name, "${Computer.ROOT}/${dir.name}/$path", content, receipt)
-
-    private fun listParcel(pieces: List<Listed>): Parcel? {
-        val finished = list.finished
-        val receipt = "${Manifest.NAME} ${pieces.size}${if (finished) " fin" else ""}"
-        if (receipts.has(receipt)) return null
-        // Elle grossit : pendant la prise, elle coûterait sinon autant que la vidéo elle-même.
-        if (!finished && now() - listAt < maxOf(LIST_EVERY_MS, listBytes / LIST_BYTES_PER_MS)) return null
-        return parcel(Manifest.NAME, Manifest.NAME, Content.of(list.bytes()), receipt)
-    }
-
-    fun kept(p: Parcel) {
-        receipts.add(p.receipt)
-        aside.succeeded(p.path)
-        if (p.name == Manifest.NAME) {
-            listAt = now()
-            listBytes = p.content.size
-        }
-        if (again.exists()) {
-            if (!receipts.has(LIST_AGAIN) || !receipts.has(Names.video(dir.name))) return
-            receipts.add(Receipts.WHOLE)
-            again.delete()
-            return
-        }
-        val pieces = list.pieces()
-        if (list.finished && receipts.has("${Manifest.NAME} ${pieces.size} fin") &&
-            pieces.all { receipts.has(it.name) }) receipts.add(Receipts.WHOLE)
-    }
-
-    companion object {
-        /** Présent dans le dossier d'une prise que la personne a demandé de renvoyer. */
-        const val AGAIN = "a-renvoyer"
-        private const val LIST_AGAIN = "liste entière"
-        private const val LIST_EVERY_MS = 4_000L
-        private const val LIST_BYTES_PER_MS = 5L
-    }
-}
-
-/** Tout ce qui attend de partir vers un ordinateur. La prise en cours passe seule ; puis les autres. */
+/**
+ * Tout ce qui attend de partir vers un ordinateur. La prise en cours passe seule ; puis les autres. [metered] : données
+ * mobiles, où la haute qualité attend si la copie légère la remplace.
+ */
 class Outbox(
     private val root: File, private val computer: String, private val journal: Journal,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val metered: () -> Boolean = { false }, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val aside = SetAside(now)
     private val known = HashMap<String, Shipment>()
@@ -120,15 +30,21 @@ class Outbox(
 
     /** La prise qui commence, et sa liste telle qu'elle est en mémoire. */
     @Synchronized
-    fun follow(take: File, list: Manifest) {
-        val s = shipment(take, list)
+    fun follow(take: File, list: Manifest, light: Manifest? = null) {
+        val s = shipment(take, list, light)
         known[take.name] = s
         settled -= take.name
         followed = take.name to s
     }
 
-    private fun shipment(take: File, list: Manifest) =
-        Shipment(take, list, Receipts(take, computer, journal), aside, now)
+    private fun shipment(take: File, list: Manifest, light: Manifest?) =
+        Shipment(take, list, light, Receipts(take, computer, journal), aside, metered, now)
+
+    /** Relit une prise finie, avec sa copie légère si elle est encore là. */
+    private fun load(take: File): Shipment? = Manifest.read(take, journal)?.let { list ->
+        val light = File(take, Names.LIGHT_DIR).takeIf { it.isDirectory }?.let { Manifest.read(it, journal) }
+        shipment(take, list, light)
+    }
 
     /** Prise suivie et durée déjà à l'abri depuis son début, en microsecondes. */
     @Synchronized
@@ -138,10 +54,10 @@ class Outbox(
     fun next(): Parcel? {
         followed?.let { (_, s) -> if (!s.list.finished) return s.next() }
         for (take in takes()) {
-            val s = known[take.name] ?: shipment(take, Manifest.read(take, journal) ?: continue)
+            val s = known[take.name] ?: load(take) ?: continue
             known[take.name] = s
             s.next()?.let { return it }
-            if (s.whole || !aside.busy(take.name)) {
+            if (s.whole || !s.held && !aside.busy(take.name)) {
                 settled += take.name
                 known -= take.name
             }
@@ -185,19 +101,20 @@ class Outbox(
     @Synchronized
     fun recreated(take: String) { known[take]?.lost() }
 
-    /** Note la réponse de l'ordinateur. Vrai si la prise entière vient d'arriver. */
+    /** Note la réponse de l'ordinateur, et dit ce qui vient d'arriver en entier. */
     @Synchronized
-    fun answered(p: Parcel, answer: Answer): Boolean {
-        val s = known[p.take] ?: return false
+    fun answered(p: Parcel, answer: Answer): Arrival {
+        val s = known[p.take] ?: return Arrival.NONE
         when (answer) {
             Answer.Kept -> {
-                val before = s.whole
+                val (whole, light) = s.whole to s.lightWhole
                 s.kept(p)
-                return s.whole && !before
+                if (s.whole && !whole) return Arrival.WHOLE
+                if (s.lightWhole && !light) return Arrival.LIGHT
             }
             is Answer.Refused -> aside.refused(p.path)
             else -> aside.stumbled(p.path)
         }
-        return false
+        return Arrival.NONE
     }
 }

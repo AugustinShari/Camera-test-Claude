@@ -16,10 +16,11 @@ import java.io.File
 class OutboxTest {
     @get:Rule val tmp = TemporaryFolder()
     private var clock = 1_000_000L
+    private var mobile = false
     private val journal = object : Journal {
         override fun note(topic: String, text: String, error: Throwable?) = Unit
     }
-    private val outbox by lazy { Outbox(tmp.root, "pc", journal) { clock } }
+    private val outbox by lazy { Outbox(tmp.root, "pc", journal, { mobile }) { clock } }
 
     private inner class Film(name: String) {
         val dir = File(tmp.root, name).apply { File(this, Names.PIECES_DIR).mkdirs() }
@@ -43,7 +44,7 @@ class OutboxTest {
     /** Prend le prochain envoi et lui donne [answer] ; renvoie son nom. */
     private fun step(answer: Answer = Answer.Kept): String? = outbox.next()?.let { p ->
         outbox.answered(p, answer)
-        p.name
+        p.name.removePrefix("${Names.PIECES_DIR}/")
     }
 
     @Test fun theListThenThePiecesInOrder() {
@@ -140,7 +141,7 @@ class OutboxTest {
     @Test fun aReplacedComputerReceivesEverything() {
         follow(1).list.finish()
         assertEquals(listOf(list, seg(1), null), List(3) { step() })
-        val other = Outbox(tmp.root, "autre", journal) { clock }
+        val other = Outbox(tmp.root, "autre", journal, { mobile }) { clock }
         assertEquals(list, other.next()!!.name)
     }
 }
