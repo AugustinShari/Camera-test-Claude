@@ -4,7 +4,7 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
 
 ## Où l'on en est
 - **Étape 0 validée le 24/12/2026.** Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13 du cahier des charges.
-- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 3, essai 1 », https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Étape 1 validée le 25/12/2026** sur le Galaxy S25 Ultra. Version en ligne : « étape 3 bis, essai 1 » et ordinateur 1.4.0, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - **Étape 2 validée le 25/12/2026** : environ 1,4 s manquante, téléphone éteint en pleine prise. **Étape 3 en cours, « Une coupure ne perd rien ».** Le code de l'application est dans `temoin/`.
 - Le logiciel Windows 1.3.1 est gardé tel quel (accord du 25/12/2026) : rien n'y change pendant la V1, sauf la suppression des vidéos, demandée par la personne le 25/12/2026.
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
@@ -23,7 +23,8 @@ Mis à jour le 25/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Ordinateur 1.4.0 (`DeleteBar`, `Assembler.delete`), **corbeille jamais essayée sous Windows** : sélection, case à cocher, Corbeille, avertissement rouge. Supprimer aussi les morceaux, sinon la vidéo se refait.
    - [x] Téléphone : notification à l'ouverture (`MissingNotice`), « Renvoyer », annonce des vidéos supprimées (`Farewells`). Essai réussi sur Android 11 et 17 virtuels (`envoi.py`, `renvoyer`).
    - [x] Version « étape 3 bis, essai 1 » (`versionCode` 5) et ordinateur 1.4.0 : les quatre séries longues ont réussi avec ce même code, en deux passages (`11e7a87`, `553beee`) ; les échecs venaient de l'accueil d'Android virtuel devant Témoin. Corbeille prouvée sur un vrai Windows (`TrashTest`).
-   - [ ] **Accord demandé** pour signer le téléphone et déposer le logiciel Windows, par `essai-telephone.yml`.
+   - [x] Accord donné pour ces deux versions, déposées le 26/12/2026 (commit `1a230b6`). Mise à jour 1.3.1 → 1.4.0 essayée sur un vrai Windows : remplacée, réglages intacts.
+   - [ ] **Attendre l'essai réel**, puis lire le diagnostic avant toute correction.
 
 À faire pendant l'essai réel : 3 minutes téléphone couché, et une extinction après une minute.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -32,7 +33,7 @@ Caméra avant figée deux fois sur Android 17 virtuel : la caméra virtuelle ann
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour « étape 3 bis, essai 1 » et le logiciel Windows 1.4.0.
+Résultat de l'essai réel n° 1 de l'étape 3 bis.
 
 ## Travail non terminé
 Étape 3, voir les cases ci-dessus.
