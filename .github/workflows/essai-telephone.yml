@@ -55,6 +55,21 @@ jobs:
           ./gradlew --no-daemon :desktop:test --tests '*TrashTest*' :desktop:packageMsi
           grep -q 'tests="2" skipped="0" failures="0" errors="0"' desktop/build/test-results/test/*TrashTest.xml
           mkdir msi; cp desktop/build/compose/binaries/main/msi/*.msi msi/Temoin-ordinateur-Windows-essai.msi
+      # Installer par-dessus la version en ligne, sans rien désinstaller : une seule version à la fin, la nouvelle, réglages intacts.
+      - name: Mise à jour par-dessus la version en ligne
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download derniere-version -R $env:GITHUB_REPOSITORY -p Temoin-ordinateur-Windows.msi -D avant
+          function Installees { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Temoin' }
+          function Installer($f) { $q = Start-Process msiexec -ArgumentList '/i', "`"$((Resolve-Path $f).Path)`"", '/qn', '/norestart' -Wait -PassThru; if ($q.ExitCode -notin 0, 3010) { throw "installation de $f : code $($q.ExitCode)" } }
+          Installer 'avant/Temoin-ordinateur-Windows.msi'; $a = @(Installees); "AVANT : $($a.DisplayVersion -join ', ')"
+          New-Item -ItemType Directory -Force "$HOME/.temoin" | Out-Null; Set-Content "$HOME/.temoin/temoin-essai.txt" 'intact'
+          Installer 'msi/Temoin-ordinateur-Windows-essai.msi'; $b = @(Installees); "APRES : $($b.DisplayVersion -join ', ')"
+          if ($a.Count -ne 1 -or $b.Count -ne 1 -or $b[0].DisplayVersion -ne '1.4.0') { throw 'la mise à jour ne remplace pas proprement la version installée' }
+          if ((Get-Content "$HOME/.temoin/temoin-essai.txt") -ne 'intact') { throw 'réglages touchés' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: essai-ordinateur
