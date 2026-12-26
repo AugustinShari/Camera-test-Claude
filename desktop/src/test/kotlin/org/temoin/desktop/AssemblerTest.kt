@@ -155,6 +155,14 @@ class AssemblerTest {
         assertTrue("dehors : presque rien en haute qualité", main(60, 10)); assertTrue(main(5, 3)); assertTrue(main(70, 60))
     }
 
+    /** Une image de moins par morceau, dans la copie légère : sur une longue prise, elle montre quand même tout. */
+    @Test fun tinyGapsBetweenPiecesDoNotAddUp() {
+        put("leger", 1..N); put("hd", 1..2)
+        val m = File(dir, "version-legere/manifest.json"); val j = JSONObject(m.readText()); val a = j.getJSONArray("segments")
+        for (i in 0 until N) a.getJSONObject(i).put("durationMs", 967 - 300) // en tout, près de deux secondes
+        m.writeText(j.toString()); assertEquals(Assembler.State.LIGHT, run().state)
+    }
+
     /** Copie légère arrêtée en route, en 4G : la suite est arrivée en haute qualité. Le début seul ne passe pas pour toute la vidéo. */
     @Test fun aLightCopyThatStoppedEarlyIsNotTheWholeVideo() {
         put("leger", 1..2, listed = 2); put("hd", 3..N)

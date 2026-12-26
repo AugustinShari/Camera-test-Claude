@@ -177,14 +177,17 @@ class Assembler(
         /** Tout est arrivé et le téléphone a annoncé la fin. */
         val complete get() = finished && expected > 0 && pieces.count { it.sha != null } == expected
         val missing get() = expected - pieces.count { it.sha != null }
-        /** Montre-t-elle tout ce que l'autre annonce, à une seconde près ? Une copie légère arrêtée en route ne passe pas pour toute la prise. */
+        /**
+         * Montre-t-elle tout ce que l'autre annonce, à une seconde près ? Une copie légère arrêtée en route ne passe pas pour toute la prise. Les deux
+         * ne sont pas coupées à l'image près : moins d'une demi-seconde par morceau n'est pas un manque, même mille fois (même règle sur le téléphone).
+         */
         fun shows(other: Track): Boolean {
             var i = 0; var missing = 0L
             for (o in other.spans) {
                 while (i < spans.size && spans[i].last <= o.first) i++
                 var j = i; var seen = 0L
                 while (j < spans.size && spans[j].first < o.last) { seen += minOf(spans[j].last, o.last) - maxOf(spans[j].first, o.first); j++ }
-                missing += maxOf(0, o.last - o.first - seen)
+                (o.last - o.first - seen).let { if (it > 500_000) missing += it }
             }
             return missing <= 1_000_000
         }
