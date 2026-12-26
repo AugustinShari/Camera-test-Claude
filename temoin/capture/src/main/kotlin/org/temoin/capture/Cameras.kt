@@ -12,7 +12,7 @@ enum class Facing { BACK, FRONT }
 /** Une caméra du téléphone et la taille d'image retenue. */
 class CameraInfo(
     val id: String, val facing: Facing, val size: Size, val characteristics: CameraCharacteristics,
-    /** Image de la copie légère, de mêmes proportions. Null : cette caméra n'en propose pas. */
+    /** Image de la copie légère, de mêmes proportions si possible. Null : cette caméra n'en propose pas. */
     val lightSize: Size? = null,
 ) {
     val sensor: Int = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
@@ -48,10 +48,12 @@ class Cameras(context: Context) {
         c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputSizes(MediaCodec::class.java).orEmpty().toList()
 
-    /** 640 points de large au plus : environ 0,8 Mbit/s avec le son, huit fois moins que la haute qualité. */
-    private fun lightSize(all: List<Size>, size: Size): Size? = all.filter {
-        it.width in 320..640 && it.width * size.height == it.height * size.width
-    }.maxByOrNull { it.width }
+    /**
+     * 640 points de large au plus : environ 0,8 Mbit/s avec le son, huit fois moins que la haute qualité. Les mêmes
+     * proportions si possible ; sinon l'image cadre un peu autrement, ce qui vaut mieux que rien.
+     */
+    private fun lightSize(all: List<Size>, size: Size): Size? = all.filter { it.width in 320..640 }
+        .maxWithOrNull(compareBy({ it.width * size.height == it.height * size.width }, { it.width * it.height }))
 
     private fun size(c: CameraCharacteristics): Size {
         val all = sizes(c).filter { it.width <= 1920 && it.height <= 1080 }

@@ -86,7 +86,7 @@ internal class Shipment(
         if (!list.finished || !receipts.has(high.receipt(list.pieces().size))) return
         if (high.allKept()) receipts.add(Receipts.WHOLE)
         val end = list.pieces().last().endUs
-        if (light?.closed() == true && safeUntilUs() >= end - Cover.SEAM_US) receipts.add(Receipts.LIGHT)
+        if (light?.complete() == true && safeUntilUs() >= end - Cover.SEAM_US) receipts.add(Receipts.LIGHT)
     }
 
     companion object {
@@ -131,8 +131,8 @@ internal class Track(
 
     fun receipt(pieces: Int) = "$listPath $pieces${if (list.finished) " fin" else ""}"
 
-    /** Sa liste finie est arrivée. */
-    fun closed() = list.finished && (list.pieces().isEmpty() || receipts.has(receipt(list.pieces().size)))
+    /** Elle montre quelque chose, et sa liste finie est arrivée. */
+    fun complete() = list.finished && list.pieces().isNotEmpty() && receipts.has(receipt(list.pieces().size))
 
     /** Confirmation attendue pour la liste si elle doit partir maintenant, null sinon. */
     fun dueList(): String? {

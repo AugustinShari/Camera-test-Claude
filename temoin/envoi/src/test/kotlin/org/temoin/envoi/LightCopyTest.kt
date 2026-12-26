@@ -118,8 +118,11 @@ class LightCopyTest {
         film(0..3, small = false)
         follow()
         assertEquals("h H1 H2", sent())
+        film(4..4, small = false)
         high.finish()
-        assertEquals("h", sent())
+        assertEquals("h", sent(1))
+        assertEquals("aucune copie légère : rien à en dire", 0, last[Arrival.LIGHT])
+        assertEquals("H3", sent())
         assertEquals(1, last[Arrival.WHOLE])
     }
 
