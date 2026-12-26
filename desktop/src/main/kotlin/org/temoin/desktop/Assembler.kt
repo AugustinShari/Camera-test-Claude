@@ -92,6 +92,9 @@ class Assembler(
     }
     @Synchronized fun stop() { worker?.interrupt(); worker = null }
 
+    /** Prévenir le téléphone ne fait jamais échouer une suppression. */
+    private fun tell(gone: List<String>) { runCatching { onGone(gone) }.onFailure { log("Téléphone non prévenu (${it.javaClass.simpleName}).") } }
+
     private var watchedRoot: File? = null
     /**
      * Dossiers supprimés à la main. Autre dossier de réception choisi, ou disque débranché : rien n'est « supprimé », on n'alarme personne.
@@ -100,8 +103,8 @@ class Assembler(
         val here = root; val same = here == watchedRoot; watchedRoot = here
         if (!same || !here.isDirectory) return
         val gone = known.values.filter { !it.dir.isDirectory && it.dir.parentFile == here }.map { it.name }
-        if (gone.isEmpty()) return
-        gone.forEach { known.remove(it) }; onGone(gone)
+        if (gone.isEmpty() || !here.isDirectory) return // disque débranché pendant ce contrôle
+        gone.forEach { known.remove(it) }; tell(gone)
     }
 
     private fun loop() {
@@ -145,7 +148,7 @@ class Assembler(
         val ours = outputs(videosDir, name).map { it.first } + File(videosDir, "$name - rapport de preuve.html")
         for (f in ours.filter { it.isFile } + r.dir) if (f.exists() && !(trash(f) && !f.exists())) return "${f.name} est ouverte dans un autre logiciel, ou la corbeille l'a refusée"
         state.delete(); known.remove(name); slowdown.remove(name); tried.remove(name)
-        log("$name : mise à la corbeille"); onGone(listOf(name))
+        log("$name : mise à la corbeille"); tell(listOf(name))
         null
     }
     /** Assembler et supprimer ne se croisent jamais. */
@@ -169,10 +172,22 @@ class Assembler(
     }
     private class Whole(val file: File, val sha: String)
     /** Une suite de morceaux (HD ou légère) et ce que son manifeste en dit. [late] : morceaux inconnus, arrivés après la fin annoncée. */
-    private class Track(val pieces: List<Piece>, val late: List<Piece>, val expected: Int, val finished: Boolean, val whole: List<Whole>?, /** Annoncée comme chiffrée par le téléphone. */ val sealed: Boolean = false) {
+    private class Track(val pieces: List<Piece>, val late: List<Piece>, val expected: Int, val finished: Boolean, val whole: List<Whole>?, /** Annoncée comme chiffrée par le téléphone. */ val sealed: Boolean = false,
+                        /** Place de chaque morceau annoncé, arrivé ou non : début et fin, en microsecondes. */ val spans: List<LongRange> = emptyList()) {
         /** Tout est arrivé et le téléphone a annoncé la fin. */
         val complete get() = finished && expected > 0 && pieces.count { it.sha != null } == expected
         val missing get() = expected - pieces.count { it.sha != null }
+        /** Montre-t-elle tout ce que l'autre annonce, à une seconde près ? Une copie légère arrêtée en route ne passe pas pour toute la prise. */
+        fun shows(other: Track): Boolean {
+            var i = 0; var missing = 0L
+            for (o in other.spans) {
+                while (i < spans.size && spans[i].last <= o.first) i++
+                var j = i; var seen = 0L
+                while (j < spans.size && spans[j].first < o.last) { seen += minOf(spans[j].last, o.last) - maxOf(spans[j].first, o.first); j++ }
+                missing += maxOf(0, o.last - o.first - seen)
+            }
+            return missing <= 1_000_000
+        }
         /** Ajoutée après la fin de la prise, sans avoir jamais été annoncée pendant : rien ne dit qu'elle en fait partie. */
         fun foreign() = Track(emptyList(), pieces + late, 0, false, null)
     }
@@ -183,6 +198,7 @@ class Assembler(
         val segs = j?.optJSONArray("segments"); val whole = j?.optJSONArray("complete")
         val listed = HashMap<String, Pair<Int, JSONObject>>(); val prefix = if ('/' in manifest) "" else "$sub/" // même règle que le rapport de preuve
         for (i in 0 until (segs?.length() ?: 0)) segs!!.optJSONObject(i)?.let { e -> e.optString("file").takeIf { Manifests.isPiece(it, prefix) }?.let { listed.putIfAbsent(it.removePrefix(prefix), i to e) } }
+        val spans = listed.values.map { (_, e) -> e.optLong("startUs").coerceIn(0, MAX_US).let { it..it + e.optLong("durationMs").coerceIn(0, MAX_US / 1000) * 1000 } }.sortedBy { it.first }
         val closed = j?.has("finishedAtMs") == true
         val late = ArrayList<Piece>(); val pieces = ArrayList<Piece>()
         File(dir, sub).listFiles().orEmpty().mapNotNull { f -> PIECE.matchEntire(f.name)?.let { m -> m.groupValues[1].toInt() to f } }
@@ -210,7 +226,7 @@ class Assembler(
             val n = c.optString("file").substringAfterLast('/')
             listOf(File(dir, n), File(dir, "$n.age")).firstOrNull { it.isFile }?.let { Whole(it, c.optString("sha256")) }
         }.let { l -> if (l.any { it == null }) null else l.filterNotNull() }
-        return Track(pieces, late, listed.size, closed || (whole?.length() ?: 0) > 0, w, j?.optString("encrypted")?.startsWith("age") == true)
+        return Track(pieces, late, listed.size, closed || (whole?.length() ?: 0) > 0, w, j?.optString("encrypted")?.startsWith("age") == true, spans)
     }
 
     // ------------------------------------------------------------------ décision et assemblage
@@ -240,7 +256,7 @@ class Assembler(
         // en jouant sur les majuscules (Windows, Mac) ou sur l'instant où le journal est lu.
         fun whole(t: Track) = t.whole?.takeIf { !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() }) }
         val hdReady = (hd.complete || whole(hd) != null) && (front.expected == 0 && front.pieces.isEmpty() || front.complete || whole(front) != null)
-        val lightReady = light.complete && (hd.finished || hd.expected == 0)
+        val lightReady = light.complete && (hd.finished && light.shows(hd) || hd.expected == 0)
         val wait = maxOf(idleMs, (slowdown[name] ?: 0) * 10)
         val idle = (clock() - last).let { it >= wait || it < -60_000 } // heure du téléphone ou du PC déréglée : ne pas attendre pour toujours
 
@@ -371,7 +387,7 @@ class Assembler(
                 // le plus de la prise, d'un bout à l'autre. L'autre à côté, si elle existe : rien n'est perdu.
                 val light = allowed.filter { it in more || usable(it, "leger") }
                 if (good.isEmpty()) { join(ready(light), file); return State.PARTIAL }
-                notes.lightFirst = light.sumOf { it.durationUs } > good.sumOf { it.durationUs } + 1_000_000
+                notes.lightFirst = lightIsMain(light.sumOf { it.durationUs }, good.sumOf { it.durationUs })
                 val second = file.removeSuffix(".mp4") + if (notes.lightFirst) HD_ASIDE else LIGHT_ASIDE
                 join(ready(if (notes.lightFirst) light else good), file); join(ready(if (notes.lightFirst) good else light), second, aside); notes.aside = second
                 return State.PARTIAL
@@ -533,6 +549,12 @@ class Assembler(
     }
 
     companion object {
+        /**
+         * La petite image ne devient la vidéo principale que si elle montre nettement plus de la prise : cinq secondes, ou un tiers de plus.
+         * Téléphone coupé en pleine prise, elle a souvent deux secondes d'avance : la haute qualité reste devant, et la suite est à côté.
+         */
+        internal fun lightIsMain(lightUs: Long, highUs: Long): Boolean { val more = lightUs - highUs; return more > 5_000_000 || more > 1_000_000 && more * 3 > highUs }
+
         /** Sans accent : certains systèmes sans réglage de langue (petits serveurs) refusent les noms accentués. */
         const val VIDEOS = "Videos"
         private const val STATE = ".temoin"

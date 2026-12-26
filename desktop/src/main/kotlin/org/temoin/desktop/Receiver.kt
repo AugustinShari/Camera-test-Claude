@@ -48,7 +48,8 @@ import javax.net.ssl.SSLContext
 class Receiver(private val configDir: File, private val onReceived: (File) -> Unit = {}, private val log: (String) -> Unit) {
     /** Avis aux téléphones ; absent : le téléphone n'apprend les suppressions qu'à son ouverture. */
     var notices: Notices? = null
-    fun takesHere(): List<String> = File(folder, ROOT).list().orEmpty().toList()
+    /** Prises présentes ; null si leur dossier n'est pas là (disque débranché). */
+    fun takesHere(): List<String>? = File(folder, ROOT).list()?.toList()
     private val props = Properties()
     private val propsFile = File(configDir, "recepteur.properties")
     private var server: HttpsServer? = null
@@ -195,7 +196,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     /** Nouveau mot de passe : les téléphones déjà reliés devront scanner à nouveau le QR code. */
     fun newPassword() { props.remove("password"); val a = "abcdefghjkmnpqrstuvwxyz23456789"; val r = SecureRandom()
-        props["password"] = (1..12).map { a[r.nextInt(a.length)] }.joinToString(""); save() }
+        props["password"] = (1..12).map { a[r.nextInt(a.length)] }.joinToString(""); save(); notices?.forgetAll() }
 
     var autoStart: Boolean
         get() = props.getProperty("autostart", "true").toBoolean()

@@ -27,7 +27,7 @@ class TemoinApp : Application() {
         diagnostics.begin(null, facts.header())
         val prises = File(filesDir, "prises")
         sending = Sending(this, prises, diagnostics) { MissingNotice.show(this, it) }.apply { start() }
-        val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::linked)
+        val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::computer)
         takes = TakeController(this, diagnostics, facts, library, sending)
     }
 

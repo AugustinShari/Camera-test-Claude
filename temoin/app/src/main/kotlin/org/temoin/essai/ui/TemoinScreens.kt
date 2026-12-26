@@ -2,6 +2,7 @@ package org.temoin.essai.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withContext
 import org.temoin.capture.Facing
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.MainActivity
+import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.Video
 
@@ -106,6 +108,10 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes,
     ) {
         value = withContext(Dispatchers.IO) { library.videos() }
+    }
+    DisposableEffect(Unit) {
+        MissingNotice.clear(window)
+        onDispose { MissingNotice.clear(window) }
     }
     val actions = VideoActions(
         back = onBack,

@@ -85,11 +85,14 @@ class StageTwoTest {
 
     /** L'ordinateur n'a plus la dernière vidéo : le téléphone le dit à l'ouverture, puis la renvoie. */
     @Test fun sendAgainWhatTheComputerLost() {
+        phone.ask("AVERTI") // avant « Mes vidéos », qui efface la notification : elle a été vue
+        Thread.sleep(12_000)
         phone.need(By.text("Mes vidéos")).click()
         val again = phone.need(By.text("Renvoyer sur mon ordinateur"), 30_000)
         phone.photo("15-renvoyer")
-        phone.ask("AVERTI")
-        Thread.sleep(3_000)
+        Thread.sleep(1_000)
+        phone.ask("VU")
+        Thread.sleep(2_000)
         again.click()
         val limit = System.currentTimeMillis() + 60_000
         while (phone.sees(By.textStartsWith("Sur ce téléphone")) && System.currentTimeMillis() < limit)

@@ -117,9 +117,11 @@ def lisible(f):
 def prises(): return sorted(p for p in os.listdir(f'{PC}/reception/Temoin') if re.match(r'\d{4}-', p)) if os.path.isdir(f'{PC}/reception/Temoin') else []
 
 
-def arrivee(nom, prise, minimum):
+def arrivee(nom, prise, minimum, coupee=False):
     """Une prise terminée : une seule vidéo entière sur l'ordinateur, la même que celle du téléphone."""
-    e = etat(prise, 'COMPLETE'); v = f'{PC}/reception/Videos/{prise}.mp4'
+    e = etat(prise, 'COMPLETE', 20 if coupee else 60); v = f'{PC}/reception/Videos/{prise}.mp4'
+    if coupee and e.get('etat') == 'PARTIAL': # la copie légère avait un morceau d'avance quand tout s'est arrêté
+        return constat(f"{nom} : la haute qualité reste la vidéo principale ({largeur(prise)} points, {flux(v)['video'][1]:.1f} s), la suite est à côté ({len(e['videos'])} vidéos)", largeur(prise) > 640 and len(e['videos']) == 2 and flux(v)['video'][1] >= minimum and lisible(v))
     if not constat(f"{nom} : l'ordinateur en a fait une seule vidéo complète ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'COMPLETE' and len(e['videos']) == 1): return
     a = flux(v); constat(f'{nom} : elle dure {a["video"][1]:.1f} s (au moins {minimum} attendues) et se lit sans erreur', a['video'][1] >= minimum and lisible(v))
     adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False)
@@ -157,9 +159,13 @@ def renvoyer(ferme):
     def effacer(): shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(v); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
     if ferme: prevenir(effacer)
     else: effacer() # Témoin arrêté de force par l'essai précédent : aucun avis ne peut lui parvenir, l'ouverture doit suffire
-    bon = essai('sendAgainWhatTheComputerLost', {'AVERTI': lambda: avis.append(avis_affiche())}, nom='renvoyer')
+    def averti():
+        fin = time.time() + 9
+        while time.time() < fin and not avis_affiche(): time.sleep(0.3)
+        avis.append(avis_affiche())
+    bon = essai('sendAgainWhatTheComputerLost', {'AVERTI': averti, 'VU': lambda: avis.append(avis_affiche())}, nom='renvoyer')
     constat("vidéo disparue de l'ordinateur : le téléphone le sait à l'ouverture et la renvoie", bon)
-    constat('vidéo disparue : une notification le dit', avis == [True])
+    constat(f'vidéo disparue : une notification le dit, et « Mes vidéos » l\'efface {avis}', avis == [True, False])
     e = etat(prise, 'COMPLETE'); constat(f"vidéo renvoyée : de nouveau complète sur l'ordinateur ({e.get('etat')}), identique", e.get('etat') == 'COMPLETE' and flux(v) == avant)
 
 
@@ -243,6 +249,7 @@ def eteint():
     d = flux(v)['video'][1]
     constat(f'téléphone éteint : la vidéo reçue dure {d:.1f} s, il manque {filme - d:.1f} s (moins de 10 exigées)', filme - d < 10)
     constat('téléphone éteint : la vidéo reçue se lit du début à la fin sans erreur', lisible(v))
+    constat(f'téléphone éteint en Wi-Fi : la vidéo principale est en haute qualité ({largeur(prise)} points)', largeur(prise) > 640)
 
 
 def recuperer():
@@ -256,7 +263,7 @@ def derouler(code):
         arrivee('avec coupures', prises()[-1], 25)
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
-    arrivee('application tuée puis rouverte', tuee, 6)
+    arrivee('application tuée puis rouverte', tuee, 6, coupee=True)
     renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre(); rue()
     dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]
     constat(f"l'ordinateur sait que le téléphone n'a plus les {len(supprimees)} vidéos supprimées ({len(dits)} annoncées)", dits == supprimees)

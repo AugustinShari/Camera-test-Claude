@@ -52,15 +52,18 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 - 40 Mo au plus. Elle est lue en entier avant de partir : réécrite pendant l'envoi, elle arriverait coupée.
 
 ## 5. Dans quel ordre
-1. La liste, si elle est en retard : tout de suite au début et à la fin de la prise ; entre les deux, au plus toutes les 4 secondes, puis de moins en moins souvent quand elle grossit (5 ko par seconde en moyenne).
-2. Les morceaux de la copie légère, puis ceux de la haute qualité, du plus ancien au plus récent. La prise en cours passe avant les autres.
-3. **Réseau compté (données mobiles) : la haute qualité attend un réseau qui ne l'est pas**, si la copie légère montre la même chose. Ce qu'elle ne montre pas part quand même. « Renvoyer » attend aussi.
-4. Un fichier refusé est mis de côté un moment, sans bloquer les suivants. Après une coupure, l'ordre normal revient.
+1. La liste, si elle est en retard : tout de suite au début ; pendant la prise, au plus toutes les 4 secondes, puis de moins en moins souvent quand elle grossit (5 ko par seconde en moyenne).
+2. **En Wi-Fi, la haute qualité part devant tant qu'elle suit la prise** : téléphone coupé net, c'est elle que l'ordinateur a jusqu'au bout. Plus de deux morceaux de retard : la copie légère la double.
+3. **Réseau compté (données mobiles) : la copie légère seule.** La haute qualité attend un réseau qui ne l'est pas, si la copie légère montre la même chose ou va la montrer dans les six secondes. Ce qu'elle ne montre pas part quand même. « Renvoyer » attend aussi. Un gros envoi commencé en Wi-Fi s'arrête en passant sur les données mobiles.
+4. La liste **finie** part après la copie légère : l'ordinateur se méfie de ce qui arrive après la fin annoncée.
+5. Du plus ancien au plus récent. La prise en cours passe avant les autres. Un fichier refusé est mis de côté un moment, sans bloquer les suivants.
 
 ## 6. Ce que l'ordinateur en fait
 - Liste finie et tous ses morceaux arrivés : une seule vidéo, `Videos/<prise>.mp4`, aussitôt.
 - **Téléphone éteint en pleine prise : 2 minutes après le dernier fichier reçu**, il assemble tout ce qui est arrivé, avec ou sans la fin de la liste.
 - Si la suite arrive plus tard, la vidéo est refaite.
+- Copie légère finie, et qui montre toute la prise : elle sert de vidéo en attendant la haute qualité. Arrêtée en route, elle ne passe pas pour toute la prise (depuis 1.5.0).
+- Les deux qualités arrivées en partie : la haute qualité reste la vidéo principale, sauf si l'autre montre nettement plus (cinq secondes, ou un tiers) ; la seconde est rangée à côté (depuis 1.5.0).
 - `journal-reception.txt`, dans le dossier de la prise : heure d'arrivée et empreinte de chaque fichier. Il contient l'adresse du téléphone : ne pas le publier.
 
 ## 7. Ce que veut dire « à l'abri »
@@ -82,7 +85,7 @@ Norme « Web Push » (RFC 8030, 8291 et 8292), par le canal de Google déjà ouv
 
 1. `HEAD` → en-tête `X-Temoin-Avis` : clé publique de l'ordinateur pour ses avis. Le téléphone demande à Android une adresse d'avis valable pour cette seule clé.
 2. `PUT Temoin/avis-telephone.json` : `{ "url", "p256dh", "auth" }`. Rangé dans les réglages de l'ordinateur, jamais avec les vidéos. **Seules les adresses `https://fcm.googleapis.com/` sont acceptées** : un téléphone volé ne peut pas faire écrire l'ordinateur ailleurs. Dix téléphones au plus, le plus ancien laisse sa place.
-3. Une vidéo quitte l'ordinateur : il envoie, chiffrées pour ce téléphone, les **marques** des prises disparues (début du SHA-256 de leur nom). Le téléphone reconnaît les siennes, et lui seul prévient. Un autre appareil n'apprend que leur nombre.
+3. Une vidéo quitte l'ordinateur : il envoie, chiffrées pour ce téléphone, les **marques** des prises disparues (début du SHA-256 de leur nom). Le téléphone reconnaît les siennes, et lui seul prévient. Un autre appareil n'apprend que leur nombre. « Changer le mot de passe de réception » oublie toutes les adresses. Dossier de réception introuvable (disque débranché) : rien n'est annoncé.
 4. Google répond 404 ou 410 : cette adresse n'existe plus, elle est oubliée. Pas de réseau : l'avis attend et repart, sept jours au plus ; il est abandonné si la vidéo est revenue entre-temps.
 5. Le téléphone redonne son adresse à chaque ouverture, jamais fermé. Avis reçu ou ouverture : une même vidéo n'est annoncée qu'une fois.
 

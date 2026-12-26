@@ -12,6 +12,7 @@ import org.temoin.media.SegmentMuxer
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Incident en cours de prise. L'écran choisit ses mots d'après cette liste, jamais d'après un message. */
 enum class Problem { CAMERA_LOST, ENCODER_LOST, SOUND_LOST, NO_SOUND, STORAGE_FULL, PIECE_LOST }
@@ -48,6 +49,9 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     private val screen = ScreenSlot<Surface>()
     private var visible = false
     @Volatile private var take: Take? = null
+
+    /** Heure de la dernière liaison : un silence d'avant ne dit rien de l'état des encodeurs. */
+    @Volatile private var linkedNs = 0L
 
     /** Montre [camera] sur [surface]. Pendant une prise, sa caméra ne change pas. */
     fun show(camera: CameraInfo, surface: Surface) {
@@ -102,7 +106,10 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         try {
             t.encoder = encoder(t)
             val small = light?.let {
-                SegmentMuxer(it.folder, PIECE_US, rotation, withSound, LightJournal(journal), {}, origin, it.onPiece)
+                SegmentMuxer(it.folder, PIECE_US, rotation, withSound, LightJournal(journal), {}, origin) { piece ->
+                    t.light?.advanced()
+                    it.onPiece(piece)
+                }
             }
             if (small != null) startLight(t, small, light.onEnd)
             if (withSound) startSound(t, small?.takeIf { t.light != null }) else listener.onProblem(Problem.NO_SOUND)
@@ -126,12 +133,13 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         onEnd()
     }
 
-    private fun dropLight(t: Take, why: String) {
+    private fun dropLight(t: Take, why: String, relink: Boolean = true) {
         val l = t.light?.takeIf { t.running } ?: return
         journal.note("copie légère", "abandonnée ($why) : la haute qualité partira à sa place")
         t.light = null
-        aim()
-        l.abandon()
+        if (relink) aim()
+        // Ailleurs : fermer un encodeur bloqué prend jusqu'à deux secondes, et la vraie vidéo attend ce fil.
+        thread(name = "fin de la copie légère") { l.abandon() }
     }
 
     private fun startSound(t: Take, light: SegmentMuxer?) {
@@ -170,9 +178,9 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         }
         if (!unplugged.await(4, TimeUnit.SECONDS)) journal.note("caméra", "toujours occupée à l'arrêt")
         t.encoder?.finish(LAST_IMAGES_MS)
-        t.light?.finish(LAST_IMAGES_MS)
         t.sound?.stop(LAST_IMAGES_MS)
-        t.muxer.finish()
+        t.muxer.finish() // la vraie vidéo d'abord : une copie légère bloquée ne la retient pas
+        t.light?.finish(LAST_IMAGES_MS)
         t.light?.close()
         take = null
         return "${t.about()} ; encodeur remplacé ${t.replacements} fois"
@@ -234,8 +242,10 @@ class Recorder(private val context: Context, private val journal: Journal, priva
             // La caméra travaille mais rien ne sort de l'encodeur : il est bloqué sans l'avoir dit.
             val e = t.encoder
             val patience = BLOCKED_NS * (1 + minOf(t.replacements, 5))
-            if (e != null && link.flowing && System.nanoTime() - e.lastImageNs > patience) replace(t, e)
-            if (link.flowing && (t.light?.silentNs ?: 0) > BLOCKED_NS) dropLight(t, "plus aucune image")
+            if (e != null && link.flowing && System.nanoTime() - maxOf(e.lastImageNs, linkedNs) > patience) {
+                replace(t, e)
+            }
+            if (link.flowing && t.light?.stuck(linkedNs) == true) dropLight(t, "elle n'avance plus")
             handler.postDelayed(this, 2_000)
         }
     }
@@ -247,11 +257,17 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         override fun onLost() { if (take?.running == true) listener.onProblem(Problem.CAMERA_LOST) }
         override fun onBack() { if (take?.running == true) listener.onProblem(null) }
         override fun onLinked() {
+            linkedNs = System.nanoTime()
             take?.encoder?.requestKeyFrame()
             take?.light?.requestKeyFrame()
         }
         override fun onLightRefused() { take?.let { dropLight(it, "refusée par la caméra") } }
-        override fun onEncoderStale() { take?.let { replace(it, it.encoder) } }
+        override fun onEncoderStale() {
+            take?.let {
+                dropLight(it, "le service caméra a redémarré", relink = false)
+                replace(it, it.encoder)
+            }
+        }
     }
 
     private companion object {

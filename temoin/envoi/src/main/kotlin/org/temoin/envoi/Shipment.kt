@@ -7,8 +7,9 @@ import java.io.File
 
 /**
  * Une prise vue par l'envoi : sa vidéo en haute qualité, sa copie légère s'il y en a une, et ce que l'ordinateur en a
- * confirmé. La copie légère part d'abord. [metered] : sur les données mobiles, la haute qualité qu'elle remplace attend
- * le Wi-Fi ; ce qu'elle ne montre pas part quand même, pour ne rien risquer de perdre.
+ * confirmé. En Wi-Fi, la haute qualité part devant tant qu'elle suit la prise ; dès qu'elle prend du retard, la copie
+ * légère la double. [metered] : sur les données mobiles, la haute qualité attend le Wi-Fi si la copie légère montre la
+ * même chose ; ce qu'elle ne montre pas part quand même, pour ne rien risquer de perdre.
  */
 internal class Shipment(
     private val dir: File, val list: Manifest, light: Manifest?, private val receipts: Receipts,
@@ -29,24 +30,37 @@ internal class Shipment(
     /** Jusqu'où tout est à l'abri depuis le début, dans une qualité ou dans l'autre. */
     fun safeUntilUs(): Long = cover.safeUntilUs()
 
-    /** Ce qui peut partir, dans l'ordre : les listes en retard, la copie légère, puis la haute qualité. */
+    /** Ce qui peut partir, dans l'ordre. */
     private fun waiting(): Sequence<Parcel> {
         held = false
         if (again.exists()) return wholeAgain()
         val pieces = high.unsent(dir)
         // Vidéo gardée ici, morceaux déjà supprimés : sa liste seule ne servirait à rien.
-        if (list.pieces().isEmpty() || high.sure == 0 && pieces.none()) return emptySequence()
+        if (list.pieces().isEmpty() || high.sure == 0 && pieces.none { it.second.exists() }) return emptySequence()
         return sequence {
-            for (t in listOfNotNull(high, light)) t.dueList()?.let { yield(listParcel(t, it)) }
-            light?.unsent(dir)?.forEach { (_, f) -> yield(parcel(light.path(f.name), Content.of(f))) }
-            val wait = light != null && metered()
-            if (wait && !light!!.list.finished) held = true // elle suit la prise, à deux secondes près
-            else {
-                val shown = if (wait) cover.byLight() else { _ -> false }
-                for ((p, f) in pieces) {
-                    if (shown(p)) held = true else yield(parcel(high.path(f.name), Content.of(f), f.name))
-                }
+            if (light == null) {
+                high.dueList()?.let { yield(listParcel(high, it)) }
+                yieldAll(heavy(pieces) { false })
+                return@sequence
             }
+            val wait = metered()
+            val follows = !wait && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
+            if (!list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
+            if (follows) yieldAll(heavy(pieces) { false })
+            light.dueList()?.let { yield(listParcel(light, it)) }
+            for ((_, f) in light.unsent(dir)) if (f.exists()) yield(parcel(light.path(f.name), Content.of(f)))
+            // La fin de la prise s'annonce après la copie légère : arrivée ensuite, l'ordinateur s'en méfierait.
+            if (list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
+            if (!follows) yieldAll(heavy(pieces, if (wait) cover.byLight() else { _ -> false }))
+        }
+    }
+
+    /** La haute qualité, sauf ce qui [waits] le Wi-Fi. */
+    private fun heavy(pieces: Sequence<Pair<Listed, File>>, waits: (Listed) -> Boolean) = pieces.mapNotNull { (p, f) ->
+        when {
+            waits(p) -> null.also { held = true } // sans regarder le fichier : dehors, des milliers attendent
+            !f.exists() -> null
+            else -> parcel(high.path(f.name), Content.of(f), f.name, heavy = true)
         }
     }
 
@@ -57,7 +71,7 @@ internal class Shipment(
         held = metered()
         if (held) return@sequence
         if (!receipts.has(LIST_AGAIN)) yield(parcel(Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
-        if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video)))
+        if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video), heavy = true))
     }
 
     /** Le dossier de cette prise vient d'être recréé là-bas : les confirmations d'avant ne valent plus rien. */
@@ -71,8 +85,8 @@ internal class Shipment(
     fun next(): Parcel? = waiting().firstOrNull { aside.ready(it.path) }
         ?: waiting().firstOrNull { aside.onlyStumbled(it.path) }
 
-    private fun parcel(path: String, content: Content, receipt: String = path) =
-        Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt)
+    private fun parcel(path: String, content: Content, receipt: String = path, heavy: Boolean = false) =
+        Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy)
 
     private fun listParcel(t: Track, receipt: String) = parcel(t.listPath, Content.of(t.list.bytes()), receipt)
 
@@ -96,6 +110,9 @@ internal class Shipment(
         /** Présent dans le dossier d'une prise que la personne a demandé de renvoyer. */
         const val AGAIN = "a-renvoyer"
         private const val LIST_AGAIN = "liste entière"
+
+        /** Morceaux de retard permis à la haute qualité avant que la copie légère ne passe devant : quatre secondes. */
+        private const val FOLLOWS = 2
     }
 }
 
@@ -122,12 +139,11 @@ internal class Track(
         listAt = 0
     }
 
-    /** Morceaux pas encore confirmés et toujours là, anciens d'abord. */
+    /** Morceaux pas encore confirmés, anciens d'abord. Leur fichier peut ne plus être là. */
     fun unsent(take: File): Sequence<Pair<Listed, File>> {
         val pieces = list.pieces()
         while (sure < pieces.size && has(pieces[sure])) sure++
         return pieces.asSequence().drop(sure).filter { !has(it) }.map { it to File(take, path(it.name)) }
-            .filter { it.second.exists() }
     }
 
     fun allKept() = list.pieces().all(::has)
@@ -192,10 +208,16 @@ internal class Cover(private val high: Track, private val light: Track?) {
     private fun follows(p: Listed, firstMissing: Listed?) =
         p.startUs <= untilUs + SEAM_US || firstMissing != null && firstMissing.startUs >= p.startUs - SEAM_US
 
-    /** La copie légère, finie, montre-t-elle tout un morceau ? Sa liste, parfois longue, n'est lue qu'une fois. */
+    /**
+     * La copie légère montre-t-elle tout un morceau, ou va-t-elle le montrer dans un instant ? Si elle décroche de plus
+     * de six secondes, on ne l'attend plus. Sa liste, parfois longue, n'est lue qu'une fois.
+     */
     fun byLight(): (Listed) -> Boolean {
-        val small = light?.list?.pieces().orEmpty()
-        return { shows(small, it) }
+        val list = light?.list ?: return { false }
+        val small = list.pieces()
+        val reached = small.lastOrNull()?.endUs ?: 0
+        val soon = if (list.finished) Long.MAX_VALUE else maxOf(reached, (high.list.pieces().last().endUs) - LATE_US)
+        return { it.endUs > soon || shows(small, it) }
     }
 
     private fun shows(small: List<Listed>, p: Listed): Boolean {
@@ -205,8 +227,11 @@ internal class Cover(private val high: Track, private val light: Track?) {
             shown += maxOf(0, minOf(small[i].endUs, p.endUs) - maxOf(small[i].startUs, p.startUs))
             i++
         }
-        return shown >= p.durationUs - SEAM_US
+        return shown > 0 && shown >= p.durationUs - SEAM_US
     }
 
-    companion object { const val SEAM_US = 500_000L }
+    companion object {
+        const val SEAM_US = 500_000L
+        private const val LATE_US = 6_000_000L
+    }
 }

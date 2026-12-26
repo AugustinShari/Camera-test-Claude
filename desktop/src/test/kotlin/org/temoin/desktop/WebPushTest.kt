@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.temoin.Notice
+import java.io.File
 import java.io.IOException
 import java.math.BigInteger
 import java.security.KeyFactory
@@ -46,7 +47,7 @@ class WebPushTest {
     @Test fun onlyGoogleAddressesAreAccepted() {
         val n = notices()
         for (bad in listOf("http://fcm.googleapis.com/fcm/send/abcdefghijklmnopqrstuvwxyz", "https://192.168.1.1/fcm/send/abcdefghijklmnopqrstuvwxyz", "https://fcm.googleapis.com.voleur.example/fcm/send/abcdefghijklmnopqrstuvwxyz",
-            "https://voleur@fcm.googleapis.com/fcm/send/abcdefghijklmnopqrstuvwxyz", "https://fcm.googleapis.com/fcm/send/../../v1/abcdefghijklmnopqrst", "https://fcm.googleapis.com:8443/fcm/send/abcdefghijklmnopqrstuvwxyz")) assertFalse(bad, n.register(address(bad)))
+            "https://voleur@fcm.googleapis.com/fcm/send/abcdefghijklmnopqrstuvwxyz", "https://fcm.googleapis.com/fcm/send/../../v1/abcdefghijklmnopqrst", "https://fcm.googleapis.com:8443/fcm/send/abcdefghijklmnopqrstuvwxyz", "https://fcm.googleapis.com/fcm/send/%zzabcdefghijklmnopqrstuvwxyz")) assertFalse(bad, n.register(address(bad)))
         assertFalse("clé hors de la courbe", n.register(JSONObject().put("url", url(1)).put("p256dh", WebPush.text(ByteArray(65) { if (it == 0) 4 else 7 })).put("auth", AUTH).toString().toByteArray()))
         assertFalse(n.register("n'importe quoi".toByteArray())); n.gone(listOf(TAKE)); n.flush(); assertTrue(sent.isEmpty())
         assertTrue(n.register(address(url(1))))
@@ -72,6 +73,28 @@ class WebPushTest {
     @Test fun tenPhonesAtMost() {
         val n = notices(); repeat(12) { assertTrue(n.register(address(url(it)))) }; n.gone(listOf(TAKE), 60_000); n.flush()
         assertEquals((2..11).map(::url).toSet(), sent.map { it.first }.toSet())
+    }
+
+    /** Téléphone volé : après « changer le mot de passe », il n'apprend plus rien. */
+    @Test fun aNewPasswordSilencesTheStolenPhone() {
+        val r = Receiver(config, { }) { logs += it }; val n = notices(); r.notices = n
+        n.register(address(url(1))); r.newPassword(); n.gone(listOf(TAKE), 60_000); n.flush(); assertTrue(sent.isEmpty())
+    }
+
+    /** Fichier des avis impossible à écrire : le logiciel s'ouvre, reçoit et prévient quand même. */
+    @Test fun anUnwritableFileStopsNothing() {
+        File(config, "avis.json.nouveau").mkdirs() // à la place du fichier de passage
+        val n = notices(); assertTrue(n.register(address(url(1)))); n.gone(listOf(TAKE), 60_000); n.flush(); assertEquals(1, sent.size)
+        assertEquals("dit une fois", 1, logs.count { "non enregistrés" in it })
+        File(config, "avis.json.nouveau").delete(); n.flush(); assertEquals("gardé dès que possible", n.key, notices().key)
+    }
+
+    /** Disque débranché : le dossier des vidéos est introuvable, personne n'est alarmé. */
+    @Test fun anUnpluggedDiskHoldsTheNotices() {
+        var here: List<String>? = null
+        val n = Notices(config, { logs += it }, { here }) { b, p, _ -> sent += p.url to b; 201 }
+        n.register(address(url(1))); n.gone(listOf(TAKE), 60_000); n.flush(); assertTrue(sent.isEmpty())
+        here = emptyList(); n.flush(); assertEquals(1, sent.size)
     }
 
     private companion object {

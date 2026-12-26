@@ -22,8 +22,13 @@ internal class LightCopy(
     private val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, { onDead() }, light = true)
     val surface get() = encoder.surface
 
-    /** Depuis combien de temps plus aucune image n'en sort. */
-    val silentNs get() = System.nanoTime() - encoder.lastImageNs
+    @Volatile private var lastPieceNs = System.nanoTime()
+
+    /** Un morceau de plus est fini. */
+    fun advanced() { lastPieceNs = System.nanoTime() }
+
+    /** Plus aucun morceau depuis longtemps, alors que la caméra donne des images depuis [linkedNs]. */
+    fun stuck(linkedNs: Long) = System.nanoTime() - maxOf(lastPieceNs, linkedNs) > STUCK_NS
 
     fun requestKeyFrame() = encoder.requestKeyFrame()
 
@@ -43,6 +48,11 @@ internal class LightCopy(
     }
 
     override fun toString() = "$frames"
+
+    private companion object {
+        /** Un morceau dure deux secondes, et attend parfois son son trois de plus. */
+        const val STUCK_NS = 10_000_000_000L
+    }
 }
 
 /** Le diagnostic distingue ce qui arrive à la copie légère. */

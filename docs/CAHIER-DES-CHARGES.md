@@ -137,7 +137,7 @@ Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 - **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
-- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos, demandée par la personne le 25/12/2026 (D15). On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
+- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos (D15), l'avis au téléphone (D16), demandés par la personne, et à l'étape 4 deux règles sur la copie légère. On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.
 - Pendant la construction, l'application s'appelle `org.temoin.essai` : elle s'installe **à côté** de la 0.9.1 sans toucher à ses vidéos. Le nom définitif `org.temoin` et la clé de signature actuelle reviennent à la V1 acceptée.
 - **Même dépôt GitHub**, nouveau dossier `temoin/`. La clé de signature, son réglage et l'historique y sont déjà.

@@ -16,6 +16,9 @@ object MissingNotice {
     private const val ID = 2
     private const val COUNT = "nombre"
 
+    /** « Mes vidéos » vient d'être vu : les prochaines se compteront à partir de zéro. */
+    fun clear(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID)
+
     /** [more] vidéos de plus. Une notification pas encore lue est remplacée par une seule, qui les compte toutes. */
     fun show(context: Context, more: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)

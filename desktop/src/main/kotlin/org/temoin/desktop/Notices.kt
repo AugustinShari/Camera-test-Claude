@@ -5,6 +5,7 @@ import org.json.JSONObject
 import org.temoin.Notice
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.KeyFactory
@@ -15,9 +16,10 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Prévient les téléphones qu'une vidéo n'est plus sur cet ordinateur (docs/ECHANGE.md, partie 9). Tout est dans les réglages du logiciel : sa clé,
- * les adresses d'avis, et ce qui attend encore de partir. [present] : prises qui sont ici ; renvoyée entre-temps, une vidéo n'est plus annoncée absente. [send] : envoi réel, remplacé dans les essais.
+ * les adresses d'avis, et ce qui attend encore de partir.  Jamais une erreur
+ * au-dehors : recevoir les vidéos passe avant prévenir. [present] : prises qui sont ici, null si le dossier est introuvable ; renvoyée entre-temps, une vidéo n'est plus annoncée absente. [send] : envoi réel, remplacé dans les essais.
  */
-class Notices(configDir: File, private val log: (String) -> Unit, private val present: () -> Collection<String> = { emptyList() }, private val send: (ByteArray, WebPush.Phone, KeyPair) -> Int = WebPush::send) {
+class Notices(configDir: File, private val log: (String) -> Unit, private val present: () -> Collection<String>? = { emptyList() }, private val send: (ByteArray, WebPush.Phone, KeyPair) -> Int = WebPush::send) {
     private class Waiting(val mark: String, val url: String, val since: Long)
 
     private val file = File(configDir, "avis.json")
@@ -26,25 +28,43 @@ class Notices(configDir: File, private val log: (String) -> Unit, private val pr
     private val waiting = ArrayList<Waiting>()
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "avis").apply { isDaemon = true } }
 
+    /** Faux : le fichier existe mais n'a pas pu être lu ; il n'est alors jamais remplacé, il contient peut-être de vraies adresses. */
+    private var mine = true
+    private var unsaved = false
+
     init {
         configDir.mkdirs()
-        if (runCatching { load() }.getOrElse { log("Avis au téléphone : réglages illisibles, refaits."); false }.not()) { phones.clear(); waiting.clear(); keys = WebPush.newKeys(); save() }
+        val content = read()
+        if (content == null || runCatching { load(content) }.isFailure) {
+            if (content != null) log("Avis au téléphone : réglages abîmés, refaits.")
+            phones.clear(); waiting.clear(); keys = WebPush.newKeys(); if (mine) save()
+        }
         worker.scheduleWithFixedDelay({ runCatching { flush() } }, 20, 60, TimeUnit.SECONDS)
     }
 
     /** Clé publique donnée au téléphone : lui seul et cet ordinateur peuvent alors se servir de l'adresse. */
     val key: String @Synchronized get() = WebPush.text(WebPush.raw(keys.public))
 
-    private fun load(): Boolean {
-        if (!file.isFile) return false
-        val j = JSONObject(file.readText())
+    /** Un antivirus ou une sauvegarde peut tenir le fichier un instant. Null : rien à lire. */
+    private fun read(): String? {
+        repeat(5) { if (!file.isFile) return null; try { return file.readText() } catch (e: IOException) { log("Avis au téléphone : réglages occupés (${e.javaClass.simpleName})."); Thread.sleep(200) } }
+        mine = false; return null
+    }
+
+    private fun load(content: String) {
+        val j = JSONObject(content)
         keys = KeyPair(WebPush.publicKey(WebPush.bytes(j.getString("publique"))), KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(WebPush.bytes(j.getString("privee")))))
         j.getJSONArray("telephones").let { a -> for (i in 0 until a.length()) phone(a.getJSONObject(i))?.let { phones[it.url] = it } }
         j.getJSONArray("attente").let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { waiting += Waiting(it.getString("marque"), it.getString("url"), it.getLong("depuis")) } }
-        return true
     }
 
+    /** Disque plein, fichier tenu par un autre logiciel : tout reste en mémoire, et le passage suivant réessaie. */
     private fun save() {
+        if (!mine) return
+        unsaved = try { write(); false } catch (e: IOException) { if (!unsaved) log("Avis au téléphone : réglages non enregistrés pour l'instant (${e.javaClass.simpleName})."); true }
+    }
+
+    private fun write() {
         val j = JSONObject().put("publique", WebPush.text(WebPush.raw(keys.public))).put("privee", WebPush.text(keys.private.encoded))
             .put("telephones", JSONArray(phones.values.map { JSONObject().put("url", it.url).put("p256dh", WebPush.text(it.key)).put("auth", WebPush.text(it.auth)) }))
             .put("attente", JSONArray(waiting.map { JSONObject().put("marque", it.mark).put("url", it.url).put("depuis", it.since) }))
@@ -58,6 +78,9 @@ class Notices(configDir: File, private val log: (String) -> Unit, private val pr
         WebPush.publicKey(key)
         if (!URL.matches(url) || auth.size != 16) null else WebPush.Phone(url, key, auth)
     }.getOrNull()
+
+    /** « Téléphone perdu ou volé » : plus aucun n'est prévenu. Les siens redonnent leur adresse en lisant le nouveau code. */
+    @Synchronized fun forgetAll() { phones.clear(); waiting.clear(); save() }
 
     /** Un téléphone relié donne l'adresse où le prévenir. Faux si elle n'est pas acceptable. */
     @Synchronized fun register(content: ByteArray): Boolean {
@@ -79,8 +102,10 @@ class Notices(configDir: File, private val log: (String) -> Unit, private val pr
     /** Envoie ce qui attend. Sans réseau, tout reste pour le passage suivant. */
     internal fun flush() {
         val batches = synchronized(this) {
+            if (unsaved) save()
             if (waiting.isEmpty()) return
-            val limit = System.currentTimeMillis() - KEEP_MS; val back = present().mapTo(HashSet(), Notice::mark)
+            val limit = System.currentTimeMillis() - KEEP_MS
+            val back = (present() ?: return).mapTo(HashSet(), Notice::mark) // dossier introuvable, disque débranché : ne rien annoncer
             if (waiting.removeIf { it.since < limit || it.url !in phones || it.mark in back }) save()
             waiting.groupBy { it.url }.flatMap { (u, l) -> l.chunked(Notice.MOST).map { phones.getValue(u) to it } }
         }
@@ -90,6 +115,7 @@ class Notices(configDir: File, private val log: (String) -> Unit, private val pr
                 if (code in 200..299) { waiting.removeAll(l.toSet()); log("Téléphone prévenu : ${if (l.size == 1) "une vidéo n'est" else "${l.size} vidéos ne sont"} plus ici.") }
                 else if (code == 404 || code == 410) { phones.remove(phone.url); waiting.removeIf { it.url == phone.url }; log("Un téléphone n'écoute plus ses avis : il en redonnera l'adresse à sa prochaine ouverture.") }
                 else if (code in 400..499 && code != 429) { waiting.removeAll(l.toSet()); log("Avis au téléphone refusé par Google (réponse $code). Il l'apprendra à sa prochaine ouverture.") }
+                else return@synchronized // pas de réseau : rien n'a changé
                 save()
             }
         }
@@ -99,7 +125,7 @@ class Notices(configDir: File, private val log: (String) -> Unit, private val pr
 
     companion object {
         /** Seul service où cet ordinateur accepte d'écrire. */
-        private val URL = Regex("https://fcm\\.googleapis\\.com/(fcm/send|wp)/[A-Za-z0-9_:=.%-]{20,600}")
+        private val URL = Regex("https://fcm\\.googleapis\\.com/(fcm/send|wp)/[A-Za-z0-9_:=.-]{20,600}")
         private const val MOST_PHONES = 10
         private const val KEEP_MS = 7L * 24 * 3600 * 1000
     }

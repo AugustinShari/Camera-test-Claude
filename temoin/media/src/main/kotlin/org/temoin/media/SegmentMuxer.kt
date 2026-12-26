@@ -74,8 +74,11 @@ class SegmentMuxer(
     /** La prise s'arrête à [us] : ce qui a été filmé ou entendu après ne compte plus. */
     @Synchronized fun endAt(us: Long) { endUs = us }
 
-    /** Vrai quand le morceau en cours a atteint sa durée : il ne manque plus qu'une image clé pour couper. */
-    @Synchronized fun cutDue(ptsUs: Long) = !finished && current != null && ptsUs >= nextCutUs
+    /**
+     * Vrai quand il ne manque plus qu'une image clé : pour couper le morceau en cours, ou pour ouvrir le premier. Des
+     * encodeurs n'en donnent qu'une d'eux-mêmes : arrivée avant le son, elle est refusée, et rien ne s'ouvrirait.
+     */
+    @Synchronized fun cutDue(ptsUs: Long) = !finished && (current == null || ptsUs >= nextCutUs)
 
     @Synchronized
     fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {

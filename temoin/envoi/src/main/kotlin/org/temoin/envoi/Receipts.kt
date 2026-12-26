@@ -48,8 +48,8 @@ class Receipts(take: File, private val computer: String, private val journal: Jo
         /** Toute la prise est arrivée, mais une partie seulement en copie légère. */
         const val LIGHT = "copie légère"
 
-        /** Cette prise est-elle à l'abri, au moins en copie légère ? */
-        fun light(take: File): Boolean = lines(take).any { it.endsWith("\t$LIGHT") }
+        /** [computer] a-t-il toute cette prise, au moins en copie légère ? Un ordinateur d'avant ne compte pas. */
+        fun light(take: File, computer: String): Boolean = "$computer\t$LIGHT" in lines(take)
 
         /** La personne a demandé de la renvoyer, et ce n'est pas fini. */
         fun again(take: File): Boolean = File(take, Shipment.AGAIN).exists()

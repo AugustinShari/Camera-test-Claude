@@ -61,6 +61,9 @@ internal class CameraLink(
     private var previewRefusedNs = 0L
     private var lastFrameNs = 0L
 
+    /** Ce téléphone ne dit pas s'il sait donner trois images à la fois : au premier refus, la légère est retirée. */
+    private var unsure = false
+
     /** Vrai si la caméra envoie des images en ce moment. */
     val flowing get() = session != null && System.nanoTime() - lastFrameNs < 1_000_000_000L
 
@@ -197,6 +200,7 @@ internal class CameraLink(
         d.isSessionConfigurationSupported(wanted)
     } catch (e: UnsupportedOperationException) {
         journal.note("caméra", "ne dit pas ce qu'elle sait faire (${e.javaClass.simpleName})")
+        unsure = true
         true
     }
 
@@ -241,7 +245,8 @@ internal class CameraLink(
                 listener.onEncoderStale()
             }
             // Avec elle, l'écran a déjà été refusé une fois, ou l'est sans être en cause : c'est elle qui est de trop.
-            encoder != null && light != null && (!withScreen || previewRefusals > 0) -> listener.onLightRefused()
+            encoder != null && light != null && (!withScreen || unsure || previewRefusals > 0) ->
+                listener.onLightRefused()
             withScreen && encoder != null -> {
                 previewRefusals++
                 previewRefusedNs = System.nanoTime()
@@ -263,10 +268,14 @@ internal class CameraLink(
             val silent = System.nanoTime() - lastFrameNs
             if (silent > SILENCE_NS && (device != null || openingId != null)) {
                 restart("plus aucune image depuis ${silent / 1_000_000} ms")
+                // Un petit encodeur bloqué arrête les trois images à la fois. Après la fermeture : la caméra figée
+                // n'accepterait aucun autre réglage.
+                if (light != null) listener.onLightRefused()
             } else if (flowing && previewRefusals in 1..3 && previewAllowed() && screenBack != previewRefusedNs) {
                 screenBack = previewRefusedNs
                 link() // un écran noir ferait croire que rien n'est filmé
             }
+            handler.removeCallbacks(this) // une nouvelle demande l'a peut-être déjà relancé
             handler.postDelayed(this, 2_000)
         }
     }

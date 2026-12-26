@@ -61,14 +61,16 @@ class LightCopyTest {
         high.finish()
     }
 
-    @Test fun theLightCopyGoesFirst() {
+    /** En bon Wi-Fi, coupé net, l'ordinateur a la haute qualité jusqu'au bout. En retard, la copie légère la double. */
+    @Test fun theFullQualityLeadsAsLongAsItKeepsUp() {
         film(0..3)
         follow()
-        assertEquals("h l L1 L2 H1 H2", sent())
-        film(4..5)
-        assertEquals("L3 H3", sent())
+        assertEquals("h H1 H2 l L1 L2", sent())
+        film(4..9)
+        assertEquals("trois morceaux de retard", "L3 L4 L5 H3 H4 H5", sent())
+        film(10..11)
         finish()
-        assertEquals("h l", sent())
+        assertEquals("la fin s'annonce après la copie légère", "H6 l L6 h", sent())
         assertEquals(1, last[Arrival.WHOLE])
         assertTrue(Receipts.whole(dir))
     }
@@ -82,10 +84,10 @@ class LightCopyTest {
         assertEquals(3_967L, safe())
         film(4..5)
         finish()
-        assertEquals("h l L3", sent())
+        assertEquals("l L3 h", sent())
         assertEquals(5_967L, safe())
         assertEquals(1, last[Arrival.LIGHT])
-        assertTrue(Receipts.light(dir))
+        assertTrue(Receipts.light(dir, "pc"))
         assertFalse("la haute qualité n'est pas arrivée", Receipts.whole(dir))
         assertEquals("rien d'autre en données mobiles", "", sent())
         mobile = false
@@ -133,11 +135,44 @@ class LightCopyTest {
         film(2..3, small = false) // la copie légère a perdu ce morceau
         film(4..5)
         follow()
-        assertEquals("h l L1 L2", sent())
-        assertEquals("de 2 à 4 s, rien n'est arrivé", 1_967L, safe())
+        assertEquals("h l L1 L2 H2", sent())
+        assertEquals("le passage perdu est parti aussitôt, en haute qualité", 5_967L, safe())
+    }
+
+    /** Petit encodeur muet, ou bloqué : au-delà de six secondes de retard, la haute qualité part sans lui. */
+    @Test fun aSilentLightCopyDoesNotHoldTheVideo() {
+        mobile = true
+        high
+        film(0..5, small = false)
+        follow()
+        assertEquals("elle peut encore arriver", "h", sent())
+        film(6..9, small = false)
+        assertEquals("H1 H2", sent())
+        assertEquals(3_967L, safe())
+    }
+
+    /** Fin de prise très courte, sans copie légère : elle ne reste pas en arrière. */
+    @Test fun aVeryShortLastPieceIsNotForgotten() {
+        mobile = true
+        high
+        light.finish()
+        film(0..1, small = false)
+        val f = File(dir, "${Names.PIECES_DIR}/${Names.piece(2)}").apply { writeBytes(ByteArray(10)) }
+        high.add(f, 2_000_000L, 400_000L)
+        high.finish()
+        follow()
+        assertEquals("h H1 H2", sent())
+        assertEquals(1, last[Arrival.WHOLE])
+    }
+
+    /** Copie légère gardée par un ancien ordinateur : le nouveau n'a encore rien. */
+    @Test fun aNewComputerDoesNotInheritTheLightCopy() {
+        mobile = true
+        film(0..1)
         finish()
-        assertEquals("ce passage part, en haute qualité", "h l H2", sent())
-        assertEquals(5_967L, safe())
+        sent()
+        assertTrue(Receipts.light(dir, "pc"))
+        assertFalse(Receipts.light(dir, "autre"))
     }
 
     /** Caméra perdue dix secondes : rien n'a été filmé, donc rien ne manque. */
@@ -155,7 +190,7 @@ class LightCopyTest {
         mobile = true
         film(0..3)
         finish()
-        assertEquals("h l L1 L2", sent())
+        assertEquals("l L1 L2 h", sent())
         val later = Outbox(tmp.root, "pc", journal, { mobile }) { clock }
         assertEquals(null, later.next())
         assertEquals(null, later.next())
@@ -168,11 +203,11 @@ class LightCopyTest {
         mobile = true
         film(0..3)
         finish()
-        assertEquals("h l L1 L2", sent())
+        assertEquals("l L1 L2 h", sent())
         assertEquals(listOf(take), outbox.arrivedHere())
         assertFalse("pas une vidéo entière à renvoyer par la personne", outbox.gone(take))
-        assertFalse(Receipts.light(dir))
-        assertEquals("h l L1 L2", sent())
+        assertFalse(Receipts.light(dir, "pc"))
+        assertEquals("l L1 L2 h", sent())
     }
 
     /** Trois heures filmées dehors : chercher ce qui peut partir ne coûte presque rien, donc pas de batterie. */

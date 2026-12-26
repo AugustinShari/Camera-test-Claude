@@ -7,14 +7,35 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.Buffer
+import okio.BufferedSink
+import okio.ForwardingSink
+import okio.buffer
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicLong
 
 /** Ce qui part : un fichier entier, ou un contenu déjà lu, qui ne peut donc plus changer en route. */
-class Content private constructor(internal val body: RequestBody) {
+class Content private constructor(private val body: RequestBody) {
     val size get() = body.contentLength()
+
+    /** Le même, en annonçant chaque paquet qui part : un gros fichier avance, même s'il est long à finir. */
+    internal fun counted(onSent: (Long) -> Unit) = object : RequestBody() {
+        override fun contentType() = body.contentType()
+        override fun contentLength() = body.contentLength()
+        override fun writeTo(sink: BufferedSink) {
+            val counter = object : ForwardingSink(sink) {
+                override fun write(source: Buffer, byteCount: Long) {
+                    super.write(source, byteCount)
+                    onSent(byteCount)
+                }
+            }.buffer()
+            body.writeTo(counter)
+            counter.flush()
+        }
+    }
 
     companion object {
         fun of(file: File) = Content(file.asRequestBody("video/mp4".toMediaType()))
@@ -44,6 +65,11 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
 
     private fun request(base: String, path: String) =
         Request.Builder().url("$base/$path").header("Authorization", identity)
+
+    private val sent = AtomicLong()
+
+    /** Octets partis depuis l'ouverture, fichiers pas encore finis compris : dit si l'envoi avance. */
+    val sentBytes: Long get() = sent.get()
 
     /** Le téléphone vient de changer de réseau : les connexions ouvertes sur l'ancien ne valent plus rien. */
     fun networkChanged() {
@@ -82,7 +108,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
 
     /** Seuls 201 et 204 prouvent l'arrivée : un « 200 » peut venir d'une page web qui n'a rien gardé. */
     private suspend fun put(path: String, content: Content) = route.on { base ->
-        client.newCall(request(base, path).put(content.body).build()).reply { r ->
+        client.newCall(request(base, path).put(content.counted(sent::addAndGet)).build()).reply { r ->
             r.answer(r.code == 201 || r.code == 204).also { full = it == Answer.Full }
         }
     }

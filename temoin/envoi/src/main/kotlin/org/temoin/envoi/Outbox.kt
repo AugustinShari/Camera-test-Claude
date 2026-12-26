@@ -5,9 +5,10 @@ import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
 import java.io.File
 
-/** Un envoi à faire. */
+/** Un envoi à faire. [heavy] : haute qualité ou vidéo entière, qui préfère le Wi-Fi. */
 class Parcel internal constructor(
     val take: String, val name: String, val path: String, val content: Content, internal val receipt: String,
+    internal val heavy: Boolean = false,
 )
 
 /** Ce qu'une réponse de l'ordinateur vient d'achever : rien, la prise en copie légère, ou la prise entière. */

@@ -49,7 +49,7 @@ class Sending(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = ComputerStore(File(context.noBackupFilesDir, "ordinateur.txt"), journal)
     private val sockets = PhoneSockets(journal)
-    private val network = NetworkWatch(context, journal) { sender.value?.networkChanged() }
+    private val network = NetworkWatch(context, journal) { sender.value?.networkChanged(it) }
     private val sender = MutableStateFlow<Sender?>(null)
     private var job: Job? = null
     private var watched = false
@@ -63,7 +63,9 @@ class Sending(
         sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online, network.metered,
     ) { s, online, metered -> shelter(s, online, metered) }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
 
-    val linked get() = sender.value != null
+    /** Désigne l'ordinateur relié, sans rien dévoiler de lui. Null : aucun. */
+    val computer get() = sender.value?.id
+    val linked get() = computer != null
 
     /** Hors de la maison. Null : aucun ordinateur relié. */
     fun outside(): Outside? = if (linked) store.read()?.let { tailscale.state(it.urls) } else null
@@ -86,6 +88,7 @@ class Sending(
             Sender(computer, Outbox(prises, computer.id, journal, network.metered::value), journal)
         }
         if (before != null && before != sender.value?.id) line.close(before)
+        if (network.online.value) line.settle()
         sender.value?.watched = watched
         job = sender.value?.let { s -> scope.launch { s.run() } }
     }
@@ -115,6 +118,7 @@ class Sending(
         watched = on
         sender.value?.watched = on
         news?.cancel()
+        if (on && network.online.value) line.settle()
         if (on) news = scope.launch {
             state.first { it.link == Link.GOOD }
             val s = sender.value ?: return@launch
@@ -166,10 +170,10 @@ class Sending(
 
     /** Comme [finish], pour toutes les prises : vrai quand [waiting] ne trouve plus rien. */
     suspend fun finishAll(waiting: () -> Boolean): Boolean {
-        var seen = 0L
+        var seen = 0L to 0L
         var since = SystemClock.elapsedRealtime()
         while (waiting()) {
-            val sent = sender.value?.keptCount ?: return true
+            val sent = sender.value?.progress ?: return true
             val now = SystemClock.elapsedRealtime()
             if (sent != seen) {
                 seen = sent

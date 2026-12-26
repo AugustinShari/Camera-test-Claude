@@ -22,11 +22,16 @@ data class Video(
 
 /**
  * Les vidéos de Témoin, et elles seules : un dossier par prise, dans l'espace privé de l'application. Les morceaux
- * restent jusqu'à leur arrivée sur l'ordinateur ; la vidéo, elle, reste toujours. [linked] : un ordinateur est relié.
+ * restent jusqu'à leur arrivée sur l'ordinateur ; la vidéo, elle, reste toujours. [computer] : celui qui est relié.
  */
 class Library(
-    private val root: File, val app: String, private val journal: Journal, private val linked: () -> Boolean,
+    private val root: File, val app: String, private val journal: Journal, private val computer: () -> String?,
 ) {
+    private fun linked() = computer() != null
+
+    /** L'ordinateur relié en a au moins une copie légère entière. */
+    private fun light(take: String) = computer()?.let { Receipts.light(folder(take), it) } ?: false
+
     fun folder(take: String) = File(root, take)
 
     /**
@@ -120,7 +125,7 @@ class Library(
     fun waiting(metered: Boolean = false): Boolean =
         linked() && takes().any { toSend(it) && !(metered && needsWifi(it)) }
 
-    private fun needsWifi(take: File) = Receipts.light(take) || Receipts.again(take)
+    private fun needsWifi(take: File) = light(take.name) || Receipts.again(take)
 
     private fun toSend(take: File) =
         !Receipts.whole(take) && (TakeVideo.hasPieces(take) || Receipts.again(take))
@@ -138,7 +143,7 @@ class Library(
 
     private fun where(take: File) = when {
         Receipts.whole(take) -> Whereabouts.SAFE
-        linked() && toSend(take) && Receipts.light(take) -> Whereabouts.LIGHT
+        linked() && toSend(take) && light(take.name) -> Whereabouts.LIGHT
         linked() && toSend(take) -> Whereabouts.WAITING
         else -> Whereabouts.PHONE_ONLY
     }

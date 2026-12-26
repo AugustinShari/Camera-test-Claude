@@ -79,6 +79,9 @@ class TakeController(
                     if (takes.isNotEmpty()) planCatchUp()
                 }
         }
+        scope.launch { // une vidéo vient de disparaître là-bas : si elle repart toute seule, le réveil doit suivre
+            sending.state.map { it.lost }.distinctUntilChanged().collect { if (it > 0) planCatchUp() }
+        }
         scope.launch {
             sending.state.map { it.light }.distinctUntilChanged().collect { takes ->
                 flow.first { !it.busy } // la fin de la liste arrive avant que la vidéo ne soit assemblée

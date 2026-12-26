@@ -45,9 +45,9 @@ class Sender(
     private var lastTroubleAt = 0L
     private var contactAt = 0L
 
-    /** Fichiers confirmés depuis l'ouverture : dit si l'envoi avance. */
-    @Volatile var keptCount = 0L
-        private set
+    /** Change tant que l'envoi avance : fichiers confirmés, et octets partis d'un gros fichier pas encore fini. */
+    val progress: Pair<Long, Long> get() = keptCount to computer.sentBytes
+    @Volatile private var keptCount = 0L
 
     /** L'application est à l'écran : prendre des nouvelles de l'ordinateur même s'il n'y a rien à envoyer. */
     @Volatile var watched = false
@@ -62,15 +62,15 @@ class Sender(
     /** Premier morceau inscrit : elle passe devant tout, même une grosse vidéo en route. */
     fun follow(take: File, list: Manifest, light: Manifest? = null) {
         outbox.follow(take, list, light)
-        underway?.takeIf { it.first != take.name }?.second?.cancel()
+        underway?.takeIf { it.first.take != take.name }?.second?.cancel()
     }
 
-    @Volatile private var underway: Pair<String, Job>? = null
+    @Volatile private var underway: Pair<Parcel, Job>? = null
 
     /** Null si cet envoi a été abandonné pour laisser passer une prise qui commence. */
     private suspend fun sendOrYield(p: Parcel): Answer? = coroutineScope {
         val work = async { computer.send(p.path, p.content) }
-        underway = p.take to work
+        underway = p to work
         try {
             work.await()
         } catch (e: CancellationException) {
@@ -117,7 +117,12 @@ class Sender(
     /** Un morceau de plus, une liste finie : ne pas attendre. */
     fun poke() { wake.trySend(Unit) }
 
-    fun networkChanged() {
+    /**
+     * [metered] : le téléphone passe sur ses données mobiles. Avec Tailscale, la connexion survit au changement : un
+     * gros envoi commencé en Wi-Fi continuerait sur le forfait. Il s'arrête, et la suite est choisie à nouveau.
+     */
+    fun networkChanged(metered: Boolean = false) {
+        if (metered) underway?.takeIf { it.first.heavy }?.second?.cancel()
         computer.networkChanged()
         wake.trySend(Unit)
     }

@@ -1,5 +1,15 @@
 package org.temoin.envoi
 
+import java.io.File
+import java.net.ServerSocket
+import java.security.MessageDigest
+import java.util.Collections
+import java.util.concurrent.TimeUnit
+import kotlin.system.measureTimeMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -11,28 +21,36 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
-import java.net.ServerSocket
-import java.security.MessageDigest
-import kotlin.system.measureTimeMillis
+import org.temoin.contrat.Manifest
+import org.temoin.envoi.Bench.Companion.until
 
 /** Ce qu'un réseau peut faire de pire : silence, faux ordinateur, page web à la place, adresse qui change. */
 class BadNetworkTest {
     private val held = HeldCertificate.Builder().commonName("localhost").build()
     private val open = ArrayList<AutoCloseable>()
+    @get:Rule val tmp = TemporaryFolder()
     private val notes = ArrayList<String>()
     private val journal = object : Journal {
         override fun note(topic: String, text: String, error: Throwable?) { notes += text }
     }
 
-    private fun server(certificate: HeldCertificate = held, answer: (RecordedRequest) -> MockResponse) =
+    /** [slow] : débit imposé à l'envoi, en octets par dixième de seconde. */
+    private fun server(
+        certificate: HeldCertificate = held, slow: Long = 0, answer: (RecordedRequest) -> MockResponse,
+    ) =
         MockWebServer().apply {
             val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
             useHttps(tls.sslSocketFactory(), false)
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest) = answer(request)
+                override fun peek() = MockResponse().also {
+                    if (slow > 0) it.throttleBody(slow, 100, TimeUnit.MILLISECONDS)
+                }
             }
             start()
             open += AutoCloseable { shutdown() }
@@ -66,9 +84,44 @@ class BadNetworkTest {
         }
     }
 
+    /**
+     * « Renvoyer » une grosse vidéo : elle avance même avant d'être finie. En quittant la maison, elle s'arrête au lieu
+     * de continuer sur le forfait à travers Tailscale ; au retour, elle repart et arrive.
+     */
+    @Test fun aBigVideoNeverContinuesOnMobileData() = runBlocking {
+        val kept = Collections.synchronizedList(ArrayList<String>())
+        val s = server(slow = 100_000) { r ->
+            if (r.method == "PUT") kept += r.path!!.substringAfterLast('/')
+            good(r)
+        }
+        val take = File(tmp.root, "2026-12-26_10-00-00_abcdefgh").apply { mkdirs() }
+        Manifest.close(take, "Témoin", journal) { 0 }
+        val video = File(take, "${take.name}.mp4").apply { writeBytes(ByteArray(3_000_000)) }
+        var mobile = false
+        val computer = computer(s.address)
+        val sender = Sender(computer, Outbox(tmp.root, computer.id, journal, { mobile }), journal)
+        val job = launch(Dispatchers.IO) { sender.run() }
+        assertTrue(sender.again(take.name, "Témoin"))
+        until("la liste") { Manifest.NAME in kept }
+        val before = sender.progress
+        until("la vidéo avance") { sender.progress.second > before.second + 300_000 }
+        assertEquals("sans être finie", before.first, sender.progress.first)
+        mobile = true
+        sender.networkChanged(metered = true)
+        delay(500)
+        val stopped = sender.progress
+        delay(1_000)
+        assertEquals("plus rien ne part", stopped, sender.progress)
+        assertFalse(video.name in kept)
+        mobile = false
+        sender.networkChanged()
+        until("la vidéo") { Receipts.whole(take) }
+        job.cancelAndJoin()
+    }
+
     /** Un appareil qui prend l'adresse de l'ordinateur ne reçoit pas une seule demande, donc pas le mot de passe. */
     @Test fun anImpostorGetsNotEvenThePassword() = runBlocking {
-        val s = server(HeldCertificate.Builder().commonName("localhost").build(), ::good)
+        val s = server(HeldCertificate.Builder().commonName("localhost").build(), answer = ::good)
         assertEquals(Answer.Stranger, computer(s.address).send(path, content()))
         assertEquals(0, s.requestCount)
     }
@@ -106,7 +159,7 @@ class BadNetworkTest {
 
     /** Un inconnu a pris l'ancienne adresse : la vraie est cherchée ailleurs. */
     @Test fun aStrangerAtTheOldAddressDoesNotStopSending() = runBlocking {
-        val stranger = server(HeldCertificate.Builder().commonName("localhost").build(), ::good)
+        val stranger = server(HeldCertificate.Builder().commonName("localhost").build(), answer = ::good)
         val s = server(answer = ::good)
         assertEquals(Answer.Kept, computer(stranger.address, s.address).send(path, content()))
         assertEquals(0, stranger.requestCount)

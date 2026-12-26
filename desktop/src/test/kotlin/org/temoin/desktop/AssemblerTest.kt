@@ -149,6 +149,20 @@ class AssemblerTest {
         assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
     }
 
+    @Test fun aFewMoreSecondsAreNotWorthASmallImage() {
+        fun main(light: Int, high: Int) = Assembler.lightIsMain(light * 1_000_000L, high * 1_000_000L)
+        assertFalse("coupé net : deux secondes d'avance", main(62, 60)); assertFalse(main(12, 10)); assertFalse(main(60, 60))
+        assertTrue("dehors : presque rien en haute qualité", main(60, 10)); assertTrue(main(5, 3)); assertTrue(main(70, 60))
+    }
+
+    /** Copie légère arrêtée en route, en 4G : la suite est arrivée en haute qualité. Le début seul ne passe pas pour toute la vidéo. */
+    @Test fun aLightCopyThatStoppedEarlyIsNotTheWholeVideo() {
+        put("leger", 1..2, listed = 2); put("hd", 3..N)
+        assertEquals(Assembler.State.RECEIVING, run().state); later(3)
+        val r = run(); assertEquals(Assembler.State.PARTIAL, r.state); assertEquals(4 * SEG_FRAMES, images(r.videos[0]).size); assertEquals(320, Mp4Join.probe(r.videos[0]).width)
+        put("hd", 1..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
+    }
+
     /** Quelques secondes manquent en haute qualité, et la version légère s'arrête plus tôt : la haute qualité reste la vidéo principale. */
     @Test fun theVideoThatShowsMostIsTheMainOne() {
         put("hd", listOf(1, 2, 4, 5, 6), listed = N, finished = false); put("leger", 1..3, listed = 3, finished = false); later(3)
