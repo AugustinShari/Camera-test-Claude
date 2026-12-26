@@ -72,9 +72,10 @@ class Outbox(
     private fun takes() = root.listFiles { f -> f.isDirectory && f.name !in settled && Names.dateOf(f.name) != null }
         .orEmpty().sortedByDescending { it.name }
 
-    /** Prises entières sur cet ordinateur, d'après ses confirmations, et encore sur ce téléphone. */
+    /** Prises à l'abri sur cet ordinateur, d'après ses confirmations, et encore sur ce téléphone. */
     fun arrivedHere(): List<String> = root.listFiles { f -> f.isDirectory && Names.dateOf(f.name) != null }.orEmpty()
-        .filter { Receipts(it, computer, journal).has(Receipts.WHOLE) }.map { it.name }
+        .filter { t -> Receipts(t, computer, journal).let { it.has(Receipts.WHOLE) || it.has(Receipts.LIGHT) } }
+        .map { it.name }
 
     /** L'ordinateur dit ne plus avoir cette prise. Vrai si elle passait jusqu'ici pour arrivée en entier. */
     @Synchronized

@@ -164,6 +164,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 5. Changer de caméra pendant la prise en gardant une seule vidéo, puis deux caméras à la fois, en deux fichiers.
 6. Logiciel pour Mac et Linux (déjà compilé, jamais essayé).
 7. Google Drive, avec chiffrement obligatoire et clé de secours que l'application fait relire.
+8. Allumer Tailscale tout seul au début d'une prise hors du Wi-Fi, puis l'éteindre : des utilisateurs disent qu'il use la batterie, laissé allumé. À décider d'après le pourcentage mesuré sur le téléphone de référence.
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).

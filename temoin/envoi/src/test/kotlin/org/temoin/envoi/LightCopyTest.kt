@@ -160,6 +160,18 @@ class LightCopyTest {
         assertEquals("${Names.PIECES_DIR}/${Names.piece(1)}", later.next()?.name)
     }
 
+    /** Supprimée de l'ordinateur alors qu'il n'avait que la copie légère : « à l'abri » s'efface, et elle repart. */
+    @Test fun aLightCopyDeletedThereIsSentAgainByItself() {
+        mobile = true
+        film(0..3)
+        finish()
+        assertEquals("h l L1 L2", sent())
+        assertEquals(listOf(take), outbox.arrivedHere())
+        assertFalse("pas une vidéo entière à renvoyer par la personne", outbox.gone(take))
+        assertFalse(Receipts.light(dir))
+        assertEquals("h l L1 L2", sent())
+    }
+
     /** « Renvoyer » pèse autant que la vidéo entière : jamais en données mobiles. */
     @Test fun sendingAgainWaitsForWifi() {
         film(0..1)

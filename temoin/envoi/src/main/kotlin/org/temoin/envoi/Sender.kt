@@ -87,12 +87,17 @@ class Sender(
     /** Avis reçu, application fermée ou non : ces prises n'y sont plus. Rien n'est demandé au réseau. */
     fun noticed(marks: Set<String>): Int = lose(outbox.arrivedHere().filter { Notice.mark(it) in marks })
 
-    /** Nombre de prises qui viennent d'être perdues là-bas : dite par les deux chemins, une prise compte une fois. */
+    /**
+     * Nombre de prises entières qui viennent d'être perdues là-bas : dite par les deux chemins, une prise compte une
+     * fois. Une prise qui n'y était qu'en copie légère repart toute seule : la personne n'a rien à faire.
+     */
     private fun lose(takes: List<String>): Int {
-        val gone = takes.filter(outbox::gone).toSet()
-        if (gone.isEmpty()) return 0
+        if (takes.isEmpty()) return 0
+        val whole = takes.count(outbox::gone)
+        val gone = takes.toSet()
         flow.update { it.copy(arrived = it.arrived - gone, light = it.light - gone, lost = it.lost + 1) }
-        return gone.size
+        wake.trySend(Unit)
+        return whole
     }
 
     /** Clé des avis de cet ordinateur ; null s'il n'en envoie pas. */
