@@ -6,12 +6,13 @@ import org.temoin.PairingCode
 import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
+import org.temoin.desktop.Notices
 import org.temoin.desktop.Receiver
 import java.io.File
 import java.net.ServerSocket
 import java.util.Collections
 
-/** Le vrai logiciel d'ordinateur (1.4.0), et de quoi filmer sans caméra. */
+/** Le vrai logiciel d'ordinateur (1.5.0), et de quoi filmer sans caméra. */
 class Bench(private val root: File) : AutoCloseable {
     val notes: MutableList<String> = Collections.synchronizedList(ArrayList())
     val journal = object : Journal {
@@ -25,6 +26,13 @@ class Bench(private val root: File) : AutoCloseable {
         it.folder = reception
         it.port = port
     }
+
+    /** Avis partis vers le service de Google, tels que l'ordinateur les a écrits, avant chiffrement. */
+    val notices: MutableList<ByteArray> = Collections.synchronizedList(ArrayList())
+    val notifier = Notices(File(root, "reglages"), { log += it }, receiver::takesHere) { content, _, _ ->
+        notices += content
+        201
+    }.also { receiver.notices = it }
     val phone = File(root, "telephone").apply { mkdirs() }
 
     fun code(vararg urls: String = arrayOf("https://127.0.0.1:$port")): PairingCode =
@@ -55,7 +63,10 @@ class Bench(private val root: File) : AutoCloseable {
         ".autre-version" in it.name || "reception" == it.extension
     }
 
-    override fun close() = receiver.stop()
+    override fun close() {
+        receiver.stop()
+        notifier.close()
+    }
 
     companion object {
         suspend fun until(what: String, ms: Long = 15_000, done: () -> Boolean) = try {

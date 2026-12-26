@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
+import org.temoin.Notice
 import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import java.io.File
@@ -22,11 +23,11 @@ enum class Link { UNKNOWN, GOOD, SILENT, FULL, PASSWORD, STRANGER }
 
 /**
  * [take] : dernière prise faite depuis l'ouverture de l'application, et [safeUntilMs] la durée déjà à l'abri depuis son
- * début. [arrived] : prises arrivées en entier depuis l'ouverture.
+ * début. [arrived] : prises arrivées en entier depuis l'ouverture. [lost] : augmente quand l'ordinateur en a perdu.
  */
 data class SendState(
     val link: Link = Link.UNKNOWN, val take: String? = null, val safeUntilMs: Long = 0,
-    val arrived: Set<String> = emptySet(),
+    val arrived: Set<String> = emptySet(), val lost: Int = 0,
 )
 
 /** Envoie sans cesse ce qui attend, dans l'ordre, et recommence jusqu'à confirmation. Un seul envoi à la fois. */
@@ -34,6 +35,8 @@ class Sender(
     private val computer: Computer, private val outbox: Outbox, private val journal: Journal,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** Désigne l'ordinateur, sans rien dévoiler de lui. */
+    val id get() = computer.id
     private val flow = MutableStateFlow(SendState())
     val state: StateFlow<SendState> = flow.asStateFlow()
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -78,12 +81,25 @@ class Sender(
     }
 
     /** Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. */
-    suspend fun missing(): List<String> {
-        val gone = outbox.arrivedHere().filter { computer.holds(it) == false }
-        gone.forEach(outbox::gone)
-        if (gone.isNotEmpty()) flow.update { it.copy(arrived = it.arrived - gone.toSet()) }
-        return gone
+    suspend fun missing(): Int = lose(outbox.arrivedHere().filter { computer.holds(it) == false })
+
+    /** Avis reçu, application fermée ou non : ces prises n'y sont plus. Rien n'est demandé au réseau. */
+    fun noticed(marks: Set<String>): Int = lose(outbox.arrivedHere().filter { Notice.mark(it) in marks })
+
+    /** Nombre de prises qui viennent d'être perdues là-bas : dite par les deux chemins, une prise compte une fois. */
+    private fun lose(takes: List<String>): Int {
+        val gone = takes.filter(outbox::gone).toSet()
+        if (gone.isNotEmpty()) flow.update { it.copy(arrived = it.arrived - gone, lost = it.lost + 1) }
+        return gone.size
     }
+
+    /** Clé des avis de cet ordinateur ; null s'il n'en envoie pas. */
+    suspend fun noticeKey(): String? {
+        if (computer.noticeKey == null) learn(computer.ask())
+        return computer.noticeKey
+    }
+
+    suspend fun tellAddress(address: ByteArray): Answer = computer.tellAddress(address)
 
     fun again(take: String, app: String): Boolean = outbox.again(take, app).also { poke() }
 

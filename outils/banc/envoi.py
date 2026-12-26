@@ -121,15 +121,35 @@ def arrivee(nom, prise, minimum):
     constat(f"{nom} : rien n'a été mis à part par l'ordinateur {autres}", not autres)
 
 
-def renvoyer():
+def avis_affiche(): return 'plus sur votre ordinateur' in adb('shell', 'dumpsys notification --noredact', ok=False)
+def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
+
+
+def prevenir(effacer):
+    """Témoin fermé, sans rien qui tourne : l'avis passe par le vrai service de Google, puis la notification s'affiche."""
+    adb('shell', f'am start -n {APP}/.MainActivity'); fin = time.time() + 60
+    while time.time() < fin and '"url"' not in lire(f'{PC}/reglages/avis.json'): time.sleep(0.5)
+    if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
+    adb('shell', 'input keyevent HOME'); time.sleep(4); adb('shell', f'am kill {APP}'); time.sleep(2)
+    constat('Témoin est fermé, aucun réveil prévu, aucune notification', not adb('shell', 'pidof', APP, ok=False) and not reveils() and not avis_affiche())
+    effacer(); parti = None; fin = time.time() + 120
+    while time.time() < fin and not avis_affiche():
+        if not parti and 'Téléphone prévenu' in lire(f'{R}/ordinateur.log'): parti = time.time()
+        time.sleep(0.3)
+    constat(f"vidéo supprimée de l'ordinateur, Témoin fermé : la notification s'affiche, {time.time() - (parti or 0):.1f} s après l'envoi", parti and avis_affiche())
+    constat('batterie : cet avis ne laisse aucun réveil derrière lui', not reveils())
+
+
+def renvoyer(ferme):
     """La dernière vidéo disparaît de l'ordinateur, morceaux compris, comme par le bouton « Supprimer » du logiciel."""
     import shutil
-    prise = prises()[-1]; v = f'{PC}/reception/Videos/{prise}.mp4'; avant = flux(v)
-    shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(v); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
-    avis = []
-    bon = essai('sendAgainWhatTheComputerLost', {'AVERTI': lambda: avis.append(adb('shell', 'dumpsys notification --noredact', ok=False))}, nom='renvoyer')
-    constat("vidéo disparue de l'ordinateur : le téléphone le voit à l'ouverture et la renvoie", bon)
-    constat('vidéo disparue : une notification le dit', avis and "plus sur votre ordinateur" in avis[0])
+    prise = prises()[-1]; v = f'{PC}/reception/Videos/{prise}.mp4'; avant = flux(v); avis = []
+    def effacer(): shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(v); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
+    if ferme: prevenir(effacer)
+    else: effacer() # Témoin arrêté de force par l'essai précédent : aucun avis ne peut lui parvenir, l'ouverture doit suffire
+    bon = essai('sendAgainWhatTheComputerLost', {'AVERTI': lambda: avis.append(avis_affiche())}, nom='renvoyer')
+    constat("vidéo disparue de l'ordinateur : le téléphone le sait à l'ouverture et la renvoie", bon)
+    constat('vidéo disparue : une notification le dit', avis == [True])
     e = etat(prise, 'COMPLETE'); constat(f"vidéo renvoyée : de nouveau complète sur l'ordinateur ({e.get('etat')}), identique", e.get('etat') == 'COMPLETE' and flux(v) == avant)
 
 
@@ -159,7 +179,7 @@ def redemarre():
     constat(f"téléphone redémarré : la suite part toute seule, {time.time() - retour:.0f} s après le retour du réseau ({avant} morceaux avant, {e.get('etat')})", e.get('etat') == 'COMPLETE')
     if e.get('etat') != 'COMPLETE': return
     arrivee('téléphone redémarré', prise, 10); time.sleep(3)
-    travaux = re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
+    travaux = reveils()
     constat(f"batterie : plus rien à envoyer, Android n'a plus aucun réveil prévu pour Témoin {travaux}", not travaux)
 
 
@@ -192,7 +212,7 @@ def derouler(code):
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6)
-    renvoyer(); supprimees = prises(); supprimer(); redemarre()
+    renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre()
     dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]
     constat(f"l'ordinateur sait que le téléphone n'a plus les {len(supprimees)} vidéos supprimées ({len(dits)} annoncées)", dits == supprimees)
     recuperer(); eteint()
@@ -218,8 +238,9 @@ def main():
     diag = {f: lire(f) for f in sorted(glob.glob(f'{R}/files/diagnostics/*'))}
     champs = [(k, unquote(v)) for k, v in re.findall(r'[?&](\w)=([^&]+)', code)]
     secrets = [v for k, v in champs if k in 'pf'] + [v.split('//')[1].split(':')[0] for k, v in champs if k == 'a']
+    secrets += [v.split('/')[-1] for v in re.findall(r'"(?:url|auth|p256dh)":"([^"]+)"', lire(f'{PC}/reglages/avis.json'))]
     fuites = [os.path.basename(f) for f, t in diag.items() if any(s in t for s in secrets)]
-    constat(f'ni adresse, ni mot de passe, ni empreinte dans les {len(diag)} diagnostics {fuites}', diag and not fuites)
+    constat(f'ni adresse, ni mot de passe, ni empreinte, ni canal des avis dans les {len(diag)} diagnostics {fuites}', diag and not fuites)
     for f, t in diag.items(): print(f'\n===== {os.path.basename(f)}\n{t}')
     print(f'\n===== ordinateur\n{pc_dit}')
     if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))

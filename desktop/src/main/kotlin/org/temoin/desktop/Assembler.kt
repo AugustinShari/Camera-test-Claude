@@ -36,6 +36,8 @@ class Assembler(
     private val log: (String) -> Unit = {},
     private val idleMs: Long = 120_000,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Des enregistrements ne sont plus ici : supprimés par le logiciel, ou à la main. */
+    private val onGone: (List<String>) -> Unit = {},
 ) {
     enum class State {
         /** Morceaux en cours d'arrivée. */ RECEIVING,
@@ -90,12 +92,25 @@ class Assembler(
     }
     @Synchronized fun stop() { worker?.interrupt(); worker = null }
 
+    private var watchedRoot: File? = null
+    /**
+     * Dossiers supprimés à la main. Autre dossier de réception choisi, ou disque débranché : rien n'est « supprimé », on n'alarme personne.
+     */
+    internal fun vanished() {
+        val here = root; val same = here == watchedRoot; watchedRoot = here
+        if (!same || !here.isDirectory) return
+        val gone = known.values.filter { !it.dir.isDirectory && it.dir.parentFile == here }.map { it.name }
+        if (gone.isEmpty()) return
+        gone.forEach { known.remove(it) }; onGone(gone)
+    }
+
     private fun loop() {
         videosDir.listFiles { f -> f.isDirectory && f.name.startsWith(WORK) }.orEmpty().forEach { it.deleteRecursively() } // assemblage interrompu par une fermeture
-        var full = 0L
+        var full = 0L; var looked = 0L
         while (!Thread.currentThread().isInterrupted) {
             try {
                 if (System.nanoTime() - full > 300_000_000_000L || full == 0L) { full = System.nanoTime(); scan().forEach { dirty += it } } // dossiers copiés à la main
+                if (System.nanoTime() - looked > 20_000_000_000L) { looked = System.nanoTime(); vanished() }
                 // Les prises à surveiller (en cours, incomplètes) sont relues régulièrement ; les autres seulement si un fichier arrive.
                 known.values.filter { it.state == State.RECEIVING }.forEach { dirty += it.name }
                 for (n in dirty.toList().sortedDescending()) { dirty -= n; step(n) }
@@ -130,7 +145,7 @@ class Assembler(
         val ours = outputs(videosDir, name).map { it.first } + File(videosDir, "$name - rapport de preuve.html")
         for (f in ours.filter { it.isFile } + r.dir) if (f.exists() && !(trash(f) && !f.exists())) return "${f.name} est ouverte dans un autre logiciel, ou la corbeille l'a refusée"
         state.delete(); known.remove(name); slowdown.remove(name); tried.remove(name)
-        log("$name : mise à la corbeille")
+        log("$name : mise à la corbeille"); onGone(listOf(name))
         null
     }
     /** Assembler et supprimer ne se croisent jamais. */

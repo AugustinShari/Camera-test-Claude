@@ -15,9 +15,10 @@ object Headless {
         fun say(m: String) = println("${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m")
         lateinit var assembler: Assembler
         val receiver = Receiver(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), { assembler.onReceived(it) }, ::say)
+        val notices = Notices(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), ::say, { receiver.takesHere() }).also { receiver.notices = it }
         opt("--dossier")?.let { receiver.folder = File(it).absoluteFile }
         opt("--port")?.toIntOrNull()?.let { receiver.port = it }
-        assembler = Assembler({ receiver.folder }, ::say, idleMs = (opt("--attente")?.toLongOrNull() ?: 120) * 1000)
+        assembler = Assembler({ receiver.folder }, ::say, idleMs = (opt("--attente")?.toLongOrNull() ?: 120) * 1000, onGone = { notices.gone(it) })
         opt("--cle-fichier")?.let { f -> assembler.identities = File(f).readLines().filter { it.trim().uppercase().startsWith("AGE-SECRET-KEY-") }.map { Age.parseIdentity(it) } }
         while (true) try { receiver.start(); break }
             catch (e: java.net.BindException) { say("Le port ${receiver.port} est déjà utilisé : Témoin est sans doute déjà ouvert."); kotlin.system.exitProcess(2) }

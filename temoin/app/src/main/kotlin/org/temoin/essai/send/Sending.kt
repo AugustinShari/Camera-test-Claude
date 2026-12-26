@@ -31,7 +31,7 @@ import java.io.File
 /** Ce que les écrans savent de l'envoi. [link] null : aucun ordinateur relié. */
 data class Shelter(
     val link: Link?, val online: Boolean = true, val take: String? = null, val safeUntilMs: Long = 0,
-    val arrived: Set<String> = emptySet(),
+    val arrived: Set<String> = emptySet(), val lost: Int = 0,
 )
 
 /** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */
@@ -47,6 +47,7 @@ class Sending(
     private var job: Job? = null
     private var watched = false
     private var news: Job? = null
+    private val line = NoticeLine(context, journal)
     private val farewells = Farewells(File(context.noBackupFilesDir, "a-annoncer.txt"), journal)
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,7 +58,7 @@ class Sending(
     val linked get() = sender.value != null
 
     private fun shelter(s: SendState?, online: Boolean) =
-        if (s == null) Shelter(null, online) else Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived)
+        if (s == null) Shelter(null, online) else Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived, s.lost)
 
     fun start() {
         network.start()
@@ -68,10 +69,12 @@ class Sending(
     @Synchronized
     private fun use(code: PairingCode?) {
         job?.cancel()
+        val before = sender.value?.id
         sender.value = code?.let {
             val computer = Computer(it, journal, sockets)
             Sender(computer, Outbox(prises, computer.id, journal), journal)
         }
+        if (before != null && before != sender.value?.id) line.close(before)
         sender.value?.watched = watched
         job = sender.value?.let { s -> scope.launch { s.run() } }
     }
@@ -81,6 +84,7 @@ class Sending(
         store.save(code)
         use(code)
         journal.note("envoi", "ordinateur relié, ${code.urls.size} adresses")
+        if (watched) visible(true)
     }
 
     fun unlink() {
@@ -104,11 +108,26 @@ class Sending(
             state.first { it.link == Link.GOOD }
             val s = sender.value ?: return@launch
             farewells.tell { s.tellGone(it) }
+            val key = s.noticeKey()
+            if (key != null) line.open(s.id, key) else journal.note("avis", "cet ordinateur n'en envoie pas encore")
             val missing = s.missing()
-            if (missing.isEmpty()) return@launch
-            journal.note("envoi", "${missing.size} vidéos ne sont plus sur l'ordinateur")
-            onMissing(missing.size)
+            if (missing == 0) return@launch
+            journal.note("envoi", "$missing vidéos ne sont plus sur l'ordinateur")
+            onMissing(missing)
         }
+    }
+
+    /** Adresse d'avis obtenue. Redonnée à chaque ouverture, jamais application fermée : elle ne communique pas. */
+    fun noticeAddress(computer: String, address: ByteArray) {
+        val s = sender.value?.takeIf { it.id == computer && watched } ?: return
+        scope.launch { journal.note("avis", "adresse donnée à l'ordinateur : ${s.tellAddress(address)}") }
+    }
+
+    /** L'ordinateur prévient : certaines de ces vidéos ont pu être filmées ici. */
+    fun noticed(computer: String, marks: Set<String>) {
+        val missing = sender.value?.takeIf { it.id == computer }?.noticed(marks) ?: return
+        journal.note("avis", "reçu : ${marks.size} vidéos absentes de l'ordinateur, dont $missing de ce téléphone")
+        if (missing > 0) onMissing(missing)
     }
 
     /** La personne a supprimé ces prises du téléphone : l'ordinateur saura qu'il a la seule copie. */

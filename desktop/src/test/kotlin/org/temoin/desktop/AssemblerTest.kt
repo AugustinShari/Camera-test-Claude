@@ -84,6 +84,15 @@ class AssemblerTest {
         assertEquals(null, asm.process(s))
     }
 
+    /** Dossier supprimé à la main : dit une fois. Disque débranché ou autre dossier choisi : personne n'est alarmé. */
+    @Test fun aFolderDeletedByHandIsNoticedButAnUnpluggedDiskIsNot() {
+        val gone = ArrayList<String>(); var where = box; val a = Assembler({ where }, { }, clock = { now }, onGone = { gone += it })
+        put("hd", 1..N); a.process(s); a.vanished(); assertTrue(gone.isEmpty())
+        where = File(box, "ailleurs"); a.vanished(); a.vanished(); assertTrue("autre dossier", gone.isEmpty())
+        where = box; a.vanished(); val aside = File(box, "debranche"); File(box, "Temoin").renameTo(aside); a.vanished(); assertTrue("disque débranché", gone.isEmpty())
+        aside.renameTo(File(box, "Temoin")); dir.deleteRecursively(); a.vanished(); a.vanished(); assertEquals(listOf(s), gone)
+    }
+
     @Test fun aRecordingStillArrivingCannotBeDeleted() {
         put("hd", 1..3, listed = 3, finished = false); assertEquals(Assembler.State.RECEIVING, run().state)
         assertTrue(asm.delete(s) { it.deleteRecursively() } != null); assertTrue(dir.isDirectory)

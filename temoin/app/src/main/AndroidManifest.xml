@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE" />
 
     <!-- Ajoutée d'office par une bibliothèque, inutile ici. Aucune autorisation propre à l'application : une autre
          application pourrait la déclarer avant, et bloquer l'installation ou la mise à jour. -->
@@ -53,6 +54,20 @@
             android:name=".send.CatchUpJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Avis de l'ordinateur. Les deux autres pièces de la bibliothèque servent à passer par une autre application :
+             inutiles ici, et l'une serait ouverte à tous. -->
+        <service android:name=".send.NoticeService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="org.unifiedpush.android.connector.internal.RaiseToForegroundService"
+            tools:node="remove" />
+        <activity
+            android:name="org.unifiedpush.android.connector.internal.LinkActivity"
+            tools:node="remove" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

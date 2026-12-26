@@ -15,8 +15,8 @@ android {
         applicationId = "org.temoin.essai"
         minSdk = 30
         targetSdk = 36 // à partir de 37, joindre l'ordinateur en Wi-Fi demande une autorisation (ACCESS_LOCAL_NETWORK)
-        versionCode = 5
-        versionName = "étape 3 bis, essai 1"
+        versionCode = 6
+        versionName = "étape 4, essai 1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Clé de TEST publique, pour le téléphone virtuel seulement. Ce qui est distribué est signé à part.
@@ -76,6 +76,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.zxing:core:3.5.3")
+    // Avis de l'ordinateur, Témoin fermé : norme « Web Push » par le canal de Google, sans compte ni projet (D16).
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     androidTestImplementation("androidx.test:runner:1.7.0")

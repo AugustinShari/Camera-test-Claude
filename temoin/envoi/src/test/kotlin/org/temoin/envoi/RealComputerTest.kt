@@ -16,6 +16,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.temoin.Notice
 import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
@@ -188,18 +189,51 @@ class RealComputerTest {
     @Test fun aVideoDeletedThereCanBeSentAgain() = runBlocking {
         val t = whole()
         val name = t.dir.name
-        assertEquals("toujours là", emptyList<String>(), sender.missing())
+        assertEquals("toujours là", 0, sender.missing())
         t.dir.resolve(Names.PIECES_DIR).deleteRecursively()
         t.dir.resolve(Names.video(name)).writeBytes(ByteArray(300_000) { it.toByte() })
         bench.there(name, "").deleteRecursively()
-        assertEquals(listOf(name), sender.missing())
-        assertEquals("dit une seule fois", emptyList<String>(), sender.missing())
+        assertEquals(1, sender.missing())
+        assertEquals("dit une seule fois", 0, sender.missing())
         assertFalse(Receipts.whole(t.dir))
         assertTrue(sender.again(name, "Témoin essai"))
         until("renvoyée") { Receipts.whole(t.dir) }
         assertFalse(Receipts.again(t.dir))
         assertEquals(300_000L, bench.there(name, "$name.mp4").length())
         assertTrue("rien mis à part : ${bench.log}", bench.clean(name))
+    }
+
+    /** Avis : le téléphone donne son adresse, l'ordinateur prévient, et seule la vidéo d'ici compte, une seule fois. */
+    @Test fun theComputerTellsWhenAVideoIsGone() = runBlocking {
+        val t = whole()
+        val name = t.dir.name
+        assertEquals(bench.notifier.key, sender.noticeKey())
+        assertEquals("autre service refusé", Answer.Refused(400), sender.tellAddress(address("https://exemple.invalid/")))
+        assertEquals(Answer.Kept, sender.tellAddress(address("https://fcm.googleapis.com/fcm/send/")))
+        assertFalse("jamais avec les vidéos", bench.there("avis-telephone.json", "").exists())
+        bench.there(name, "").deleteRecursively()
+        bench.notifier.gone(listOf(name, "2026-01-01_00-00-00_filmeeailleurs"), 0)
+        until("avis parti") { bench.notices.isNotEmpty() }
+        val marks = Notice.parse(bench.notices.single())
+        assertEquals(2, marks.size)
+        assertEquals(1, sender.noticed(marks))
+        assertFalse(name in sender.state.value.arrived)
+        assertEquals("déjà dit", 0, sender.noticed(marks) + sender.missing())
+    }
+
+    /** Vidéo renvoyée avant que l'avis ait pu partir : il ne part plus, il dirait faux. */
+    @Test fun aVideoSentAgainIsNoLongerAnnounced() = runBlocking {
+        val name = whole().dir.name
+        sender.tellAddress(address("https://fcm.googleapis.com/fcm/send/"))
+        bench.notifier.gone(listOf(name), 300)
+        delay(1_000)
+        assertEquals(0, bench.notices.size)
+    }
+
+    private fun address(service: String): ByteArray {
+        val key = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+        val url = "${service}telephone-de-l-essai-0001"
+        return """{"url":"$url","p256dh":"$key","auth":"BTBZMqHH6r4Tts7J_aSIgg"}""".toByteArray()
     }
 
     /** Dossier vidé pendant la prise : ce qui avait été confirmé avant repart, « à l'abri » ne ment pas. */

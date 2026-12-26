@@ -71,5 +71,16 @@ Un ancien logiciel ne connaît pas ces demandes : rien ne casse, le téléphone 
 - **« Renvoyer. »** Les morceaux n'existent plus : la liste finie, avec `complete` (`file`, `bytes`, `durationMs`, `sha256`), puis `Temoin/<prise>/<prise>.mp4`. Accepté seulement si l'ordinateur n'a aucun morceau de cette prise.
 - Dossier d'une prise recréé alors que des morceaux avaient été confirmés : ces confirmations ne valent plus rien, tout repart.
 
-## 9. Ce que le téléphone garde de l'ordinateur
+## 9. Prévenir le téléphone à tout moment (ordinateur 1.5.0 et suivants)
+Norme « Web Push » (RFC 8030, 8291 et 8292), par le canal de Google déjà ouvert sur le téléphone.
+
+1. `HEAD` → en-tête `X-Temoin-Avis` : clé publique de l'ordinateur pour ses avis. Le téléphone demande à Android une adresse d'avis valable pour cette seule clé.
+2. `PUT Temoin/avis-telephone.json` : `{ "url", "p256dh", "auth" }`. Rangé dans les réglages de l'ordinateur, jamais avec les vidéos. **Seules les adresses `https://fcm.googleapis.com/` sont acceptées** : un téléphone volé ne peut pas faire écrire l'ordinateur ailleurs. Dix téléphones au plus, le plus ancien laisse sa place.
+3. Une vidéo quitte l'ordinateur : il envoie, chiffrées pour ce téléphone, les **marques** des prises disparues (début du SHA-256 de leur nom). Le téléphone reconnaît les siennes, et lui seul prévient. Un autre appareil n'apprend que leur nombre.
+4. Google répond 404 ou 410 : cette adresse n'existe plus, elle est oubliée. Pas de réseau : l'avis attend et repart, sept jours au plus ; il est abandonné si la vidéo est revenue entre-temps.
+5. Le téléphone redonne son adresse à chaque ouverture, jamais fermé. Avis reçu ou ouverture : une même vidéo n'est annoncée qu'une fois.
+
+Le message ne commande rien : il ne peut que retirer « à l'abri » d'une vidéo. Au pire, elle est renvoyée pour rien.
+
+## 10. Ce que le téléphone garde de l'ordinateur
 Le code, dans l'espace privé de l'application, hors de toute sauvegarde. Il permet d'ajouter des vidéos, jamais d'en lire, d'en modifier ni d'en effacer.

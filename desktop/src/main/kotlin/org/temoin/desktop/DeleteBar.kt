@@ -51,7 +51,7 @@ internal fun DeleteBar(app: AppState, free: List<Assembler.Recording>, picked: L
     val last = picked.count { app.assembler.lastCopy(it) }
     Card { Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Supprimer ${count(picked.size)} de cet ordinateur ?", fontWeight = FontWeight.Bold)
-        Text("Direction la corbeille : récupérable tant qu'elle n'est pas vidée. Le téléphone n'efface rien ; il sera prévenu à sa prochaine ouverture.")
+        Text("Direction la corbeille : récupérable tant qu'elle n'est pas vidée. Le téléphone n'efface rien ; il sera prévenu.")
         if (last > 0) Text(if (picked.size == 1) "C'est la seule copie connue : le téléphone ne l'a plus." else "Pour $last d'entre eux, c'est la seule copie connue : le téléphone ne les a plus.", color = Color(0xFFFF6B61), fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(sure, { sure = it }); Text("Oui, je veux supprimer ${count(picked.size)} de cet ordinateur") }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

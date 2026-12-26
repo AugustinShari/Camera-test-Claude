@@ -107,12 +107,17 @@ Deux points à savoir : éteint de force, le téléphone laisse l'ordinateur att
 - À l'ouverture de 20:14, l'ordinateur n'a pas répondu en 4 s ; joint 16 s plus tard. Sans suite.
 - Pas fait : ordinateur éteint plusieurs heures avec une vidéo en attente.
 
-### Étape 3 bis : « Je supprime mes vidéos, sans erreur » *(en cours)*
+### Étape 3 bis : « Je supprime mes vidéos, sans erreur » *(validée le 26/12/2026)*
 Ajoutée le 25/12/2026 à la demande de la personne, avant l'étape 4. Règles : décision D15 du cahier des charges. Deux morceaux, l'un après l'autre : le téléphone, puis l'ordinateur et l'avis au téléphone.
 **Essai :** supprimer une vidéo à l'abri, puis une copie unique ; refuser l'empreinte ; tout supprimer. Sur l'ordinateur, supprimer une vidéo, puis ouvrir Témoin sur le téléphone.
 **Validé si :** rien ne part sans l'empreinte ou le code, le message dit vrai à chaque fois, et le téléphone prévient quand l'ordinateur n'a plus la vidéo.
 
-### Étape 4 : « Ça marche dans la rue »
+**Essai réel n° 1, le 26/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 3 bis, essai 1 », ordinateur 1.4.0) : diagnostic du téléphone et récit de la personne
+- 17 vidéos supprimées en cinq demandes, chacune après l'empreinte ou le code ; une demande refusée, rien supprimé.
+- Vidéo supprimée de l'ordinateur : vue à l'ouverture suivante, en moins de 0,1 s, notification reçue. « Renvoyer » : revenue en 0,2 s.
+- Demande de la personne : être prévenue **à tout moment**, plus vite, sans que Témoin tourne en boucle. Faite au début de l'étape 4 (décision D16).
+
+### Étape 4 : « Ça marche dans la rue » *(en cours)*
 Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
 **Validé si :** la copie légère est arrivée pendant la prise (heure notée par l'ordinateur), et la haute qualité au retour en Wi-Fi.
@@ -143,6 +148,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 | 1 | étape 1, essai 2 | S25 Ultra, Android 17 | 25/12/2026 | bon ; 3 min couché et lecture sur l'ordinateur Windows à vérifier à l'étape 2 | validé le 25/12/2026 |
 | 2 | étape 2, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon, environ 1,4 s manquante ; 3 min couché à faire à l'étape 3 | validé le 25/12/2026 |
 | 3 | étape 3, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon : coupure de 46 s et redémarrage, vidéos entières | validé le 25/12/2026 |
+| 3 bis | étape 3 bis, essai 1 ; ordinateur 1.4.0 | S25 Ultra, Android 17, ordinateur Windows | 26/12/2026 | bon ; avis à tout moment demandé en plus | validé le 26/12/2026 |
 | 4 | | | | | |
 | 5 | | | | | |
 | 6 | | | | | |

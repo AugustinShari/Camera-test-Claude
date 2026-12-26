@@ -46,6 +46,9 @@ import javax.net.ssl.SSLContext
  * d'occuper le récepteur pour toujours, et un envoi interrompu ne laisse jamais de fichier incomplet.
  */
 class Receiver(private val configDir: File, private val onReceived: (File) -> Unit = {}, private val log: (String) -> Unit) {
+    /** Avis aux téléphones ; absent : le téléphone n'apprend les suppressions qu'à son ouverture. */
+    var notices: Notices? = null
+    fun takesHere(): List<String> = File(folder, ROOT).list().orEmpty().toList()
     private val props = Properties()
     private val propsFile = File(configDir, "recepteur.properties")
     private var server: HttpsServer? = null
@@ -163,6 +166,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         const val END_MARK = "fin de prise"
         const val OTHER = ".autre-version-"
         /** Déposé par le téléphone quand il n'a plus cette vidéo : la copie d'ici est la seule connue. */
+        const val NOTICE_ADDRESS = "avis-telephone.json"
         const val GONE = "retiree-du-telephone.txt"
         private const val TMP = ".reception"
         /** Large : c'est le portier ([Gate]) qui limite les connexions, appareil par appareil. */
@@ -372,6 +376,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 if (generateSequence(folder) { it.parentFile }.firstOrNull { it.exists() }.let { it != null && it.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024 }) ex.responseHeaders.add("X-Temoin-Disque", "plein")
                 // « Cette prise est-elle toujours là ? » Son nom se termine par un tirage au sort : qui ne l'a pas filmée ne peut pas le demander.
                 if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION) && File(folder, ROOT).isDirectory) ex.responseHeaders.add("X-Temoin-Prise", if (f.isDirectory) "gardee" else "absente")
+                notices?.let { ex.responseHeaders.add("X-Temoin-Avis", it.key) }
                 ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1)
             }
             "PROPFIND" -> {
@@ -397,6 +402,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 else -> ex.sendResponseHeaders(500, -1)
             }
             "PUT" -> {
+                if (rel == listOf(ROOT, NOTICE_ADDRESS)) { answer(ex, w, noticeAddress(ex, w)); return }
                 if (!allowed(rel, file = true)) { answer(ex, w, 403); return }
                 if (f.isDirectory) { answer(ex, w, 405); return }
                 if (f.parentFile?.isDirectory != true) { answer(ex, w, 409); return }
@@ -404,6 +410,14 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
             }
             else -> answer(ex, w, 405) // GET, DELETE, MOVE… refusés : réception en écriture seule
         }
+    }
+
+    /** Adresse où prévenir ce téléphone : rangée dans les réglages, jamais dans le dossier des vidéos. */
+    private fun noticeAddress(ex: HttpExchange, w: Work?): Int {
+        val n = notices ?: return 403
+        if ((ex.requestHeaders.getFirst("Content-Length")?.toLongOrNull() ?: return 411) !in 1..2_000) return 413
+        w?.waitingSince = System.nanoTime(); val b = ex.requestBody.readNBytes(2_001); w?.waitingSince = 0
+        return if (n.register(b)) 204 else 400
     }
 
     /** Reçoit un fichier en entier, puis le publie sous son nom d'un seul coup. Renvoie le code HTTP. */

@@ -71,7 +71,8 @@ internal class AppState(config: File = File(System.getProperty("user.home"), ".t
     val logs = mutableStateListOf<String>()
     fun log(m: String) = synchronized(logs) { logs.add(0, "${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m"); if (logs.size > 300) logs.removeRange(300, logs.size) }
     val receiver: Receiver = Receiver(config, { assembler.onReceived(it) }, ::log)
-    val assembler: Assembler = Assembler({ receiver.folder }, ::log)
+    private val notices = Notices(config, ::log, { receiver.takesHere() }).also { receiver.notices = it }
+    val assembler: Assembler = Assembler({ receiver.folder }, ::log, onGone = { notices.gone(it) })
 
     fun startReceiver() = runCatching { receiver.start() }.onFailure {
         log(if (it is java.net.BindException) "Impossible de démarrer : le port ${receiver.port} est déjà utilisé. Témoin est peut-être déjà ouvert (point rouge près de l'horloge)." else "Impossible de démarrer : ${it.message}")
@@ -84,7 +85,7 @@ internal class AppState(config: File = File(System.getProperty("user.home"), ".t
         }
         assembler.start()
     }
-    fun stop() { receiver.stop(); assembler.stop() }
+    fun stop() { receiver.stop(); assembler.stop(); notices.close() }
 }
 
 /** QR code noir sur blanc, lisible par la caméra du téléphone. */

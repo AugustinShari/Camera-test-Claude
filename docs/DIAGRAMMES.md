@@ -19,7 +19,7 @@ flowchart TB
         code["<b>Code d'arrêt</b><br/>facultatif<br/>F12 · étape 6"]
         envoyer["<b>Envoyer pendant la prise</b><br/>F6 · étape 2"]
         rattraper["<b>Rattraper après une coupure</b><br/>ou un redémarrage<br/>F7 · étape 3"]
-        videos["<b>Mes vidéos</b><br/>lire, retirer du téléphone<br/>F11 · étape 7"]
+        videos["<b>Mes vidéos</b><br/>lire, supprimer, renvoyer<br/>F11 · étape 3 bis"]
         diag["<b>Fichier de diagnostic</b><br/>partagé par vous seul<br/>F13 · étape 1"]
     end
 
@@ -54,9 +54,9 @@ flowchart TB
     classDef valide fill:#c7f0d2,stroke:#15803d,color:#111827,stroke-width:3px
 
     class lancer,code afaire
-    class filmer,arreter,diag,envoyer,maison,qr,recevoir,assembler,rattraper valide
-    class videos encours
-    class dehors,etat afaire
+    class filmer,arreter,diag,envoyer,maison,qr,recevoir,assembler,rattraper,videos valide
+    class dehors encours
+    class etat afaire
 ```
 
 ⬜ gris : à faire · 🟧 orange : étape en cours · 🟩 vert : « validé » par vous sur votre téléphone

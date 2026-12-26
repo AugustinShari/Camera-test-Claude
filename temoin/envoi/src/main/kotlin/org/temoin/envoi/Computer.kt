@@ -38,6 +38,10 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     private val folders = Collections.synchronizedSet(HashSet<String>())
     @Volatile private var full = false
 
+    /** Clé de ses avis (docs/ECHANGE.md, partie 9), d'après sa dernière réponse. Null avant sa version 1.5.0. */
+    @Volatile internal var noticeKey: String? = null
+        private set
+
     private fun request(base: String, path: String) =
         Request.Builder().url("$base/$path").header("Authorization", identity)
 
@@ -51,6 +55,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     suspend fun ask(): Answer = route.on { base ->
         asker.newCall(request(base, "").head().build()).reply { r ->
             full = r.diskFull
+            r.noticeKey?.let { noticeKey = it }
             if (r.diskFull) Answer.Full else r.answer(r.code == 200)
         }
     }
@@ -123,7 +128,11 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     /** « Ce téléphone n'a plus cette prise. » Ne crée aucun dossier : sans la prise là-bas, il n'y a rien à dire. */
     suspend fun tellGone(take: String): Answer = put("$ROOT/$take/$GONE", Content.of(ByteArray(0)))
 
+    /** Où le prévenir, lui dit le téléphone. L'ordinateur la range dans ses réglages, pas avec les vidéos. */
+    suspend fun tellAddress(address: ByteArray): Answer = put("$ROOT/$NOTICE_ADDRESS", Content.of(address))
+
     companion object {
+        private const val NOTICE_ADDRESS = "avis-telephone.json"
         private const val GONE = "retiree-du-telephone.txt"
 
         /** Seul dossier de l'ordinateur où le téléphone peut écrire. */

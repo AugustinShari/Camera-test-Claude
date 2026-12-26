@@ -160,12 +160,15 @@ class Outbox(
     fun arrivedHere(): List<String> = root.listFiles { f -> f.isDirectory && Names.dateOf(f.name) != null }.orEmpty()
         .filter { Receipts(it, computer, journal).has(Receipts.WHOLE) }.map { it.name }
 
-    /** L'ordinateur dit ne plus avoir cette prise. */
+    /** L'ordinateur dit ne plus avoir cette prise. Vrai si elle passait jusqu'ici pour arrivée en entier. */
     @Synchronized
-    fun gone(take: String) {
-        Receipts(File(root, take), computer, journal).forget()
+    fun gone(take: String): Boolean {
+        val receipts = Receipts(File(root, take), computer, journal)
+        val arrived = receipts.has(Receipts.WHOLE)
+        receipts.forget()
         known -= take
         settled -= take
+        return arrived
     }
 
     /** « Renvoyer » : la prise repart en entier. Faux si sa vidéo ne se lit pas. */

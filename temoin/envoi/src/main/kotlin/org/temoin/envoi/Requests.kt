@@ -14,6 +14,7 @@ internal class Reply(val code: Int, private val headers: okhttp3.Headers) {
     val diskFull get() = headers["X-Temoin-Disque"] == "plein"
 
     val take get() = headers["X-Temoin-Prise"]
+    val noticeKey get() = headers["X-Temoin-Avis"]
 
     /** Pour une demande dont le succès veut dire que l'ordinateur est là et nous reconnaît. */
     fun answer(good: Boolean): Answer = when {

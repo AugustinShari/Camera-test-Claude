@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import org.temoin.essai.MainActivity
 import org.temoin.essai.R
@@ -13,9 +14,13 @@ import org.temoin.essai.R
 object MissingNotice {
     private const val CHANNEL = "ordinateur"
     private const val ID = 2
+    private const val COUNT = "nombre"
 
-    fun show(context: Context, count: Int) {
+    /** [more] vidéos de plus. Une notification pas encore lue est remplacée par une seule, qui les compte toutes. */
+    fun show(context: Context, more: Int) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val unread = manager.activeNotifications.firstOrNull { it.id == ID }?.notification?.extras?.getInt(COUNT) ?: 0
+        val count = unread + more
         val name = context.getString(R.string.computer)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT))
         val window = Intent(context, MainActivity::class.java)
@@ -24,7 +29,7 @@ object MissingNotice {
             .setContentTitle(context.resources.getQuantityString(R.plurals.missing, count, count))
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, window, PendingIntent.FLAG_IMMUTABLE))
-            .setAutoCancel(true)
+            .setAutoCancel(true).addExtras(Bundle().apply { putInt(COUNT, count) })
         manager.notify(ID, notice.build())
     }
 }
