@@ -152,7 +152,7 @@ class StageTwoTest {
     /** Étape 4 : plus de Wi-Fi. La copie légère arrive pendant la prise, et la haute qualité attend. */
     private fun filmInTheStreet() {
         film()
-        Thread.sleep(8_000)
+        Thread.sleep((args.getString("duree") ?: "8").toLong() * 1000)
         phone.need(safe)
         phone.photo("17-dans-la-rue")
         phone.ask("PENDANT LA PRISE")

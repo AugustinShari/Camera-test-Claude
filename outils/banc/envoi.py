@@ -12,7 +12,7 @@ from urllib.parse import unquote
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
 LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes écran éteint, une minute avant l'extinction
-ETEINT, AVANT_COUPURE = (165, 60) if LONG else (8, 25)
+ETEINT, AVANT_COUPURE, RUE = (165, 60, 60) if LONG else (8, 25, 8)
 APP, ICI, PC = 'org.temoin.essai', '/data/local/tmp/essai', f'{R}/pc'
 rates = []
 
@@ -198,15 +198,16 @@ def legere(nom, vu):
 def rue():
     """Étape 4 : sans Wi-Fi, la copie légère arrive pendant la prise ; la haute qualité, au retour du Wi-Fi."""
     wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]))
-    bon = essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue')
+    bon = essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue', duree=RUE)
     if not constat("dans la rue : l'écran dit « copie légère », attend le Wi-Fi, puis dit « à l'abri »", bon and 'prise' in vu): return wifi(True)
     arrivee('retour en Wi-Fi', vu['prise'], 10); constat(f"retour en Wi-Fi : l'ordinateur a remplacé la copie légère par la haute qualité ({largeur(vu['prise'])} points)", largeur(vu['prise']) > 640)
     wifi(False); vu = {}
-    essai('lightCopyThenRestart', {'PENDANT LA PRISE': pendant, 'REDEMARRER': lambda: (vu.update(fin=1), time.sleep(3), adb('reboot', ok=False))}, nom='rue2')
+    essai('lightCopyThenRestart', {'PENDANT LA PRISE': pendant, 'REDEMARRER': lambda: (vu.update(fin=1), time.sleep(3), adb('reboot', ok=False))}, nom='rue2', duree=RUE)
     if not constat('dans la rue, puis téléphone redémarré : copie légère annoncée', 'fin' in vu): return wifi(True)
     prise = legere('redémarré sans Wi-Fi', vu); rallume(); time.sleep(20)
     r = adb('shell', f'dumpsys jobscheduler {APP}', ok=False)
-    constat(f"redémarré sans Wi-Fi : rien de plus n'est parti {arrives(prise)}, le réveil attend le Wi-Fi", arrives(prise)[1] == 0 and re.search(r'Required network:.*WIFI', r))
+    constat(f"redémarré sans Wi-Fi : rien de plus n'est parti {arrives(prise)}, le réveil attend le Wi-Fi", arrives(prise)[1] == 0 and re.search(r'etwork( type)?:.*WIFI', r))
+    if not re.search(r'etwork( type)?:.*WIFI', r): print('\n'.join('      ' + l.strip()[:200] for l in r.splitlines() if 'etwork' in l or 'JOB #' in l)[:3000])
     wifi(True); retour = time.time(); e = etat(prise, 'COMPLETE', 240)
     if constat(f"Wi-Fi revenu, Témoin jamais rouvert : la haute qualité arrive, {time.time() - retour:.0f} s après ({e.get('etat')})", e.get('etat') == 'COMPLETE'): arrivee('Wi-Fi revenu', prise, 10)
 

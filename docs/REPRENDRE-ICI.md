@@ -17,7 +17,7 @@ Mis à jour le 26/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Téléphone : `NoticeLine`, `NoticeService`, `Sender.noticed`. Bibliothèques UnifiedPush, sans compte Google.
    - [x] Banc `envoi.py`, `prevenir` : vrai aller-retour par Google réussi le 26/12/2026 sur Android 11 et 17 virtuels, Témoin fermé : moins d'une seconde.
 2. [x] Copie légère écrite : `LightCopy` (caméra, second encodeur), `Shipment` et `Cover` (ordre d'envoi, attente du Wi-Fi), `Listing` pour chaque vidéo.
-   - [ ] Banc `envoi.py`, `rue` : sans Wi-Fi, puis retour du Wi-Fi, avec un redémarrage. **Jamais encore réussi : lire le résultat.**
+   - [x] Banc `envoi.py`, `rue` : réussi le 26/12/2026 sur Android 11 et 17 virtuels (`f077105`) : 5 ou 6 morceaux légers arrivés pendant la prise sans Wi-Fi, rien de la haute qualité ; elle arrive 2 s après le retour du Wi-Fi, téléphone redémarré et Témoin fermé.
 3. [x] Tailscale guidé sur le téléphone (`Tailscale`, `OutsideCard`). L'ordinateur avait déjà son guide. **Aucun essai avec un vrai Tailscale** : il faut un compte, seul l'essai réel le dira.
 4. [ ] Essais longs, puis demander l'accord pour les deux versions. `essai-telephone.yml` est prêt pour 1.5.0 : mise à jour depuis 1.4.0, et avis envoyé par le programme installé.
 5. [ ] Guider la personne pour le compte Tailscale **avant** toute installation.
