@@ -15,7 +15,8 @@ import kotlin.concurrent.thread
 internal class VideoEncoder(
     size: Size,
     private val muxer: SegmentMuxer,
-    private val clock: CameraClock,
+    /** Null : les images arrivent déjà à l'heure du son. */
+    private val clock: CameraClock?,
     private val frames: FrameCount,
     private val journal: Journal,
     /** Une image est vraiment enregistrée. */
@@ -24,6 +25,8 @@ internal class VideoEncoder(
     private val onDead: (VideoEncoder) -> Unit,
     /** Copie légère : petite image en H.264, que tous les téléphones savent faire en plus de la première. */
     light: Boolean = false,
+    /** Qui d'autre veut la vidéo encodée, à cet instant. */
+    private val also: () -> Encoded? = { null },
 ) {
     private val codec: MediaCodec
     val surface: Surface
@@ -102,7 +105,10 @@ internal class VideoEncoder(
             val i = codec.dequeueOutputBuffer(info, 10_000)
             idle = if (i >= 0 || !ending) 0 else idle + 1
             if (idle > 100) return // à l'arrêt, plus rien depuis 1 s : tout est écrit
-            if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) muxer.setVideoFormat(codec.outputFormat)
+            if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                muxer.setVideoFormat(codec.outputFormat)
+                also()?.onFormat(codec.outputFormat)
+            }
             if (i < 0) continue
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                 write(i, info)
@@ -120,11 +126,12 @@ internal class VideoEncoder(
     private fun write(i: Int, info: MediaCodec.BufferInfo) {
         val buf = codec.getOutputBuffer(i) ?: return
         lastImageNs = System.nanoTime()
-        info.presentationTimeUs = clock.onSoundClock(info.presentationTimeUs)
+        clock?.let { info.presentationTimeUs = it.onSoundClock(info.presentationTimeUs) }
         val gap = frames.add(info.presentationTimeUs)
         if (gap > 0) journal.note("images", "trou de ${gap / 1000} ms")
         buf.position(info.offset)
         buf.limit(info.offset + info.size)
+        also()?.onImage(buf, info)
         try {
             muxer.writeVideo(buf, info)
             onImage()

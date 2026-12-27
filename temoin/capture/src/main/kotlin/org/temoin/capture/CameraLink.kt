@@ -5,6 +5,7 @@ import android.content.Context
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
@@ -15,7 +16,8 @@ import org.temoin.contrat.Journal
 import java.util.concurrent.Executor
 
 /**
- * Tient la caméra ouverte vers les images demandées (écran, encodeur) et la rouvre tant qu'il le faut.
+ * Tient la caméra ouverte vers les images demandées (écran, encodeur) et la rouvre tant qu'il le faut. Jamais une
+ * troisième : le S25 Ultra l'accepte, puis ne donne plus rien du tout (essai réel du 27/12/2026).
  * Tout se passe sur le fil de [handler] : aucun verrou.
  */
 internal class CameraLink(
@@ -30,8 +32,6 @@ internal class CameraLink(
         fun onBack()
         /** Une nouvelle liaison commence : l'encodeur doit repartir d'une image clé. */
         fun onLinked()
-        /** La caméra ne peut pas donner la copie légère en plus du reste. */
-        fun onLightRefused()
         /** Le service caméra d'Android a redémarré : l'encodeur reste branché sur l'ancien, il en faut un neuf. */
         fun onEncoderStale()
     }
@@ -41,7 +41,6 @@ internal class CameraLink(
     private var camera: CameraInfo? = null
     private var preview: Surface? = null
     private var encoder: Surface? = null
-    private var light: Surface? = null
 
     private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
@@ -61,22 +60,23 @@ internal class CameraLink(
     private var previewRefusedNs = 0L
     private var lastFrameNs = 0L
 
-    /** Ce téléphone ne dit pas s'il sait donner trois images à la fois : au premier refus, la légère est retirée. */
-    private var unsure = false
+    /** Images promises, ratées ou perdues depuis la dernière liaison : si rien n'est filmé, dit où chercher. */
+    @Volatile private var promised = 0
+    @Volatile private var failed = 0
+    @Volatile private var dropped = 0
+    val said get() = "$promised images annoncées, $failed ratées, $dropped perdues"
 
     /** Vrai si la caméra envoie des images en ce moment. */
     val flowing get() = session != null && System.nanoTime() - lastFrameNs < 1_000_000_000L
 
     /** Ce que l'on veut maintenant. Sans écran ni encodeur, la caméra est fermée. */
-    fun aim(camera: CameraInfo?, preview: Surface?, encoder: Surface?, light: Surface? = null) {
-        val same = camera?.id == this.camera?.id && preview === this.preview && encoder === this.encoder &&
-            light === this.light
+    fun aim(camera: CameraInfo?, preview: Surface?, encoder: Surface?) {
+        val same = camera?.id == this.camera?.id && preview === this.preview && encoder === this.encoder
         if (same && (device != null || openingId != null)) return
         if (preview !== this.preview) previewRefusals = 0
         this.camera = camera
         this.preview = preview
         this.encoder = encoder
-        this.light = light
         handler.removeCallbacksAndMessages(RETRY)
         if (camera == null || preview == null && encoder == null) close() else reach(camera)
         handler.removeCallbacks(watch)
@@ -162,20 +162,22 @@ internal class CameraLink(
         val d = device ?: return
         val c = camera ?: return
         val screen = preview?.takeIf { it.isValid && previewAllowed() }
-        val small = light?.takeIf { it.isValid && encoder != null }
-        val targets = listOfNotNull(encoder?.takeIf { it.isValid }, small, screen)
+        val targets = listOfNotNull(encoder?.takeIf { it.isValid }, screen)
         if (targets.isEmpty()) return // l'écran ou l'encodeur suivant arrive
         lastFrameNs = System.nanoTime()
+        promised = 0
+        failed = 0
+        dropped = 0
         try {
             val outputs = targets.map { t ->
                 OutputConfiguration(t).apply {
                     // Même base de temps que le son, dite clairement depuis Android 13.
-                    if (Build.VERSION.SDK_INT >= 33 && t !== screen) {
+                    if (Build.VERSION.SDK_INT >= 33 && t === encoder) {
                         timestampBase = OutputConfiguration.TIMESTAMP_BASE_MONOTONIC
                     }
                 }
             }
-            val wanted = SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor,
+            d.createCaptureSession(SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outputs, executor,
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(s: CameraCaptureSession) {
                         if (mine != generation) return // une autre liaison l'a déjà remplacée
@@ -186,22 +188,10 @@ internal class CameraLink(
                     override fun onConfigureFailed(s: CameraCaptureSession) {
                         if (mine == generation) refused(screen != null, null)
                     }
-                })
-            // Trois images à la fois, c'est trop pour certains téléphones : le demander évite un écran noir.
-            if (small != null && screen != null && !possible(d, wanted)) return listener.onLightRefused()
-            d.createCaptureSession(wanted)
+                }))
         } catch (e: Exception) { // une surface tout juste détruite fait échouer Android de plusieurs façons
             if (mine == generation) refused(screen != null, e)
         }
-    }
-
-    /** Un téléphone qui ne sait pas répondre a droit à un essai : le refus éventuel est rattrapé ensuite. */
-    private fun possible(d: CameraDevice, wanted: SessionConfiguration) = try {
-        d.isSessionConfigurationSupported(wanted)
-    } catch (e: UnsupportedOperationException) {
-        journal.note("caméra", "ne dit pas ce qu'elle sait faire (${e.javaClass.simpleName})")
-        unsure = true
-        true
     }
 
     private fun run(s: CameraCaptureSession, c: CameraInfo, targets: List<Surface>) {
@@ -213,8 +203,8 @@ internal class CameraLink(
             }.build()
             s.setRepeatingRequest(request, frames, handler)
             listener.onLinked()
-            val (screen, video, small) = listOf(preview, encoder, light).map { it in targets }
-            journal.note("caméra", "liée : écran $screen, vidéo $video, copie légère $small")
+            val (screen, video) = listOf(preview, encoder).map { it in targets }
+            journal.note("caméra", "liée : écran $screen, vidéo $video")
         } catch (e: Exception) {
             journal.note("caméra", "démarrage refusé", e)
             restart("démarrage refusé")
@@ -225,6 +215,7 @@ internal class CameraLink(
         override fun onCaptureStarted(s: CameraCaptureSession, r: CaptureRequest, timestamp: Long, frame: Long) {
             if (s !== session) return
             lastFrameNs = System.nanoTime()
+            promised++
             if (encoder != null) worked = true
             serviceDied = false
             renewed = false
@@ -232,6 +223,14 @@ internal class CameraLink(
                 lost = false
                 listener.onBack()
             }
+        }
+
+        override fun onCaptureFailed(s: CameraCaptureSession, r: CaptureRequest, failure: CaptureFailure) {
+            if (s === session) failed++
+        }
+
+        override fun onCaptureBufferLost(s: CameraCaptureSession, r: CaptureRequest, target: Surface, frame: Long) {
+            if (s === session) dropped++
         }
     }
 
@@ -244,9 +243,6 @@ internal class CameraLink(
                 restart("encodeur à renouveler", 200)
                 listener.onEncoderStale()
             }
-            // Avec elle, l'écran a déjà été refusé une fois, ou l'est sans être en cause : c'est elle qui est de trop.
-            encoder != null && light != null && (!withScreen || unsure || previewRefusals > 0) ->
-                listener.onLightRefused()
             withScreen && encoder != null -> {
                 previewRefusals++
                 previewRefusedNs = System.nanoTime()
@@ -268,9 +264,6 @@ internal class CameraLink(
             val silent = System.nanoTime() - lastFrameNs
             if (silent > SILENCE_NS && (device != null || openingId != null)) {
                 restart("plus aucune image depuis ${silent / 1_000_000} ms")
-                // Un petit encodeur bloqué arrête les trois images à la fois. Après la fermeture : la caméra figée
-                // n'accepterait aucun autre réglage.
-                if (light != null) listener.onLightRefused()
             } else if (flowing && previewRefusals in 1..3 && previewAllowed() && screenBack != previewRefusedNs) {
                 screenBack = previewRefusedNs
                 link() // un écran noir ferait croire que rien n'est filmé

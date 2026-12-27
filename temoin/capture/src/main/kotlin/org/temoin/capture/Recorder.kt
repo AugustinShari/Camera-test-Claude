@@ -83,7 +83,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         val surface = screen.current
         if (t == null || !t.running) return link.aim(screenCamera, surface?.takeIf { visible }, null)
         val screen = surface?.takeIf { screenCamera?.id == t.camera.id }
-        link.aim(t.camera, screen, t.encoder?.surface, t.light?.surface)
+        link.aim(t.camera, screen, t.encoder?.surface)
     }
 
     /**
@@ -124,20 +124,18 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
     /** Sans copie légère, la prise se fait quand même : tout partira en haute qualité. */
     private fun startLight(t: Take, muxer: SegmentMuxer, onEnd: () -> Unit) = try {
-        val size = checkNotNull(t.camera.lightSize) { "aucune petite image sur cette caméra" }
-        t.light = LightCopy(size, muxer, t.clock, LightJournal(journal), onEnd) {
-            handler.post { dropLight(t, "encodeur perdu") }
+        t.light = LightCopy(t.camera.size, muxer, LightJournal(journal), onEnd) {
+            handler.post { dropLight(t, "perdue en route") }
         }
     } catch (e: Exception) {
         journal.note("copie légère", "impossible", e)
         onEnd()
     }
 
-    private fun dropLight(t: Take, why: String, relink: Boolean = true) {
+    private fun dropLight(t: Take, why: String) {
         val l = t.light?.takeIf { t.running } ?: return
         journal.note("copie légère", "abandonnée ($why) : la haute qualité partira à sa place")
         t.light = null
-        if (relink) aim()
         // Ailleurs : fermer un encodeur bloqué prend jusqu'à deux secondes, et la vraie vidéo attend ce fil.
         thread(name = "fin de la copie légère") { l.abandon() }
     }
@@ -162,13 +160,14 @@ class Recorder(private val context: Context, private val journal: Journal, priva
                 listener.onFirstImage()
             }
             first = false
-        }, onDead = { dead -> handler.post { replace(t, dead) } })
+        }, onDead = { dead -> handler.post { replace(t, dead) } }, also = { t.light?.source })
     }
 
     /** Arrête la prise et ferme tous les morceaux. L'image reste à l'écran. Renvoie un résumé pour le diagnostic. */
     @Synchronized
     fun stop(): String {
         val t = take ?: return "aucune prise"
+        val said = link.said // l'arrêt relie la caméra à l'écran seul, et le compte repart de zéro
         catchUp(t)
         t.running = false
         val unplugged = CountDownLatch(1)
@@ -183,7 +182,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         t.light?.finish(LAST_IMAGES_MS)
         t.light?.close()
         take = null
-        return "${t.about()} ; encodeur remplacé ${t.replacements} fois"
+        return "${t.about()} ; caméra : $said ; encodeur remplacé ${t.replacements} fois"
     }
 
     /**
@@ -259,15 +258,8 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         override fun onLinked() {
             linkedNs = System.nanoTime()
             take?.encoder?.requestKeyFrame()
-            take?.light?.requestKeyFrame()
         }
-        override fun onLightRefused() { take?.let { dropLight(it, "refusée par la caméra") } }
-        override fun onEncoderStale() {
-            take?.let {
-                dropLight(it, "le service caméra a redémarré", relink = false)
-                replace(it, it.encoder)
-            }
-        }
+        override fun onEncoderStale() { take?.let { replace(it, it.encoder) } }
     }
 
     private companion object {

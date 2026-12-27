@@ -10,17 +10,20 @@ import java.io.File
 class LightOutput(val folder: File, val onPiece: (Piece) -> Unit, val onEnd: () -> Unit)
 
 /**
- * La copie légère d'une prise : petite image, même son. Elle suffit à mettre la scène à l'abri dans la rue, en
- * attendant le Wi-Fi. Au premier ennui elle s'arrête pour de bon, sans jamais gêner la vraie vidéo : la haute qualité
- * part alors à sa place.
+ * La copie légère d'une prise : petite image, tirée de la vraie vidéo ([source]), même son. Elle suffit à mettre la
+ * scène à l'abri dans la rue, en attendant le Wi-Fi. Au premier ennui elle s'arrête pour de bon, sans jamais gêner la
+ * vraie vidéo : la haute qualité part alors à sa place.
  */
 internal class LightCopy(
-    size: Size, private val muxer: SegmentMuxer, clock: CameraClock, private val journal: Journal,
-    private val onEnd: () -> Unit, onDead: () -> Unit,
+    from: Size, private val muxer: SegmentMuxer, journal: Journal, private val onEnd: () -> Unit, onDead: () -> Unit,
 ) {
     private val frames = FrameCount()
-    private val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, { onDead() }, light = true)
-    val surface get() = encoder.surface
+    private val size = Size(width(from.width), height(from.width, from.height))
+    private val encoder = VideoEncoder(size, muxer, null, frames, journal, {}, { onDead() }, light = true)
+    private val image = SmallImage(size, encoder.surface, journal, onDead)
+
+    /** À brancher sur la vraie vidéo. */
+    val source: Encoded get() = image
 
     @Volatile private var lastPieceNs = System.nanoTime()
 
@@ -30,12 +33,13 @@ internal class LightCopy(
     /** Plus aucun morceau depuis longtemps, alors que la caméra donne des images depuis [linkedNs]. */
     fun stuck(linkedNs: Long) = System.nanoTime() - maxOf(lastPieceNs, linkedNs) > STUCK_NS
 
-    fun requestKeyFrame() = encoder.requestKeyFrame()
-
     fun endAt(us: Long) = muxer.endAt(us)
 
     /** Dernières images écrites. Le son, lui, peut encore arriver jusqu'à [close]. */
-    fun finish(waitMs: Long) = encoder.finish(waitMs)
+    fun finish(waitMs: Long) {
+        image.finish(waitMs)
+        encoder.finish(waitMs)
+    }
 
     fun close() {
         muxer.finish()
@@ -43,15 +47,23 @@ internal class LightCopy(
     }
 
     fun abandon() {
+        image.abandon()
         encoder.abandon()
         close()
     }
 
-    override fun toString() = "$frames"
+    override fun toString() = "$frames, $image"
 
-    private companion object {
+    companion object {
         /** Un morceau dure deux secondes, et attend parfois son son trois de plus. */
-        const val STUCK_NS = 10_000_000_000L
+        private const val STUCK_NS = 10_000_000_000L
+        private const val WIDTH = 640
+
+        /** 640 points de large au plus : environ 0,8 Mbit/s avec le son, huit fois moins que la haute qualité. */
+        fun width(full: Int) = minOf(WIDTH, full) and -2
+
+        /** Mêmes proportions que la vraie vidéo. Les encodeurs veulent un nombre pair. */
+        fun height(fullWidth: Int, fullHeight: Int) = width(fullWidth) * fullHeight / fullWidth and -2
     }
 }
 

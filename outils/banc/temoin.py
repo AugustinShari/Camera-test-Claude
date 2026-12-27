@@ -3,7 +3,7 @@
 avant, écran éteint, puis application tuée en pleine prise. Les vidéos et les diagnostics sont ensuite examinés ici.
 
 usage : temoin.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVEAU_API, et
-        ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest
+        ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest :temoin:capture:assembleDebugAndroidTest
 Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
 """
 import glob, json, os, re, subprocess, sys, threading, time
@@ -116,15 +116,16 @@ def main():
     if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos.")
     os.makedirs(f'{R}/ecrans', exist_ok=True)
     adb('root', ok=False); time.sleep(3); adb('wait-for-device')
-    for p in (APP, f'{APP}.test', 'org.temoin.media.test'): adb('uninstall', p, ok=False)
+    for p in (APP, f'{APP}.test', 'org.temoin.media.test', 'org.temoin.capture.test'): adb('uninstall', p, ok=False)
     b = f'{RACINE}/temoin'
-    for f in (f'{b}/app/build/outputs/apk/release/*.apk', f'{b}/app/build/outputs/apk/androidTest/release/*.apk', f'{b}/media/build/outputs/apk/androidTest/debug/*.apk'):
+    for f in (f'{b}/app/build/outputs/apk/release/*.apk', f'{b}/app/build/outputs/apk/androidTest/release/*.apk', f'{b}/media/build/outputs/apk/androidTest/debug/*.apk', f'{b}/capture/build/outputs/apk/androidTest/debug/*.apk'):
         adb('install', '-r', glob.glob(f)[0], timeout=300)
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
+        constat('copie légère tirée de la vraie vidéo, sans la caméra', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
         constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit', eteint=ETEINT))
         t = threading.Thread(target=coucher_en_route); t.start()

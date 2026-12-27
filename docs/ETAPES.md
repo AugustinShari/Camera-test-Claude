@@ -122,6 +122,13 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
 **Validé si :** la copie légère est arrivée pendant la prise (heure notée par l'ordinateur), et la haute qualité au retour en Wi-Fi.
 
+**Essai réel n° 1, le 27/12/2026, Galaxy S25 Ultra** (« étape 4, essai 1 », ordinateur 1.5.0) : **raté**, diagnostic du téléphone lu
+- Huit prises sur huit sans une seule image, en Wi-Fi sans Tailscale, en Wi-Fi avec, et en 4G avec : le réseau n'y est pour rien.
+- Cause : pour la copie légère, l'application demandait une troisième image à la caméra (écran, haute qualité, petite image). Le téléphone répond « possible », l'accepte, puis n'en donne plus aucune. Seule différence avec l'étape 3 bis, qui filmait bien.
+- Pas vu avant : les caméras virtuelles donnent les trois, et l'ancienne application n'avait jamais fait de copie légère sur ce téléphone.
+- Bon pendant ce même essai : ordinateur joint par Tailscale en 4G en 0,2 s, réseau « compté » reconnu derrière Tailscale.
+- Correction : la petite image est tirée de la vidéo déjà encodée, à part. La caméra retrouve le réglage de l'étape 3 bis, et une panne de la copie légère ne peut plus empêcher de filmer.
+
 ### Étape 5 : « Je filme en un geste, téléphone verrouillé »
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.
