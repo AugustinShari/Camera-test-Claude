@@ -11,20 +11,28 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
 ## Prochaine action
-Étape 4, version « étape 4, essai 1 » (`versionCode` 6) et ordinateur 1.5.0 :
+Étape 4 : reprendre au point 7. Ce qui a été fait avant :
 1. **Notification à tout moment** (`ECHANGE.md`, partie 9).
    - [x] Ordinateur : `WebPush` (chiffrement contrôlé avec l'exemple officiel de la RFC 8291), `Notices`, `Receiver`, `Assembler.vanished` (dossier supprimé à la main).
    - [x] Téléphone : `NoticeLine`, `NoticeService`, `Sender.noticed`. Bibliothèques UnifiedPush, sans compte Google.
    - [x] Banc `envoi.py`, `prevenir` : vrai aller-retour par Google réussi le 26/12/2026 sur Android 11 et 17 virtuels, Témoin fermé : moins d'une seconde.
-2. [x] Copie légère écrite : `LightCopy` (caméra, second encodeur), `Shipment` et `Cover` (ordre d'envoi, attente du Wi-Fi), `Listing` pour chaque vidéo.
+2. [x] Copie légère écrite : `LightCopy` (second encodeur), `Shipment` et `Cover` (ordre d'envoi, attente du Wi-Fi), `Listing` pour chaque vidéo.
    - [x] Banc `envoi.py`, `rue` : réussi le 26/12/2026 sur Android 11 et 17 virtuels (`f077105`) : 5 ou 6 morceaux légers arrivés pendant la prise sans Wi-Fi, rien de la haute qualité ; elle arrive 2 s après le retour du Wi-Fi, téléphone redémarré et Témoin fermé.
 3. [x] Tailscale guidé sur le téléphone (`Tailscale`, `OutsideCard`). L'ordinateur avait déjà son guide. **Aucun essai avec un vrai Tailscale** : il faut un compte, seul l'essai réel le dira.
 4. [x] Relecture par huit agents, le 26/12/2026 (accord de la personne) : 22 défauts, aucun écarté par les contradicteurs, tous corrigés (avec un essai automatique, sauf cinq qui ne se voient que sur une vraie caméra ou une vraie notification), sauf un laissé exprès (encodeur principal impossible à recréer : garder la petite image vaut mieux que rien). Les plus graves : avec Tailscale, le réseau des appels 4G faisait croire à un réseau gratuit ; un fichier d'avis impossible à écrire empêchait le logiciel Windows de s'ouvrir ; « Renvoyer » une grosse vidéo recommençait sans fin.
    - Essai long `10bf9f4` : téléphone coupé, l'ordinateur prenait la petite image comme vidéo principale. Corrigé des deux côtés (`Shipment`, `Assembler.lightIsMain`).
 5. [x] Essais longs bons sur Android 11 et 17 virtuels, commit `60484c4` (27/12/2026) : Wi-Fi coupé puis revenu six fois sur chacun, sans rien oublier ; téléphone éteint net, il manque 0,3 s, en haute qualité. Une seule ligne ratée, une mesure du banc non captée. En répétant ces essais, deux défauts de plus, corrigés : un réveil restait prévu une fois tout arrivé (`planCatchUp`, un appel à la fois), et la haute qualité était oubliée si le Wi-Fi revenait pendant la recherche (`Shipment.unfinished`). Logiciel Windows : essais bons sur un vrai Windows.
    - [x] Accord donné le 27/12/2026 pour ces deux versions, signées et déposées. Mise à jour 1.4.0 → 1.5.0 et avis envoyé par le programme installé : essayés sur un vrai Windows. Une première tentative s'était arrêtée sur un essai trop pressé (`BadNetworkTest`), corrigé ; il tourne maintenant aussi dans « Compilation ».
-   - [ ] **Attendre l'essai réel**, puis lire le diagnostic avant toute correction. À regarder : lignes `réseau |` (ce qu'Android dit du Wi-Fi et de la 4G derrière Tailscale), `caméra | liée … copie légère true`, et la taille de la copie légère (`640x360` attendu).
+   - [x] **Essai réel n° 1, le 27/12/2026 : raté.** Aucune image, huit prises sur huit, quel que soit le réseau (`ETAPES.md`). Cause : une troisième image demandée à la caméra du S25 Ultra pour la copie légère.
 6. [x] Compte Tailscale expliqué à la personne le 26/12/2026. Reste à lire à nouveau le code de l'ordinateur, depuis la nouvelle version.
+
+7. **Version « étape 4, essai 2 » (`versionCode` 7), ordinateur inchangé (1.5.0).**
+   - [x] La caméra ne donne plus que deux images (écran, vidéo), comme à l'étape 3 bis. La petite image est tirée de la vidéo encodée (`SmallImage`, `GlCopy`), dans un fil à part.
+   - [x] Relecture par un agent, puis essais sur téléphones virtuels : deux défauts de plus trouvés et corrigés. Un encodeur fermé pendant l'écriture de sa dernière image faisait planter Témoin (danger présent depuis l'étape 1) ; un avis retardé par Google disait absente une vidéo tout juste renvoyée.
+   - [ ] Essais courts puis longs sur Android 11 et 17 virtuels.
+   - [ ] Demander l'accord. Publier : tâche « Version d'essai à installer », `accord` coché, `ordinateur` **non coché** (le logiciel Windows en ligne est gardé tel quel).
+   - [ ] Essai réel n° 2. À regarder dans le diagnostic : `caméra | liée : écran true, vidéo true`, `petite image | … dessin … retard` (temps de chaque étape), `caméra : N images annoncées`.
+   Les téléphones virtuels donnent trois images sans se plaindre : **eux seuls ne prouvent rien sur la caméra du S25 Ultra.** La preuve est que le réglage de la caméra est redevenu celui de l'étape 3 bis.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -33,7 +41,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Résultat de l'essai réel n° 1 de l'étape 4 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Rien pour l'instant. Après l'essai réel n° 2 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
