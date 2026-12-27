@@ -85,7 +85,8 @@ class TakeController(
         scope.launch {
             sending.state.map { it.light }.distinctUntilChanged().collect { takes ->
                 flow.first { !it.busy } // la fin de la liste arrive avant que la vidéo ne soit assemblée
-                if (takes.isNotEmpty()) planCatchUp(soon = true)
+                // En Wi-Fi la suite arrive déjà : les réveils prévus au départ suffisent.
+                if (takes.isNotEmpty() && sending.state.value.metered) planCatchUp(soon = true)
             }
         }
     }
@@ -231,7 +232,10 @@ class TakeController(
      * Android ne réveille Témoin que s'il reste une vidéo à envoyer, et de moins en moins souvent. Seule la haute
      * qualité attend : pas de réveil avant le Wi-Fi. [soon] : une copie légère vient d'arriver, la suite partira dès le
      * retour du Wi-Fi. Demandé une seule fois par prise : un ordinateur éteint ferait sinon des réveils en boucle.
+     * Un appel à la fois : regarder ce qui reste puis agir, sans qu'un autre ne passe entre les deux. Un réveil restait
+     * sinon prévu alors que tout venait d'arriver.
      */
+    @Synchronized
     fun planCatchUp(soon: Boolean = false) {
         if (flow.value.busy) return
         val last = if (library.waiting()) library.lastWaiting() else null

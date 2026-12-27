@@ -99,6 +99,19 @@ def apercu(nom, couche, etape='1-pret'):
     constat(f"{nom}, {etape} : aperçu présent et sans déformation (rapport {rapport:.2f}, 1.78 attendu)", abs(rapport - 16 / 9) < 0.09)
 
 
+def camera_avant(fois):
+    """La même prise, caméra avant et téléphone couché, plusieurs fois de suite : combien de fois la caméra virtuelle se fige-t-elle ?"""
+    coucher(); adb('shell', 'settings put system accelerometer_rotation 0'); time.sleep(4)
+    for i in range(fois): essai('filmScreenOffThenWatch', nom=f'avant{i}', sens='couche', camera='avant')
+    recuperer(); figees = 0; prises = 0
+    for f in sorted(glob.glob(f'{R}/files/diagnostics/*')):
+        t = open(f, errors='replace').read()
+        if 'première image' not in t: continue
+        prises += 1; n = t.count('plus aucune image'); figees += n > 0
+        print(f"{os.path.basename(f)} : {re.findall(r'terminée : ([^;]*)', t)} {'FIGÉE' if n else 'bonne'}")
+    print(f'CAMERA AVANT : figée {figees} fois sur {prises}')
+
+
 def main():
     if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos.")
     os.makedirs(f'{R}/ecrans', exist_ok=True)
@@ -108,6 +121,8 @@ def main():
     for f in (f'{b}/app/build/outputs/apk/release/*.apk', f'{b}/app/build/outputs/apk/androidTest/release/*.apk', f'{b}/media/build/outputs/apk/androidTest/debug/*.apk'):
         adb('install', '-r', glob.glob(f)[0], timeout=300)
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
+    fois = int(os.environ.get('CAMERA_AVANT') or 0)
+    if fois: return camera_avant(fois)
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
