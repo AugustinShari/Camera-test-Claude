@@ -85,6 +85,7 @@ class PhoneFacts(private val context: Context) {
             ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE to "trop de ressources utilisées",
             ApplicationExitInfo.REASON_PERMISSION_CHANGE to "autorisation modifiée",
             ApplicationExitInfo.REASON_EXIT_SELF to "fin normale",
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED to "nouvelle version installée",
             ApplicationExitInfo.REASON_OTHER to "décision d'Android",
         )
     }

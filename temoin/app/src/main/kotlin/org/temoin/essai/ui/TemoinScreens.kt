@@ -22,7 +22,7 @@ import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.Video
 
-private enum class Place { FILM, VIDEOS, SETTINGS, SCAN, DIAGNOSTIC }
+private enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, DIAGNOSTIC }
 
 /** Quel écran montrer. */
 @Composable
@@ -31,7 +31,7 @@ fun TemoinScreens(window: MainActivity) {
     var playing by remember { mutableStateOf<Video?>(null) }
     fun back() {
         if (playing != null) playing = null
-        else place = if (place == Place.DIAGNOSTIC || place == Place.SCAN) Place.SETTINGS else Place.FILM
+        else place = if (place in listOf(Place.VIDEOS, Place.SETTINGS)) Place.FILM else Place.SETTINGS
     }
     BackHandler(place != Place.FILM, ::back)
     val video = playing
@@ -43,7 +43,11 @@ fun TemoinScreens(window: MainActivity) {
         }
         place == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
-        place == Place.SETTINGS -> Settings(window, ::back, { place = Place.SCAN }) { place = Place.DIAGNOSTIC }
+        place == Place.SETTINGS -> Settings(window, ::back) { place = it }
+        place == Place.MOBILE -> {
+            val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+            MobileScreen(choice, window.app.sending::choose, ::back)
+        }
         place == Place.SCAN -> ScanScreen(::back, { code ->
             window.link(code)
             back()
@@ -77,16 +81,18 @@ private fun Film(window: MainActivity, onVideos: () -> Unit, onSettings: () -> U
 }
 
 @Composable
-private fun Settings(window: MainActivity, onBack: () -> Unit, onLink: () -> Unit, onRead: () -> Unit) {
+private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) -> Unit) {
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val choice by window.app.sending.choice.collectAsStateWithLifecycle()
     val actions = SettingsActions(
         back = onBack,
-        link = onLink,
+        link = { onPlace(Place.SCAN) },
         check = window::checkComputer,
         unlink = window.app.sending::unlink,
         tailscale = window::openTailscale,
+        mobile = { onPlace(Place.MOBILE) },
         share = { window.shareDiagnostic(null) },
-        read = onRead,
+        read = { onPlace(Place.DIAGNOSTIC) },
     )
     val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
         // Relu tant que l'écran est regardé : la personne revient de Tailscale et voit l'étape suivante.
@@ -97,13 +103,14 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onLink: () -> Uni
             }
         }
     }
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, actions)
+    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, actions)
 }
 
 @Composable
 private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> Unit) {
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val choice by window.app.sending.choice.collectAsStateWithLifecycle()
     val videos by produceState<List<Video>?>(
         null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes,
     ) {
@@ -122,5 +129,5 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         shareDiagnostic = { window.shareDiagnostic(it.take) },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
     )
-    VideosScreen(videos, actions)
+    VideosScreen(videos, choice.waitsWifi, actions)
 }

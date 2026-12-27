@@ -51,7 +51,7 @@ class NetworkWatch(
         manager.getNetworkCapabilities(manager.activeNetwork)?.let { Net.counted(net(it), others()) } ?: false,
     )
 
-    /** Vrai : la haute qualité attendra un Wi-Fi. */
+    /** Vrai : ce qui part est compté sur un forfait. */
     val metered: StateFlow<Boolean> = meter.asStateFlow()
     private var said = ""
 
@@ -73,7 +73,7 @@ class NetworkWatch(
             val counted = Net.counted(now, others)
             val behind = others.filter { !it.vpn }.joinToString(" ; ")
             val carried = if (now.vpn) " (porté par : $behind)" else ""
-            say("$now$carried${if (counted) " : la haute qualité attend" else ""}")
+            say("$now$carried${if (counted) " : compté sur le forfait" else ""}")
             if (counted == meter.value) return
             meter.value = counted
             onChange(counted) // Tailscale reste le même réseau quand le téléphone passe de la 4G au Wi-Fi

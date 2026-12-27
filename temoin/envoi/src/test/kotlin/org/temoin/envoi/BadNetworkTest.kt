@@ -104,7 +104,8 @@ class BadNetworkTest {
         val video = File(take, "${take.name}.mp4").apply { writeBytes(ByteArray(BIG)) }
         var mobile = false
         val computer = computer(s.address)
-        val sender = Sender(computer, Outbox(tmp.root, computer.id, journal, { mobile }), journal)
+        val outbox = Outbox(tmp.root, computer.id, journal, { if (mobile) Allowed.LIGHT_ONLY else Allowed.ALL })
+        val sender = Sender(computer, outbox, journal)
         val job = launch(Dispatchers.IO) { sender.run() }
         assertTrue(sender.again(take.name, "Témoin"))
         // Vu du téléphone : l'ordinateur note l'arrivée un instant avant que sa réponse ne soit lue.

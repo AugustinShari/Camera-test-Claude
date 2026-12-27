@@ -21,6 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
+import org.temoin.envoi.Allowed
 import org.temoin.envoi.Computer
 import org.temoin.envoi.Link
 import org.temoin.envoi.Outbox
@@ -32,13 +33,13 @@ import java.io.File
 data class Shelter(
     val link: Link?, val online: Boolean = true, val take: String? = null, val safeUntilMs: Long = 0,
     val arrived: Set<String> = emptySet(), val lost: Int = 0,
-    /** Données mobiles : la haute qualité attend un Wi-Fi. */
-    val metered: Boolean = false,
+    /** Données mobiles, et la personne n'y veut que la copie légère : la haute qualité attend un Wi-Fi. */
+    val waitsWifi: Boolean = false,
     /** Prises arrivées au moins en copie légère. */
     val light: Set<String> = emptySet(),
 ) {
     /** Tout ce qui pouvait partir de cette prise maintenant est arrivé. */
-    fun done(take: String) = take in arrived || metered && take in light
+    fun done(take: String) = take in arrived || waitsWifi && take in light
 }
 
 /** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */
@@ -49,7 +50,11 @@ class Sending(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val store = ComputerStore(File(context.noBackupFilesDir, "ordinateur.txt"), journal)
     private val sockets = PhoneSockets(journal)
-    private val network = NetworkWatch(context, journal) { sender.value?.networkChanged(it) }
+    private val mobile = MobileChoices(context)
+    val choice: StateFlow<MobileChoice> = mobile.state
+    private val network = NetworkWatch(context, journal) {
+        sender.value?.networkChanged(choice.value.allowed(it) != Allowed.ALL)
+    }
     private val sender = MutableStateFlow<Sender?>(null)
     private var job: Job? = null
     private var watched = false
@@ -60,8 +65,10 @@ class Sending(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<Shelter> = combine(
-        sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online, network.metered,
-    ) { s, online, metered -> shelter(s, online, metered) }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
+        sender.flatMapLatest { it?.state ?: flowOf(null) }, network.online, network.metered, choice,
+    ) { s, online, metered, choice ->
+        shelter(s, online, metered && choice.waitsWifi)
+    }.stateIn(scope, SharingStarted.Eagerly, Shelter(null))
 
     /** Désigne l'ordinateur relié, sans rien dévoiler de lui. Null : aucun. */
     val computer get() = sender.value?.id
@@ -70,13 +77,14 @@ class Sending(
     /** Hors de la maison. Null : aucun ordinateur relié. */
     fun outside(): Outside? = if (linked) store.read()?.let { tailscale.state(it.urls) } else null
 
-    private fun shelter(s: SendState?, online: Boolean, metered: Boolean) = if (s == null) Shelter(null, online) else
-        Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived, s.lost, metered, s.light)
+    private fun shelter(s: SendState?, online: Boolean, waitsWifi: Boolean) = if (s == null) Shelter(null, online) else
+        Shelter(s.link, online, s.take, s.safeUntilMs, s.arrived, s.lost, waitsWifi, s.light)
 
     fun start() {
         network.start()
         store.read()?.let(::use)
         journal.note("envoi", if (linked) "un ordinateur est relié" else "aucun ordinateur relié")
+        journal.note("envoi", "en 4G ou 5G : ${choice.value}")
     }
 
     @Synchronized
@@ -85,7 +93,8 @@ class Sending(
         val before = sender.value?.id
         sender.value = code?.let {
             val computer = Computer(it, journal, sockets)
-            Sender(computer, Outbox(prises, computer.id, journal, network.metered::value), journal)
+            val outbox = Outbox(prises, computer.id, journal, { choice.value.allowed(network.metered.value) })
+            Sender(computer, outbox, journal)
         }
         if (before != null && before != sender.value?.id) line.close(before)
         if (network.online.value) line.settle()
@@ -99,6 +108,13 @@ class Sending(
         use(code)
         journal.note("envoi", "ordinateur relié, ${code.urls.size} adresses")
         if (watched) visible(true)
+    }
+
+    /** Ce qui attendait le Wi-Fi peut partir aussitôt, ou l'inverse. */
+    fun choose(choice: MobileChoice) {
+        mobile.choose(choice)
+        journal.note("envoi", "en 4G ou 5G, choisi : $choice")
+        sender.value?.networkChanged(choice.allowed(network.metered.value) != Allowed.ALL)
     }
 
     fun unlink() {
@@ -164,12 +180,22 @@ class Sending(
     fun poke() { sender.value?.poke() }
     fun figures(): String = sender.value?.figures() ?: "aucun envoi"
 
-    /** Rend la main quand la dernière prise est arrivée, ou quand plus rien n'avance depuis [PATIENCE_MS]. */
+    /**
+     * Rend la main quand la dernière prise est arrivée, ou quand plus rien n'avance depuis [PATIENCE_MS]. L'état seul
+     * ne suffit pas : à l'abri en copie légère, il ne change plus pendant que la haute qualité part.
+     */
     suspend fun finish() {
+        var seen: Any? = null
+        var since = SystemClock.elapsedRealtime()
         while (true) {
             val s = state.value
             if (s.link == null || s.take == null || s.done(s.take)) return
-            withTimeoutOrNull(PATIENCE_MS) { state.first { it != s } } ?: return
+            val now = s to sender.value?.progress
+            if (now != seen) {
+                seen = now
+                since = SystemClock.elapsedRealtime()
+            } else if (SystemClock.elapsedRealtime() - since > PATIENCE_MS) return
+            withTimeoutOrNull(2_000) { state.first { it != s } }
         }
     }
 

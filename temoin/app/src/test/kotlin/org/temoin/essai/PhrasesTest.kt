@@ -73,8 +73,9 @@ class PhrasesTest {
         assertEquals("une autre prise est arrivée, pas celle-ci",
             R.string.done_sending, phrase(done, going.copy(arrived = setOf("b")))!!.text)
         val light = going.copy(light = setOf("a"))
-        assertEquals("en Wi-Fi, la suite arrive", R.string.done_sending, phrase(done, light)!!.text)
-        val street = light.copy(metered = true)
+        assertEquals("la suite arrive", Phrase(Tone.GOOD, R.string.done_light_next), phrase(done, light))
+        assertTrue("dit jusqu'au bout", stillSending(done, light))
+        val street = light.copy(waitsWifi = true)
         assertEquals(Phrase(Tone.GOOD, R.string.done_light), phrase(done, street))
         assertFalse("le téléphone peut s'éteindre", stillSending(done, street))
         assertEquals(R.string.done_later, phrase(done, going.copy(link = Link.SILENT))!!.text)

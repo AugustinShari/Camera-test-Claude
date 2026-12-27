@@ -111,7 +111,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
                     it.onPiece(piece)
                 }
             }
-            if (small != null) startLight(t, small, light.onEnd)
+            if (small != null) startLight(t, light.width, small, light.onEnd)
             if (withSound) startSound(t, small?.takeIf { t.light != null }) else listener.onProblem(Problem.NO_SOUND)
             handler.post { aim() }
             handler.removeCallbacks(watch) // celui d'une prise tout juste terminée
@@ -123,8 +123,8 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     }
 
     /** Sans copie légère, la prise se fait quand même : tout partira en haute qualité. */
-    private fun startLight(t: Take, muxer: SegmentMuxer, onEnd: () -> Unit) = try {
-        t.light = LightCopy(t.camera.size, muxer, LightJournal(journal), onEnd) {
+    private fun startLight(t: Take, width: Int, muxer: SegmentMuxer, onEnd: () -> Unit) = try {
+        t.light = LightCopy(t.camera.size, width, muxer, LightJournal(journal), onEnd) {
             handler.post { dropLight(t, "perdue en route") }
         }
         handler.post { if (t.light?.dead == true) dropLight(t, "perdue au départ") } // avant d'être connue ici

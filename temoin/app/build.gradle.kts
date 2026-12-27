@@ -15,8 +15,8 @@ android {
         applicationId = "org.temoin.essai"
         minSdk = 30
         targetSdk = 36 // à partir de 37, joindre l'ordinateur en Wi-Fi demande une autorisation (ACCESS_LOCAL_NETWORK)
-        versionCode = 7
-        versionName = "étape 4, essai 2"
+        versionCode = 8
+        versionName = "étape 4, essai 3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Clé de TEST publique, pour le téléphone virtuel seulement. Ce qui est distribué est signé à part.

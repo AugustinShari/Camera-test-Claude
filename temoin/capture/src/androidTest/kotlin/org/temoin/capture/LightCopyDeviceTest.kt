@@ -46,6 +46,8 @@ class LightCopyDeviceTest {
         }
     }
     private val size = Size(1920, 1080)
+    private var width = 640
+    private var pauseMs = 33L
     private val real = ConcurrentLinkedQueue<Piece>()
     private val small = ConcurrentLinkedQueue<Piece>()
     private val origin = Origin()
@@ -74,7 +76,7 @@ class LightCopyDeviceTest {
         c.drawRect(w, h, 2 * w, 2 * h, Paint().apply { color = Color.BLUE })
         c.drawRect(n * SPEED, h - 30, n * SPEED + 60, h + 30, Paint().apply { color = Color.BLACK })
         surface.unlockCanvasAndPost(c)
-        Thread.sleep(33)
+        Thread.sleep(pauseMs)
     }
 
     private fun picture(piece: Piece, us: Long): Bitmap = MediaMetadataRetriever().use {
@@ -97,11 +99,20 @@ class LightCopyDeviceTest {
     private fun near(expected: Int, seen: Int) = listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)
         .all { abs(it(expected) - it(seen)) < 60 }
 
-    @Test fun smallImageComesFromTheRealVideo() {
+    @Test fun smallImageComesFromTheRealVideo() = sameScene(150)
+
+    /** En HD (720p). Dessinée moins vite : le téléphone virtuel n'a pas de carte graphique. */
+    @Test fun hdImageComesFromTheRealVideo() {
+        width = 1280
+        pauseMs = 150
+        sameScene(50)
+    }
+
+    private fun sameScene(count: Int) {
         val muxer = muxer("vraie", real)
-        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+        val light = LightCopy(size, width, muxer("petite", small), journal, { ended++ }, { dead++ })
         val encoder = encoder(muxer, light)
-        draw(encoder.surface, 150)
+        draw(encoder.surface, count)
         encoder.finish(3_000)
         muxer.finish()
         light.finish(3_000)
@@ -121,8 +132,11 @@ class LightCopyDeviceTest {
             val same = real.last { r -> r.startUs <= at } // entre deux morceaux, il y a la durée d'une image
             val (seen, expected) = square(it) to square(picture(same, minOf(at - same.startUs, same.durationUs)))
             assertTrue("à la même heure, la même scène : $seen et $expected", abs(seen - expected) <= 3 * SPEED)
-            assertEquals("petite image", "640x360", "${it.width}x${it.height}")
-            val corners = listOf(it.getPixel(80, 60), it.getPixel(560, 60), it.getPixel(80, 300), it.getPixel(560, 300))
+            assertEquals("petite image", "${width}x${width * 9 / 16}", "${it.width}x${it.height}")
+            val (left, right) = it.width / 8 to it.width * 7 / 8
+            val (top, bottom) = it.height / 6 to it.height * 5 / 6
+            val corners = listOf(it.getPixel(left, top), it.getPixel(right, top), it.getPixel(left, bottom),
+                it.getPixel(right, bottom))
             val wanted = listOf(Color.RED, Color.WHITE, Color.WHITE, Color.BLUE)
             assertTrue("bon sens, bonnes couleurs : ${corners.map(Integer::toHexString)}",
                 wanted.zip(corners).all { (w, s) -> near(w, s) })
@@ -132,7 +146,7 @@ class LightCopyDeviceTest {
     /** L'encodeur de la vraie vidéo est perdu en route : la copie légère continue avec le suivant. */
     @Test fun smallImageSurvivesANewEncoder() {
         val muxer = muxer("vraie", real)
-        val light = LightCopy(size, muxer("petite", small), journal, {}, { dead++ })
+        val light = LightCopy(size, width, muxer("petite", small), journal, {}, { dead++ })
         val first = encoder(muxer, light)
         draw(first.surface, 80)
         first.surface.release() // sinon l'outil de dessin de l'essai garde un encodeur fermé, et plante
@@ -156,7 +170,7 @@ class LightCopyDeviceTest {
     /** Abandonnée en pleine prise : la vraie vidéo n'attend pas et ne perd rien. */
     @Test fun realVideoGoesOnWithoutIt() {
         val muxer = muxer("vraie", real)
-        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+        val light = LightCopy(size, width, muxer("petite", small), journal, { ended++ }, { dead++ })
         var source: LightCopy? = light
         val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { source?.source })
         draw(encoder.surface, 60)
@@ -204,7 +218,7 @@ class LightCopyDeviceTest {
         val busy = AtomicBoolean(true) // un téléphone saturé, où tout dure plus que prévu
         repeat(16) { thread(isDaemon = true) { while (busy.get()) Math.sin(1.0) } }
         repeat(12) { n ->
-            val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+            val light = LightCopy(size, width, muxer("petite", small), journal, { ended++ }, { dead++ })
             light.source.onFormat(format)
             play(light, images.take(140))
             Thread.sleep(300L + 40 * n)
@@ -220,7 +234,7 @@ class LightCopyDeviceTest {
     /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */
     @Test fun tooMuchAtOnceNeverHoldsTheRealVideo() {
         val (format, images) = film()
-        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+        val light = LightCopy(size, width, muxer("petite", small), journal, { ended++ }, { dead++ })
         light.source.onFormat(format)
         val before = System.nanoTime()
         repeat(2) { round -> play(light, images, round * 10_000_000L) }

@@ -13,6 +13,7 @@ RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
 LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes écran éteint, une minute avant l'extinction
 ETEINT, AVANT_COUPURE, RUE = (165, 60, 60) if LONG else (8, 25, 8)
+PETITE = 'Copie légère, puis haute qualité en Wi-Fi;Petite (360p)' # un téléphone virtuel n'a pas de carte graphique : la HD le ralentirait partout
 APP, ICI, PC = 'org.temoin.essai', '/data/local/tmp/essai', f'{R}/pc'
 rates = []
 
@@ -261,6 +262,23 @@ def rue():
     if constat(f"Wi-Fi revenu, Témoin jamais rouvert : la haute qualité arrive, {time.time() - retour:.0f} s après ({e.get('etat')})", e.get('etat') == 'COMPLETE'): arrivee('Wi-Fi revenu', prise, 10)
 
 
+def choix():
+    """Décision D17 : dehors, tout arrive sans Wi-Fi. D'abord la copie légère en HD puis la haute qualité, ensuite la haute qualité seule."""
+    for nom, options, leger in (('les deux', "Copie légère, puis haute qualité sans attendre le Wi-Fi;HD (720p)", True), ('haute', 'Haute qualité seulement', False)):
+        wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]), images=images_demandees())
+        bon = essai('everythingArrivesOutside', {'PENDANT LA PRISE': pendant}, nom=nom.replace(' ', '-'), choix=options)
+        if not constat(f"dehors, choix « {nom} » : l'écran dit « à l'abri » sans jamais retrouver de Wi-Fi", bon): continue
+        prise = prises()[-1]; p = vu.get('pendant', [0, 0]); d = f'{PC}/reception/Temoin/{prise}/version-legere'
+        if leger:
+            constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, copie légère seulement', p[0] >= 1 and p[1] == 0)
+            f = sorted(glob.glob(f'{d}/seg_*.mp4'))[0]; l = int(sh('ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width', '-of', 'csv=p=0', f).strip(','))
+            constat(f'dehors, « {nom} » : copie légère en HD ({l} points)', l == 1280)
+        else: constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, haute qualité seulement', p[0] == 0 and p[1] >= 2 and not os.path.exists(d))
+        constat(f"dehors, « {nom} » : jamais plus de deux images demandées à la caméra ({vu.get('images')})", vu.get('images') in (1, 2))
+        arrivee(f'dehors, « {nom} »', prise, 10)
+    wifi(True); constat('retour au choix du début', essai('choose', nom='choix', choix=PETITE))
+
+
 def redemarre():
     """Étape 3 : prise finie sans réseau, téléphone redémarré, réseau revenu. Témoin n'est jamais rouvert."""
     vu = []
@@ -302,12 +320,13 @@ def recuperer():
 
 def derouler(code):
     if not constat("relier l'ordinateur, puis vérifier", essai('link', nom='relier', code=code)): return
+    constat('choisir la petite copie légère', essai('choose', nom='choix', choix=PETITE))
     if constat('filmer écran éteint, ordinateur muet, puis sans réseau : la phrase dit vrai à chaque fois', essai('filmThroughCuts', nom='coupures', eteint=ETEINT)):
         arrivee('avec coupures', prises()[-1], 25)
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
     adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6, coupee=True)
-    renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre(); rue()
+    renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre(); rue(); choix()
     dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]
     constat(f"l'ordinateur sait que le téléphone n'a plus les {len(supprimees)} vidéos supprimées ({len(dits)} annoncées)", dits == supprimees)
     recuperer(); eteint()

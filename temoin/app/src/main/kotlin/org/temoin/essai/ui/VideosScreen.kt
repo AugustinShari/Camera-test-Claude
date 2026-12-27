@@ -52,9 +52,9 @@ class VideoActions(
     val picture: suspend (Video) -> Bitmap? = { null },
 )
 
-/** Retrouver ses vidéos. [videos] null : lecture en cours. */
+/** Retrouver ses vidéos. [videos] null : lecture en cours. [waitsWifi] : la haute qualité attend un Wi-Fi. */
 @Composable
-fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
+fun VideosScreen(videos: List<Video>?, waitsWifi: Boolean, actions: VideoActions) {
     var asking by remember(videos) { mutableStateOf<List<Video>?>(null) }
     asking?.let { chosen ->
         BackHandler { asking = null }
@@ -69,7 +69,7 @@ fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(videos.orEmpty(), key = { it.take }) { v ->
-                VideoCard(v, v.take == open, { open = v.take }, { asking = listOf(v) }, actions)
+                VideoCard(v, v.take == open, { open = v.take }, { asking = listOf(v) }, waitsWifi, actions)
             }
             if (!videos.isNullOrEmpty()) item {
                 SecondButton(stringResource(R.string.delete_all), Modifier.fillMaxWidth()) { asking = videos }
@@ -80,7 +80,7 @@ fun VideosScreen(videos: List<Video>?, actions: VideoActions) {
 
 @Composable
 private fun VideoCard(
-    video: Video, open: Boolean, onOpen: () -> Unit, onDelete: () -> Unit, actions: VideoActions,
+    video: Video, open: Boolean, onOpen: () -> Unit, onDelete: () -> Unit, waitsWifi: Boolean, actions: VideoActions,
 ) = Column(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Colors.Panel)
         .clickable(enabled = !open, onClick = onOpen).padding(16.dp),
@@ -91,7 +91,7 @@ private fun VideoCard(
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             Text(DATE.format(video.at), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(clockText(video.durationMs), color = Colors.Mute, fontSize = 16.sp)
-            Where(video.where)
+            Where(video.where, waitsWifi)
         }
         if (!open) Icon(Icons.Next, null, Modifier.size(22.dp), Colors.Mute)
     }
@@ -108,12 +108,12 @@ private fun VideoCard(
 }
 
 @Composable
-private fun Where(where: Whereabouts) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Where(where: Whereabouts, waitsWifi: Boolean) = Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     val safe = where == Whereabouts.SAFE || where == Whereabouts.LIGHT
     val color = if (safe) Colors.Good else Colors.Wait
     val text = when (where) {
         Whereabouts.SAFE -> R.string.video_safe
-        Whereabouts.LIGHT -> R.string.video_light
+        Whereabouts.LIGHT -> if (waitsWifi) R.string.video_light else R.string.video_light_next
         Whereabouts.WAITING -> R.string.video_waiting
         Whereabouts.PHONE_ONLY -> R.string.video_here
     }

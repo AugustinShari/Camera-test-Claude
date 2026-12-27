@@ -152,6 +152,35 @@ class StageTwoTest {
         Thread.sleep(120_000)
     }
 
+    /** Réglages, « Dehors, en 4G ou 5G » : fait ces choix à l'écran, puis revient filmer. */
+    @Test fun choose() {
+        phone.need(By.text("Réglages")).click()
+        phone.reach(By.text("Choisir ce qui part")).click()
+        for (option in checkNotNull(args.getString("choix")).split(";")) {
+            phone.reach(By.text(option)).click()
+            Thread.sleep(500)
+        }
+        phone.photo("22-choix")
+        phone.need(By.desc("Retour")).click()
+        phone.need(By.text("Mon ordinateur"))
+        phone.need(By.desc("Retour")).click()
+        phone.need(By.desc("Filmer"))
+    }
+
+    /** Décision D17 : tout arrive dehors, sans jamais retrouver de Wi-Fi. */
+    @Test fun everythingArrivesOutside() {
+        choose()
+        film()
+        Thread.sleep(8_000)
+        phone.ask("PENDANT LA PRISE")
+        Thread.sleep(4_000)
+        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.need(By.text("Dernière vidéo : à l'abri"), 120_000)
+        phone.photo("23-tout-dehors")
+        phone.need(By.text("Mes vidéos")).click()
+        phone.need(By.text("À l'abri sur mon ordinateur"))
+    }
+
     /** Étape 4 : plus de Wi-Fi. La copie légère arrive pendant la prise, et la haute qualité attend. */
     private fun filmInTheStreet() {
         film()

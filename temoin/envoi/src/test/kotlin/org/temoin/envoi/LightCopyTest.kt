@@ -15,11 +15,15 @@ import java.io.File
 class LightCopyTest {
     @get:Rule val tmp = TemporaryFolder()
     private var clock = 1_000_000L
-    private var mobile = false
+    private var allowed = Allowed.ALL
+    /** Dans la rue, avec le choix d'origine : la haute qualité attend le Wi-Fi. */
+    private var mobile
+        get() = allowed != Allowed.ALL
+        set(on) { allowed = if (on) Allowed.LIGHT_ONLY else Allowed.ALL }
     private val journal = object : Journal {
         override fun note(topic: String, text: String, error: Throwable?) = Unit
     }
-    private val outbox by lazy { Outbox(tmp.root, "pc", journal, { mobile }) { clock } }
+    private val outbox by lazy { Outbox(tmp.root, "pc", journal, { allowed }) { clock } }
     private val take = "2026-12-26_10-00-00_abcdefgh"
     private val dir by lazy { File(tmp.root, take) }
     private val lightDir by lazy { File(dir, Names.LIGHT_DIR).apply { mkdirs() } }
@@ -93,6 +97,31 @@ class LightCopyTest {
         mobile = false
         assertEquals("H1 H2 H3", sent())
         assertEquals(1, last[Arrival.WHOLE])
+    }
+
+    /** Choix « puis haute qualité » (D17) : la copie légère a tout le réseau pendant la prise, la suite part après. */
+    @Test fun onMobileDataTheFullQualityCanFollowTheTake() {
+        allowed = Allowed.LIGHT_FIRST
+        film(0..3)
+        follow()
+        assertEquals("pendant la prise, elle seule", "h l L1 L2", sent())
+        film(4..5)
+        finish()
+        assertEquals("la prise finie, tout part, sans Wi-Fi", "l L3 h H1 H2 H3", sent())
+        assertEquals("à l'abri en copie légère d'abord", 1, last[Arrival.LIGHT])
+        assertEquals(1, last[Arrival.WHOLE])
+    }
+
+    /** Une prise faite avant de changer d'avis : la haute qualité qui attendait le Wi-Fi part aussitôt. */
+    @Test fun changingOnesMindFreesWhatWaited() {
+        mobile = true
+        film(0..3)
+        finish()
+        assertEquals("l L1 L2 h", sent())
+        assertEquals("", sent())
+        allowed = Allowed.LIGHT_FIRST
+        assertEquals("H1 H2", sent())
+        assertTrue(Receipts.whole(dir))
     }
 
     /** Copie légère arrêtée en route : ce qu'elle ne montre pas part en haute qualité, même en données mobiles. */
@@ -199,7 +228,9 @@ class LightCopyTest {
             }
             var asked = 0
             var flips = Int.MAX_VALUE
-            val box = Outbox(tmp.root, "pc", journal, { ++asked <= flips }) { clock }
+            val box = Outbox(tmp.root, "pc", journal, {
+                if (++asked <= flips) Allowed.LIGHT_ONLY else Allowed.ALL
+            }) { clock }
             repeat(3) { box.answered(box.next()!!, Answer.Kept) }
             asked = 0
             flips = turn // compté pour les premières questions, gratuit ensuite
@@ -215,7 +246,7 @@ class LightCopyTest {
         film(0..3)
         finish()
         assertEquals("l L1 L2 h", sent())
-        val later = Outbox(tmp.root, "pc", journal, { mobile }) { clock }
+        val later = Outbox(tmp.root, "pc", journal, { allowed }) { clock }
         assertEquals(null, later.next())
         assertEquals(null, later.next())
         mobile = false
@@ -246,7 +277,7 @@ class LightCopyTest {
         assertTrue("$ms ms par recherche", ms < 500)
     }
 
-    /** « Renvoyer » pèse autant que la vidéo entière : jamais en données mobiles. */
+    /** « Renvoyer » pèse autant que la vidéo entière : en données mobiles, seulement si la personne l'a choisi. */
     @Test fun sendingAgainWaitsForWifi() {
         film(0..1)
         finish()
@@ -257,7 +288,9 @@ class LightCopyTest {
         mobile = true
         assertTrue(outbox.again(take, "Témoin"))
         assertEquals(null, outbox.next())
-        mobile = false
-        assertEquals(Manifest.NAME, outbox.next()?.name)
+        for (free in listOf(Allowed.LIGHT_FIRST, Allowed.ALL)) {
+            allowed = free
+            assertEquals("$free", Manifest.NAME, outbox.next()?.name)
+        }
     }
 }

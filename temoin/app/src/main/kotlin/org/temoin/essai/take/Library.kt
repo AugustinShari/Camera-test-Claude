@@ -36,12 +36,12 @@ class Library(
 
     /**
      * Prépare une prise : le dossier des morceaux et leur liste encore vide, puis les mêmes pour la copie légère. Sans
-     * ordinateur relié elle ne servirait à personne : null, et la batterie est épargnée.
+     * ordinateur relié elle ne servirait à personne : null, et la batterie est épargnée. [light] : la personne en veut.
      */
-    fun create(take: String): Pair<Manifest, Manifest?> {
+    fun create(take: String, light: Boolean): Pair<Manifest, Manifest?> {
         val dir = folder(take)
         pieces(dir).mkdirs()
-        val small = light(dir).takeIf { linked() && it.mkdirs() } // avant la liste de la prise, qui l'annonce
+        val small = light(dir).takeIf { light && linked() && it.mkdirs() } // avant la liste de la prise, qui l'annonce
         return Manifest.begin(dir, app, journal) to small?.let { Manifest.begin(it, app, journal) }
     }
 
@@ -119,11 +119,11 @@ class Library(
     }
 
     /**
-     * Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. [metered] :
-     * ne compter que ce qui peut partir sur les données mobiles.
+     * Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite.
+     * [withoutWifi] : ne pas compter la haute qualité qui attend un Wi-Fi.
      */
-    fun waiting(metered: Boolean = false): Boolean =
-        linked() && takes().any { toSend(it) && !(metered && needsWifi(it)) }
+    fun waiting(withoutWifi: Boolean = false): Boolean =
+        linked() && takes().any { toSend(it) && !(withoutWifi && needsWifi(it)) }
 
     private fun needsWifi(take: File) = light(take.name) || Receipts.again(take)
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -67,6 +68,7 @@ class TakeController(
     private var watch: Job? = null
 
     init {
+        scope.launch { sending.choice.drop(1).collect { planCatchUp() } } // le réveil n'attend plus la même chose
         scope.launch {
             library.recover { current?.name }
             sending.poke()
@@ -86,7 +88,7 @@ class TakeController(
             sending.state.map { it.light }.distinctUntilChanged().collect { takes ->
                 flow.first { !it.busy } // la fin de la liste arrive avant que la vidéo ne soit assemblée
                 // En Wi-Fi la suite arrive déjà : les réveils prévus au départ suffisent.
-                if (takes.isNotEmpty() && sending.state.value.metered) planCatchUp(soon = true)
+                if (takes.isNotEmpty() && sending.state.value.waitsWifi) planCatchUp(soon = true)
             }
         }
     }
@@ -135,12 +137,15 @@ class TakeController(
                     val take = library.folder(c.name)
                     // Dès le départ : téléphone éteint d'un coup, Android saura qu'il reste quelque chose à envoyer.
                     if (sending.linked) CatchUpJob.planForTake(context, diagnostics)
-                    val (list, lightList) = library.create(c.name)
+                    val choice = sending.choice.value
+                    diagnostics.note("prise", "en 4G ou 5G : $choice")
+                    val width = choice.lightWidth
+                    val (list, lightList) = library.create(c.name, light = width != null)
                     val light = lightList?.let { Listing(scope, it, sending, diagnostics) }
                     val listing = Listing(scope, list, sending, diagnostics) { sending.follow(take, list, lightList) }
                     c.listing = listing
                     c.light = light
-                    val small = light?.let { LightOutput(library.light(take), it::add, it::end) }
+                    val small = light?.let { LightOutput(library.light(take), checkNotNull(width), it::add, it::end) }
                     recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed(), small) {
                         c.pieces += it
                         listing.add(it)
@@ -225,7 +230,7 @@ class TakeController(
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
     suspend fun catchUp(): Boolean {
         flow.first { !it.busy }
-        return sending.finishAll { library.waiting(sending.state.value.metered) }
+        return sending.finishAll { library.waiting(sending.state.value.waitsWifi) }
     }
 
     /**
@@ -241,7 +246,7 @@ class TakeController(
         val last = if (library.waiting()) library.lastWaiting() else null
         if (last == null) return CatchUpJob.cancelAll(context)
         val recent = last.isAfter(LocalDateTime.now().minusHours(2))
-        val wifi = !library.waiting(metered = true)
+        val wifi = sending.choice.value.waitsWifi && !library.waiting(withoutWifi = true)
         if (soon && wifi) CatchUpJob.planForWifi(context, diagnostics)
         CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS, wifi)
     }

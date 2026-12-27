@@ -8,8 +8,8 @@ import java.io.File
 /**
  * Une prise vue par l'envoi : sa vidéo en haute qualité, sa copie légère s'il y en a une, et ce que l'ordinateur en a
  * confirmé. En Wi-Fi, la haute qualité part devant tant qu'elle suit la prise ; dès qu'elle prend du retard, la copie
- * légère la double. [metered] : sur les données mobiles, la haute qualité attend le Wi-Fi si la copie légère montre la
- * même chose ; ce qu'elle ne montre pas part quand même, pour ne rien risquer de perdre.
+ * légère la double. Sur les données mobiles ([Allowed]), la haute qualité attend le Wi-Fi, ou seulement la fin de la
+ * prise, si la copie légère montre la même chose ; ce qu'elle ne montre pas part quand même, pour ne rien perdre.
  */
 internal class Shipment(
     private val dir: File, val list: Manifest, light: Manifest?, private val receipts: Receipts,
@@ -33,8 +33,8 @@ internal class Shipment(
     fun safeUntilUs(): Long = cover.safeUntilUs()
 
     /** Ce qui peut partir, dans l'ordre. */
-    private fun waiting(metered: Boolean): Sequence<Parcel> {
-        if (again.exists()) return if (metered) emptySequence() else wholeAgain()
+    private fun waiting(allowed: Allowed): Sequence<Parcel> {
+        if (again.exists()) return if (allowed == Allowed.LIGHT_ONLY) emptySequence() else wholeAgain()
         val pieces = high.unsent(dir)
         // Vidéo gardée ici, morceaux déjà supprimés : sa liste seule ne servirait à rien.
         if (list.pieces().isEmpty() || high.sure == 0 && pieces.none { it.second.exists() }) return emptySequence()
@@ -44,14 +44,16 @@ internal class Shipment(
                 yieldAll(heavy(pieces) { false })
                 return@sequence
             }
-            val follows = !metered && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
+            val follows = allowed == Allowed.ALL && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
             if (!list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
             if (follows) yieldAll(heavy(pieces) { false })
             light.dueList()?.let { yield(listParcel(light, it)) }
             for ((_, f) in light.unsent(dir)) if (f.exists()) yield(parcel(light.path(f.name), Content.of(f)))
             // La fin de la prise s'annonce après la copie légère : arrivée ensuite, l'ordinateur s'en méfierait.
             if (list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
-            if (!follows) yieldAll(heavy(pieces, if (metered) cover.byLight() else { _ -> false }))
+            // Pendant la prise, la copie légère a tout le réseau : c'est elle qui met les dernières secondes à l'abri.
+            val waits = allowed == Allowed.LIGHT_ONLY || allowed == Allowed.LIGHT_FIRST && !list.finished
+            if (!follows) yieldAll(heavy(pieces, if (waits) cover.byLight() else { _ -> false }))
         }
     }
 
@@ -80,8 +82,8 @@ internal class Shipment(
         cover.restart()
     }
 
-    fun next(metered: Boolean): Parcel? = waiting(metered).firstOrNull { aside.ready(it.path) }
-        ?: waiting(metered).firstOrNull { aside.onlyStumbled(it.path) }
+    fun next(allowed: Allowed): Parcel? = waiting(allowed).firstOrNull { aside.ready(it.path) }
+        ?: waiting(allowed).firstOrNull { aside.onlyStumbled(it.path) }
 
     private fun parcel(path: String, content: Content, receipt: String = path, heavy: Boolean = false) =
         Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy)

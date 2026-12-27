@@ -21,6 +21,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
+import org.temoin.essai.send.Mobile
+import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.Failure
@@ -35,6 +37,7 @@ import org.temoin.essai.ui.PermissionScreen
 import org.temoin.essai.ui.ScanScreen
 import org.temoin.essai.ui.Seen
 import org.temoin.essai.ui.SettingsActions
+import org.temoin.essai.ui.MobileScreen
 import org.temoin.essai.ui.SettingsScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
@@ -86,17 +89,23 @@ class ScreensTest(private val sense: String, private val size: String) {
             Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
             Video("a", at.minusHours(30), File("a"), 3_700_000),
         )
-        VideosScreen(videos, VideoActions())
+        VideosScreen(videos, true, VideoActions())
     }
     private fun settings(name: String, shelter: Shelter, outside: Outside? = null) = show(name) {
-        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, SettingsActions())
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), SettingsActions())
     }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
     @Test fun outsideScan() = settings("14-dehors-code", Shelter(Link.GOOD), Outside.COMPUTER_WITHOUT)
     @Test fun outsideReady() = settings("14-dehors-pret", Shelter(Link.GOOD), Outside.READY)
+    private fun mobile(name: String, choice: MobileChoice) = show(name) { MobileScreen(choice, {}, {}) }
+    @Test fun mobileLight() = mobile("15-mobile-legere", MobileChoice())
+    @Test fun mobileBoth() = mobile("15-mobile-les-deux", MobileChoice(Mobile.BOTH, hd = false))
+    @Test fun mobileHigh() = mobile("15-mobile-haute", MobileChoice(Mobile.HIGH))
+    @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
+        Shelter(Link.GOOD, take = "a", light = setOf("a")))
     @Test fun arrivedLight() = film("6-copie-legere", TakeState.Done("a"),
-        Shelter(Link.GOOD, take = "a", metered = true, light = setOf("a")))
+        Shelter(Link.GOOD, take = "a", waitsWifi = true, light = setOf("a")))
     @Test fun settingsNone() = settings("9-reglages-sans", Shelter(null))
     @Test fun settingsGood() = settings("9-reglages-relie", Shelter(Link.GOOD))
     @Test fun settingsSilent() = settings("9-reglages-muet", Shelter(Link.SILENT))

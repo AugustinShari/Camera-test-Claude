@@ -14,17 +14,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
+import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
 
-/** « Dehors, en 4G ou 5G » : une phrase, et la seule chose à faire maintenant. */
+/** « Dehors, en 4G ou 5G » : une phrase, la seule chose à faire maintenant, et ce qui partira. */
 @Composable
-fun OutsideCard(outside: Outside, onTailscale: () -> Unit, onScan: () -> Unit) = Panel {
+fun OutsideCard(
+    outside: Outside, choice: MobileChoice, onTailscale: () -> Unit, onScan: () -> Unit, onChoose: () -> Unit,
+) = Panel {
     Text(stringResource(R.string.outside), fontSize = 19.sp, fontWeight = FontWeight.Bold)
     val text = when (outside) {
         Outside.NOT_INSTALLED -> R.string.outside_install_text
         Outside.OFF -> R.string.outside_off_text
         Outside.COMPUTER_WITHOUT -> R.string.outside_scan_text
-        Outside.READY -> R.string.outside_ready_text
+        Outside.READY -> summary(choice)
     }
     if (outside == Outside.READY) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -41,4 +44,5 @@ fun OutsideCard(outside: Outside, onTailscale: () -> Unit, onScan: () -> Unit) =
         Outside.COMPUTER_WITHOUT -> SecondButton(stringResource(R.string.outside_scan), wide, onScan)
         Outside.READY -> Unit
     }
+    SecondButton(stringResource(R.string.mobile_open), wide, onChoose)
 }

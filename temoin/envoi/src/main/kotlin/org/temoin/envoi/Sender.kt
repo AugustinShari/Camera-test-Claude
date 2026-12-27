@@ -123,8 +123,9 @@ class Sender(
     fun poke() { wake.trySend(Unit) }
 
     /**
-     * [metered] : le téléphone passe sur ses données mobiles. Avec Tailscale, la connexion survit au changement : un
-     * gros envoi commencé en Wi-Fi continuerait sur le forfait. Il s'arrête, et la suite est choisie à nouveau.
+     * [metered] : le téléphone passe sur ses données mobiles, où tout n'a pas le droit de partir. Avec Tailscale, la
+     * connexion survit au changement : un gros envoi commencé en Wi-Fi continuerait sur le forfait. Il s'arrête, et la
+     * suite est choisie à nouveau.
      */
     fun networkChanged(metered: Boolean = false) {
         if (metered) underway?.takeIf { it.first.heavy }?.second?.cancel()

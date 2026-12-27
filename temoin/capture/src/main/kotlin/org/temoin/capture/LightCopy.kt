@@ -6,8 +6,11 @@ import org.temoin.media.Piece
 import org.temoin.media.SegmentMuxer
 import java.io.File
 
-/** Où vont les morceaux de la copie légère, et la fin de celle-ci : prise finie, ou copie abandonnée en route. */
-class LightOutput(val folder: File, val onPiece: (Piece) -> Unit, val onEnd: () -> Unit)
+/**
+ * Où vont les morceaux de la copie légère, et la fin de celle-ci : prise finie, ou copie abandonnée en route. [width] :
+ * largeur voulue de l'image.
+ */
+class LightOutput(val folder: File, val width: Int, val onPiece: (Piece) -> Unit, val onEnd: () -> Unit)
 
 /**
  * La copie légère d'une prise : petite image, tirée de la vraie vidéo ([source]), même son. Elle suffit à mettre la
@@ -15,10 +18,11 @@ class LightOutput(val folder: File, val onPiece: (Piece) -> Unit, val onEnd: () 
  * vraie vidéo : la haute qualité part alors à sa place.
  */
 internal class LightCopy(
-    from: Size, private val muxer: SegmentMuxer, journal: Journal, private val onEnd: () -> Unit, onDead: () -> Unit,
+    from: Size, most: Int, private val muxer: SegmentMuxer, journal: Journal, private val onEnd: () -> Unit,
+    onDead: () -> Unit,
 ) {
     private val frames = FrameCount()
-    private val size = Size(width(from.width), height(from.width, from.height))
+    private val size = Size(width(from.width, most), height(from.width, from.height, most))
     private val encoder = VideoEncoder(size, muxer, null, frames, journal, {}, { onDead() }, light = true)
 
     /** Arrêtée d'elle-même. Déclaré avant l'image, dont le fil peut échouer aussitôt. */
@@ -63,13 +67,12 @@ internal class LightCopy(
     companion object {
         /** Un morceau dure deux secondes, et attend parfois son son trois de plus. */
         private const val STUCK_NS = 10_000_000_000L
-        private const val WIDTH = 640
 
-        /** 640 points de large au plus : environ 0,8 Mbit/s avec le son, huit fois moins que la haute qualité. */
-        fun width(full: Int) = minOf(WIDTH, full) and -2
+        /** [most] points de large au plus. Avec le son : environ 0,8 Mbit/s pour 640, 2,9 pour 1280. */
+        fun width(full: Int, most: Int) = minOf(most, full) and -2
 
         /** Mêmes proportions que la vraie vidéo. Les encodeurs veulent un nombre pair. */
-        fun height(fullWidth: Int, fullHeight: Int) = width(fullWidth) * fullHeight / fullWidth and -2
+        fun height(fullWidth: Int, fullHeight: Int, most: Int) = width(fullWidth, most) * fullHeight / fullWidth and -2
     }
 }
 

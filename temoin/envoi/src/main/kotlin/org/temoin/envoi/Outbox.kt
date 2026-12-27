@@ -15,12 +15,12 @@ class Parcel internal constructor(
 enum class Arrival { NONE, LIGHT, WHOLE }
 
 /**
- * Tout ce qui attend de partir vers un ordinateur. La prise en cours passe seule ; puis les autres. [metered] : données
- * mobiles, où la haute qualité attend si la copie légère la remplace.
+ * Tout ce qui attend de partir vers un ordinateur. La prise en cours passe seule ; puis les autres. [allowed] : sur les
+ * données mobiles, la haute qualité attend si la copie légère la remplace, sauf autre choix de la personne.
  */
 class Outbox(
     private val root: File, private val computer: String, private val journal: Journal,
-    private val metered: () -> Boolean = { false }, private val now: () -> Long = System::currentTimeMillis,
+    private val allowed: () -> Allowed = { Allowed.ALL }, private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val aside = SetAside(now)
     private val known = HashMap<String, Shipment>()
@@ -53,12 +53,12 @@ class Outbox(
 
     @Synchronized
     fun next(): Parcel? {
-        val metered = metered() // une seule fois : le réseau peut changer pendant la recherche
-        followed?.let { (_, s) -> if (!s.list.finished) return s.next(metered) }
+        val allowed = allowed() // une seule fois : le réseau peut changer pendant la recherche
+        followed?.let { (_, s) -> if (!s.list.finished) return s.next(allowed) }
         for (take in takes()) {
             val s = known[take.name] ?: load(take) ?: continue
             known[take.name] = s
-            s.next(metered)?.let { return it }
+            s.next(allowed)?.let { return it }
             if (!s.unfinished()) {
                 settled += take.name
                 known -= take.name

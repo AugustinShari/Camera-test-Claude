@@ -20,7 +20,8 @@ class OutboxTest {
     private val journal = object : Journal {
         override fun note(topic: String, text: String, error: Throwable?) = Unit
     }
-    private val outbox by lazy { Outbox(tmp.root, "pc", journal, { mobile }) { clock } }
+    private fun allowed() = if (mobile) Allowed.LIGHT_ONLY else Allowed.ALL
+    private val outbox by lazy { Outbox(tmp.root, "pc", journal, ::allowed) { clock } }
 
     private inner class Film(name: String) {
         val dir = File(tmp.root, name).apply { File(this, Names.PIECES_DIR).mkdirs() }
@@ -141,7 +142,7 @@ class OutboxTest {
     @Test fun aReplacedComputerReceivesEverything() {
         follow(1).list.finish()
         assertEquals(listOf(list, seg(1), null), List(3) { step() })
-        val other = Outbox(tmp.root, "autre", journal, { mobile }) { clock }
+        val other = Outbox(tmp.root, "autre", journal, ::allowed) { clock }
         assertEquals(list, other.next()!!.name)
     }
 }

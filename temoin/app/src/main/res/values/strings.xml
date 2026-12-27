@@ -29,6 +29,7 @@
     <string name="done">Dernière vidéo : gardée sur ce téléphone</string>
     <string name="done_safe">Dernière vidéo : à l\'abri</string>
     <string name="done_light">Dernière vidéo : à l\'abri en copie légère. La haute qualité partira en Wi-Fi.</string>
+    <string name="done_light_next">Dernière vidéo : à l\'abri en copie légère. La haute qualité suit.</string>
     <string name="done_sending">Dernière vidéo : envoi en cours, gardez le téléphone allumé</string>
     <string name="done_later">Dernière vidéo : gardée sur ce téléphone, l\'envoi reprendra</string>
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
@@ -53,6 +54,7 @@
     <string name="videos_none">Aucune vidéo pour l\'instant.</string>
     <string name="video_safe">À l\'abri sur mon ordinateur</string>
     <string name="video_light">À l\'abri en copie légère, la suite en Wi-Fi</string>
+    <string name="video_light_next">À l\'abri en copie légère, la suite part toute seule</string>
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <plurals name="missing">
@@ -126,7 +128,20 @@
     <string name="outside_scan_text">Installez Tailscale sur l\'ordinateur, avec le même compte. Puis lisez à nouveau son code.</string>
     <string name="outside_scan">Lire le code de l\'ordinateur</string>
     <string name="outside_ready">Prêt pour dehors</string>
-    <string name="outside_ready_text">Une copie légère part pendant la vidéo. La haute qualité suit en Wi-Fi.</string>
+    <string name="outside_ready_light">Une copie légère part pendant la vidéo. La haute qualité suit en Wi-Fi.</string>
+    <string name="outside_ready_both">Une copie légère part pendant la vidéo. La haute qualité suit aussitôt, sans Wi-Fi.</string>
+    <string name="outside_ready_high">La haute qualité part pendant la vidéo, sans copie légère.</string>
+    <string name="mobile_open">Choisir ce qui part</string>
+    <string name="mobile_what">Ce qui part</string>
+    <string name="mobile_light">Copie légère, puis haute qualité en Wi-Fi</string>
+    <string name="mobile_both">Copie légère, puis haute qualité sans attendre le Wi-Fi</string>
+    <string name="mobile_high">Haute qualité seulement</string>
+    <string name="mobile_cost">Environ %1$d Mo par minute</string>
+    <string name="mobile_high_cost">Environ %1$d Mo par minute. Si le réseau est lent, moins de secondes sont à l\'abri.</string>
+    <string name="mobile_size">Taille de la copie légère</string>
+    <string name="mobile_hd">HD (720p)</string>
+    <string name="mobile_small">Petite (360p)</string>
+    <string name="mobile_small_text">Pour un réseau lent ou un petit forfait.</string>
     <string name="scan_text">Ouvrez Témoin sur l\'ordinateur, puis visez le carré affiché.</string>
     <string name="scan_wrong">Ce carré n\'est pas celui de Témoin.</string>
     <string name="scan_failed">La caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
