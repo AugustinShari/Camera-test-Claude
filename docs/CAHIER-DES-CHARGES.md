@@ -32,7 +32,7 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 | F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; code oublié : l'empreinte digitale permet toujours d'arrêter |
 | F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
-Par défaut : 1080p, 30 images par seconde, envoi par morceaux de 2 secondes, copie légère toujours active. La V1 ne propose pas d'autre qualité.
+Par défaut : 1080p, 30 images par seconde, envoi par morceaux de 2 secondes, copie légère en 720p. La vidéo du téléphone n'a pas d'autre qualité ; seul ce qui part en 4G ou 5G se choisit (D17).
 
 ## 4. Ce que la V1 ne fait pas
 
@@ -56,9 +56,9 @@ La phrase d'état, pendant la prise, est l'une de celles-ci :
 Un incident de caméra ou de son passe devant. Sans micro : « Sans son, à l'abri jusqu'à 01:12 ».
 
 Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ».
-Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes. En 4G ou 5G : « Dernière vidéo : à l'abri en copie légère. La haute qualité partira en Wi-Fi. »
+Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes. En 4G ou 5G : « Dernière vidéo : à l'abri en copie légère. La haute qualité partira en Wi-Fi. », ou « La haute qualité suit. » si elle n'attend pas.
 
-**Dehors, en 4G ou 5G**, dans Réglages : une phrase et une seule chose à faire à la fois. Installer Tailscale, l'ouvrir, lire à nouveau le code de l'ordinateur, puis « Prêt pour dehors ».
+**Dehors, en 4G ou 5G**, dans Réglages : une phrase et une seule chose à faire à la fois. Installer Tailscale, l'ouvrir, lire à nouveau le code de l'ordinateur, puis « Prêt pour dehors ». « Choisir ce qui part » ouvre un écran à part : trois choix, la taille de la copie légère, et ce que coûte une minute de vidéo (D17).
 
 **Supprimer une vidéo** (décision D15). L'application dit où est l'autre copie, ou « C'est la seule copie », puis demande toujours l'empreinte ou le code du téléphone.
 Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.
@@ -130,6 +130,7 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D14 | Quand Témoin peut-il tourner sans être ouvert ? | **Seulement s'il reste une vidéo à envoyer** (demande du 25/12/2026, pour la batterie). Sinon, ni activité ni réseau. S'il en reste une : tous les quarts d'heure pendant 2 heures, puis toutes les heures, 30 secondes au plus si l'ordinateur ne répond pas |
 | D15 | Comment supprimer une vidéo ? (dix réponses du 25/12/2026 ; remplace D13) | **Téléphone :** confirmation qui dit où est l'autre copie, puis empreinte **toujours**, ou code du téléphone ; aucune trace dans « Mes vidéos ». « Tout supprimer » propose « celles à l'abri » ou « absolument toutes », avec le nombre de copies uniques. **Ordinateur :** sélection ou tout, une case à cocher, puis Corbeille de Windows ; avertissement rouge si c'est la seule copie connue. Le téléphone l'apprend **à l'ouverture**, par une notification, et propose « Renvoyer » |
 | D16 | Comment prévenir le téléphone à tout moment sans user la batterie ? (demande du 26/12/2026 ; remplace « à l'ouverture » de D15) | Par le canal de notification que Google garde déjà ouvert sur le téléphone : Témoin ne tourne pas et n'est réveillé que s'il y a quelque chose à dire. Message **chiffré de bout en bout**, sans nom de vidéo ; Google voit seulement qu'un message passe, et quand. Ni compte, ni clé, ni prix. Écartés : regarder tous les quarts d'heure (lent, réveils inutiles), rester à l'écoute (batterie). Sans les services Google : à l'ouverture, comme avant |
+| D17 | Que laisser partir en 4G ou 5G ? (demande du 27/12/2026) | Au choix, dans Réglages : **copie légère, puis haute qualité en Wi-Fi** (au départ, le moins cher) ; copie légère, puis haute qualité sans attendre le Wi-Fi ; haute qualité seulement, sans copie légère. Dans le deuxième cas, la haute qualité part **quand la prise est finie** : pendant qu'on filme, tout le réseau va à la copie légère, qui met les dernières secondes à l'abri. Copie légère en **720p** au départ, ou 360p. L'écran dit le prix d'une minute. En Wi-Fi, rien ne change |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 

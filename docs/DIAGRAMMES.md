@@ -26,7 +26,7 @@ flowchart TB
     subgraph TRAJET["🔒 Le trajet, toujours chiffré"]
         direction LR
         maison["<b>À la maison</b><br/>par le Wi-Fi<br/>F6 · étape 2"]
-        dehors["<b>Dans la rue</b><br/>4G ou 5G, avec Tailscale<br/>copie légère d'abord<br/>F8 · étape 4"]
+        dehors["<b>Dans la rue</b><br/>4G ou 5G, avec Tailscale<br/>copie légère d'abord,<br/>ou haute qualité : au choix<br/>F8 · étape 4"]
     end
 
     subgraph PC["💻 Sur l'ordinateur Windows"]

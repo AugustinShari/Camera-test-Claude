@@ -129,6 +129,17 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 - Bon pendant ce même essai : ordinateur joint par Tailscale en 4G en 0,2 s, réseau « compté » reconnu derrière Tailscale.
 - Correction : la petite image est tirée de la vidéo déjà encodée, à part. La caméra retrouve le réglage de l'étape 3 bis, et une panne de la copie légère ne peut plus empêcher de filmer.
 
+**Essai réel n° 2, le 27/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 4, essai 2 », ordinateur 1.5.0) : **bon**, diagnostic du téléphone lu et récit de la personne
+- Trois prises, aucune image perdue après la première seconde : 6 s et 25 s chez soi (la seconde avec la caméra avant, écran éteint au milieu), 18 s dehors. La consigne était d'une minute : à refaire plus long.
+- Dehors, en 4G avec Tailscale : copie légère envoyée pendant la prise, complète 1,3 s après l'arrêt, rien de la haute qualité. Au retour, Wi-Fi rallumé et Tailscale toujours actif : 16,5 Mo de haute qualité en une seconde environ.
+- La copie légère coûte 1 ms par image au téléphone, sans aucun retard.
+- À surveiller : le débit mesuré en 4G à travers Tailscale est d'environ 1 à 1,5 Mbit/s, attentes comprises. C'est assez pour la petite copie (0,8) ; **rien ne prouve encore que la HD (2,9) ou la haute qualité (7,4) suivent la prise**.
+- Pas donnés : pourcentages de batterie de Tailscale et de « Témoin essai ».
+- Demande de la personne, avant l'étape 5 : choisir ce qui part en 4G ou 5G, et une copie légère au moins en HD. Faite dans l'étape 4 (décision D17), puisqu'elle porte sur la rue.
+
+**Essai de la version « étape 4, essai 3 » :** dehors, Wi-Fi coupé, une minute avec chaque choix.
+**Validé si :** chaque choix fait ce qu'il dit, sans Wi-Fi pour les deux derniers.
+
 ### Étape 5 : « Je filme en un geste, téléphone verrouillé »
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.

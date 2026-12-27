@@ -22,7 +22,7 @@
 Temoin/<prise>/manifest.json                    la liste des morceaux
 Temoin/<prise>/morceaux/seg_000001.mp4          deux secondes de vidéo, lisibles seules
 Temoin/<prise>/version-legere/manifest.json     la même chose pour la copie légère : sa liste,
-Temoin/<prise>/version-legere/seg_000001.mp4    et ses morceaux à côté (640 points de large, même son)
+Temoin/<prise>/version-legere/seg_000001.mp4    et ses morceaux à côté (1280 ou 640 points de large, même son)
 Temoin/test-connexion.txt                       l'essai du bouton « Vérifier »
 ```
 `<prise>` : `AAAA-MM-JJ_HH-MM-SS_` puis 4 à 16 lettres minuscules ou chiffres. Tout autre nom est refusé (403). Toujours en chiffres 0-9.
@@ -54,7 +54,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 ## 5. Dans quel ordre
 1. La liste, si elle est en retard : tout de suite au début ; pendant la prise, au plus toutes les 4 secondes, puis de moins en moins souvent quand elle grossit (5 ko par seconde en moyenne).
 2. **En Wi-Fi, la haute qualité part devant tant qu'elle suit la prise** : téléphone coupé net, c'est elle que l'ordinateur a jusqu'au bout. Plus de deux morceaux de retard : la copie légère la double.
-3. **Réseau compté (données mobiles) : la copie légère seule.** La haute qualité attend un réseau qui ne l'est pas, si la copie légère montre la même chose ou va la montrer dans les six secondes. Ce qu'elle ne montre pas part quand même. « Renvoyer » attend aussi. Un gros envoi commencé en Wi-Fi s'arrête en passant sur les données mobiles.
+3. **Réseau compté (données mobiles) : la copie légère seule.** La haute qualité attend un réseau qui ne l'est pas, si la copie légère montre la même chose ou va la montrer dans les six secondes. Ce qu'elle ne montre pas part quand même. « Renvoyer » attend aussi. Un gros envoi commencé en Wi-Fi s'arrête en passant sur les données mobiles. La personne peut en décider autrement (D17) : la haute qualité part dès la prise finie, ou bien elle seule, comme en Wi-Fi, et la copie légère n'est alors pas fabriquée.
 4. La liste **finie** part après la copie légère : l'ordinateur se méfie de ce qui arrive après la fin annoncée.
 5. Du plus ancien au plus récent. La prise en cours passe avant les autres. Un fichier refusé est mis de côté un moment, sans bloquer les suivants.
 
@@ -69,7 +69,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 ## 7. Ce que veut dire « à l'abri »
 - « À l'abri jusqu'à 01:12 » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
 - Un passage compte s'il est arrivé dans l'une des deux qualités. Une demi-seconde d'écart entre elles n'est pas un trou.
-- « À l'abri en copie légère » : la liste finie et toute la prise sont arrivées, mais une partie seulement en copie légère. Tout reste sur le téléphone, et la haute qualité partira en Wi-Fi.
+- « À l'abri en copie légère » : la liste finie et toute la prise sont arrivées, mais une partie seulement en copie légère. Tout reste sur le téléphone, et la haute qualité partira en Wi-Fi, ou aussitôt si la personne l'a choisi.
 - « À l'abri », pour une vidéo finie : tous les morceaux et la liste finie ont été confirmés. Alors seulement, les morceaux sont supprimés du téléphone ; la vidéo y reste.
 
 ## 8. Supprimer (logiciel d'ordinateur 1.4.0 et suivants)

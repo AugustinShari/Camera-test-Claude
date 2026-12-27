@@ -11,7 +11,7 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
 ## Prochaine action
-Étape 4 : reprendre au point 7. Ce qui a été fait avant :
+Étape 4 : reprendre au point 8. Ce qui a été fait avant :
 1. **Notification à tout moment** (`ECHANGE.md`, partie 9).
    - [x] Ordinateur : `WebPush` (chiffrement contrôlé avec l'exemple officiel de la RFC 8291), `Notices`, `Receiver`, `Assembler.vanished` (dossier supprimé à la main).
    - [x] Téléphone : `NoticeLine`, `NoticeService`, `Sender.noticed`. Bibliothèques UnifiedPush, sans compte Google.
@@ -31,8 +31,12 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Relecture par un agent, puis essais sur téléphones virtuels : deux défauts de plus trouvés et corrigés. Un encodeur fermé pendant l'écriture de sa dernière image faisait planter Témoin (danger présent depuis l'étape 1) ; un avis retardé par Google disait absente une vidéo tout juste renvoyée.
    - [x] Essais du 27/12/2026 sur Android 11 et 17 virtuels. Courts (`0103b81`) : 226 vérifications sur 226. Longs : envoi 166 sur 166, Wi-Fi coupé puis revenu six fois sur chacun, aucun plantage ; trois lignes ratées ailleurs, deux par la caméra avant virtuelle figée (défaut connu, ci-dessous) et une par une erreur de l'essai lui-même, corrigée puis réussie dix fois sur dix.
    - [x] Accord donné le 27/12/2026 pour cette seule version, signée et déposée. Publier sans changer le logiciel Windows : tâche « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
-   - [ ] **Attendre l'essai réel n° 2**, puis lire le diagnostic avant toute correction. À regarder dans le diagnostic : `caméra | liée : écran true, vidéo true`, `petite image | … dessin … retard` (temps de chaque étape), `caméra : N images annoncées`.
+   - [x] **Essai réel n° 2, le 27/12/2026 : bon** (`ETAPES.md`).
    Les téléphones virtuels donnent trois images sans se plaindre : **eux seuls ne prouvent rien sur la caméra du S25 Ultra.** La preuve est que le réglage de la caméra est redevenu celui de l'étape 3 bis.
+8. **Version « étape 4, essai 3 » (`versionCode` 8), ordinateur inchangé (1.5.0)** : choix de ce qui part en 4G ou 5G, copie légère en HD (D17, demande du 27/12/2026).
+   - [x] Écrit : `Allowed`, `Shipment` (envoi), `MobileChoice`, `MobileScreen` (application), `LightOutput.width`.
+   - [ ] Essais sur téléphones virtuels, dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi), et relecture par six agents.
+   - [ ] Demander l'accord, publier (`accord` coché, `ordinateur` non coché), attendre l'essai réel. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, et le retard de « à l'abri » en HD puis en haute qualité.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -41,7 +45,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Résultat de l'essai réel n° 2 de l'étape 4 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Rien pour l'instant. Après l'essai réel n° 3 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
