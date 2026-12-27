@@ -29,8 +29,8 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 7. **Version « étape 4, essai 2 » (`versionCode` 7), ordinateur inchangé (1.5.0).**
    - [x] La caméra ne donne plus que deux images (écran, vidéo), comme à l'étape 3 bis. La petite image est tirée de la vidéo encodée (`SmallImage`, `GlCopy`), dans un fil à part.
    - [x] Relecture par un agent, puis essais sur téléphones virtuels : deux défauts de plus trouvés et corrigés. Un encodeur fermé pendant l'écriture de sa dernière image faisait planter Témoin (danger présent depuis l'étape 1) ; un avis retardé par Google disait absente une vidéo tout juste renvoyée.
-   - [x] Essais du 27/12/2026 sur Android 11 et 17 virtuels. Courts (`0103b81`) : 226 vérifications sur 226. Longs : envoi 166 sur 166, Wi-Fi coupé puis revenu six fois sur chacun, aucun plantage ; trois lignes ratées ailleurs, deux par la caméra avant virtuelle figée (défaut connu, ci-dessous) et une par une erreur de l'essai lui-même, corrigée.
-   - [ ] Demander l'accord. Publier : tâche « Version d'essai à installer », `accord` coché, `ordinateur` **non coché** (le logiciel Windows en ligne est gardé tel quel).
+   - [x] Essais du 27/12/2026 sur Android 11 et 17 virtuels. Courts (`0103b81`) : 226 vérifications sur 226. Longs : envoi 166 sur 166, Wi-Fi coupé puis revenu six fois sur chacun, aucun plantage ; trois lignes ratées ailleurs, deux par la caméra avant virtuelle figée (défaut connu, ci-dessous) et une par une erreur de l'essai lui-même, corrigée puis réussie dix fois sur dix.
+   - [ ] Accord demandé le 27/12/2026, réponse attendue. Publier ensuite : tâche « Version d'essai à installer », `accord` coché, `ordinateur` **non coché** (le logiciel Windows en ligne est gardé tel quel).
    - [ ] Essai réel n° 2. À regarder dans le diagnostic : `caméra | liée : écran true, vidéo true`, `petite image | … dessin … retard` (temps de chaque étape), `caméra : N images annoncées`.
    Les téléphones virtuels donnent trois images sans se plaindre : **eux seuls ne prouvent rien sur la caméra du S25 Ultra.** La preuve est que le réglage de la caméra est redevenu celui de l'étape 3 bis.
 
@@ -41,7 +41,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Rien pour l'instant. Après l'essai réel n° 2 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Accord pour signer et déposer « étape 4, essai 2 ». Après l'essai réel n° 2 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
