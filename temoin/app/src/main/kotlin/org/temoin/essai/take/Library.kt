@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
+import org.temoin.envoi.Allowed
 import org.temoin.envoi.Receipts
 import org.temoin.media.Piece
 import org.temoin.media.TakeVideo
@@ -119,13 +120,18 @@ class Library(
     }
 
     /**
-     * Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite.
-     * [withoutWifi] : ne pas compter la haute qualité qui attend un Wi-Fi.
+     * Reste-t-il une prise à envoyer ? Une prise coupée compte, même avant que sa vidéo ne soit refaite. [allowed] :
+     * ne compter que ce qui a le droit de partir ainsi.
      */
-    fun waiting(withoutWifi: Boolean = false): Boolean =
-        linked() && takes().any { toSend(it) && !(withoutWifi && needsWifi(it)) }
+    fun waiting(allowed: Allowed = Allowed.ALL): Boolean = linked() && takes().any { toSend(it) && leaves(it, allowed) }
 
-    private fun needsWifi(take: File) = light(take.name) || Receipts.again(take)
+    /** Les mêmes règles que l'envoi, vues d'ici : sinon Android réveillerait Témoin pour rien, ou jamais. */
+    private fun leaves(take: File, allowed: Allowed) = when {
+        allowed == Allowed.ALL -> true
+        Receipts.again(take) -> false
+        allowed == Allowed.LIGHT_ONLY -> light(take).isDirectory && !light(take.name)
+        else -> true
+    }
 
     private fun toSend(take: File) =
         !Receipts.whole(take) && (TakeVideo.hasPieces(take) || Receipts.again(take))

@@ -230,7 +230,7 @@ class TakeController(
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
     suspend fun catchUp(): Boolean {
         flow.first { !it.busy }
-        return sending.finishAll { library.waiting(sending.state.value.waitsWifi) }
+        return sending.finishAll { library.waiting(sending.allowed()) }
     }
 
     /**
@@ -246,7 +246,7 @@ class TakeController(
         val last = if (library.waiting()) library.lastWaiting() else null
         if (last == null) return CatchUpJob.cancelAll(context)
         val recent = last.isAfter(LocalDateTime.now().minusHours(2))
-        val wifi = sending.choice.value.waitsWifi && !library.waiting(withoutWifi = true)
+        val wifi = !library.waiting(sending.choice.value.allowed(metered = true))
         if (soon && wifi) CatchUpJob.planForWifi(context, diagnostics)
         CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS, wifi)
     }

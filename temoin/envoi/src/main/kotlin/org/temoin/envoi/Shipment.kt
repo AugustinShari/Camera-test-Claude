@@ -34,12 +34,14 @@ internal class Shipment(
 
     /** Ce qui peut partir, dans l'ordre. */
     private fun waiting(allowed: Allowed): Sequence<Parcel> {
-        if (again.exists()) return if (allowed == Allowed.LIGHT_ONLY) emptySequence() else wholeAgain()
+        if (again.exists()) return if (allowed == Allowed.ALL) wholeAgain() else emptySequence()
         val pieces = high.unsent(dir)
         // Vidéo gardée ici, morceaux déjà supprimés : sa liste seule ne servirait à rien.
         if (list.pieces().isEmpty() || high.sure == 0 && pieces.none { it.second.exists() }) return emptySequence()
+        // Filmée sans copie légère, avant que la personne ne choisisse d'attendre le Wi-Fi.
+        if (light == null && list.finished && allowed == Allowed.LIGHT_ONLY) return emptySequence()
         return sequence {
-            if (light == null) {
+            if (light == null || allowed == Allowed.HIGH_ONLY) {
                 high.dueList()?.let { yield(listParcel(high, it)) }
                 yieldAll(heavy(pieces) { false })
                 return@sequence
@@ -71,7 +73,7 @@ internal class Shipment(
         val video = File(dir, Names.video(dir.name))
         if (!video.exists()) return@sequence
         if (!receipts.has(LIST_AGAIN)) yield(parcel(Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
-        if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video), heavy = true))
+        if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video), whole = true))
     }
 
     /** Le dossier de cette prise vient d'être recréé là-bas : les confirmations d'avant ne valent plus rien. */
@@ -85,8 +87,9 @@ internal class Shipment(
     fun next(allowed: Allowed): Parcel? = waiting(allowed).firstOrNull { aside.ready(it.path) }
         ?: waiting(allowed).firstOrNull { aside.onlyStumbled(it.path) }
 
-    private fun parcel(path: String, content: Content, receipt: String = path, heavy: Boolean = false) =
-        Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy)
+    private fun parcel(
+        path: String, content: Content, receipt: String = path, heavy: Boolean = false, whole: Boolean = false,
+    ) = Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy, whole)
 
     private fun listParcel(t: Track, receipt: String) = parcel(t.listPath, Content.of(t.list.bytes()), receipt)
 

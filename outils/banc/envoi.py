@@ -264,15 +264,21 @@ def rue():
 
 def choix():
     """Décision D17 : dehors, tout arrive sans Wi-Fi. D'abord la copie légère en HD puis la haute qualité, ensuite la haute qualité seule."""
-    for nom, options, leger in (('les deux', "Copie légère, puis haute qualité sans attendre le Wi-Fi;HD (720p)", True), ('haute', 'Haute qualité seulement', False)):
+    deux = 'Copie légère, puis haute qualité sans attendre le Wi-Fi;'
+    for nom, options, leger in (('les deux', deux + 'Petite (360p)', 640), ('les deux, HD', deux + 'HD (720p)', 1280), ('haute', 'Haute qualité seulement', 0)):
         wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]), images=images_demandees())
-        bon = essai('everythingArrivesOutside', {'PENDANT LA PRISE': pendant}, nom=nom.replace(' ', '-'), choix=options)
+        bon = essai('everythingArrivesOutside', {'PENDANT LA PRISE': pendant}, nom=nom.replace(', ', '-').replace(' ', '-'), choix=options)
         if not constat(f"dehors, choix « {nom} » : l'écran dit « à l'abri » sans jamais retrouver de Wi-Fi", bon): continue
         prise = prises()[-1]; p = vu.get('pendant', [0, 0]); d = f'{PC}/reception/Temoin/{prise}/version-legere'
         if leger:
             constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, copie légère seulement', p[0] >= 1 and p[1] == 0)
             f = sorted(glob.glob(f'{d}/seg_*.mp4'))[0]; l = int(sh('ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width', '-of', 'csv=p=0', f).strip(','))
-            constat(f'dehors, « {nom} » : copie légère en HD ({l} points)', l == 1280)
+            constat(f'dehors, « {nom} » : copie légère de {l} points', l == leger)
+            fins = [(m.get('finishedAtMs', 0) > 0, (m['segments'][-1]['startUs'] / 1e6 + m['segments'][-1]['durationMs'] / 1e3)) for m in (json.load(open(f'{x}/manifest.json')) for x in (d, os.path.dirname(d)))]
+            entiere = fins[0][0] and abs(fins[0][1] - fins[1][1]) < 0.6
+            # En HD, le téléphone virtuel, sans carte graphique, a le droit de ne pas suivre : seul le vrai le dira.
+            if leger == 640: constat(f'dehors, « {nom} » : copie légère entière, jusqu\'à la fin {fins}', entiere)
+            else: print(f'      copie légère en HD {"entière" if entiere else "incomplète"} sur ce téléphone virtuel {fins}', flush=True)
         else: constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, haute qualité seulement', p[0] == 0 and p[1] >= 2 and not os.path.exists(d))
         constat(f"dehors, « {nom} » : jamais plus de deux images demandées à la caméra ({vu.get('images')})", vu.get('images') in (1, 2))
         arrivee(f'dehors, « {nom} »', prise, 10)

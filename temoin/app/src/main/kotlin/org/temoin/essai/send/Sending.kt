@@ -53,7 +53,7 @@ class Sending(
     private val mobile = MobileChoices(context)
     val choice: StateFlow<MobileChoice> = mobile.state
     private val network = NetworkWatch(context, journal) {
-        sender.value?.networkChanged(choice.value.allowed(it) != Allowed.ALL)
+        sender.value?.networkChanged(choice.value.allowed(it))
     }
     private val sender = MutableStateFlow<Sender?>(null)
     private var job: Job? = null
@@ -74,6 +74,9 @@ class Sending(
     val computer get() = sender.value?.id
     val linked get() = computer != null
 
+    /** Ce qui a le droit de partir en ce moment. */
+    fun allowed(): Allowed = choice.value.allowed(network.metered.value)
+
     /** Hors de la maison. Null : aucun ordinateur relié. */
     fun outside(): Outside? = if (linked) store.read()?.let { tailscale.state(it.urls) } else null
 
@@ -93,7 +96,7 @@ class Sending(
         val before = sender.value?.id
         sender.value = code?.let {
             val computer = Computer(it, journal, sockets)
-            val outbox = Outbox(prises, computer.id, journal, { choice.value.allowed(network.metered.value) })
+            val outbox = Outbox(prises, computer.id, journal, ::allowed)
             Sender(computer, outbox, journal)
         }
         if (before != null && before != sender.value?.id) line.close(before)
@@ -115,7 +118,7 @@ class Sending(
         mobile.choose(choice)
         journal.note("envoi", "en 4G ou 5G, choisi : $choice")
         // Ailleurs que sur le fil de l'écran : arrêter un envoi touche au réseau, et Android ferait planter Témoin.
-        scope.launch { sender.value?.allowedChanged(choice.allowed(network.metered.value) != Allowed.ALL) }
+        scope.launch { sender.value?.allowedChanged(allowed()) }
     }
 
     fun unlink() {
@@ -183,7 +186,8 @@ class Sending(
 
     /**
      * Rend la main quand la dernière prise est arrivée, ou quand plus rien n'avance depuis [PATIENCE_MS]. L'état seul
-     * ne suffit pas : à l'abri en copie légère, il ne change plus pendant que la haute qualité part.
+     * ne suffit pas : à l'abri en copie légère, il ne change plus pendant que la haute qualité part. Seuls les fichiers
+     * confirmés comptent : un envoi qui échoue sans fin garderait le téléphone éveillé toute la nuit.
      */
     suspend fun finish() {
         var seen: Any? = null
@@ -191,7 +195,7 @@ class Sending(
         while (true) {
             val s = state.value
             if (s.link == null || s.take == null || s.done(s.take)) return
-            val now = s to sender.value?.progress
+            val now = s to sender.value?.progress?.first
             if (now != seen) {
                 seen = now
                 since = SystemClock.elapsedRealtime()

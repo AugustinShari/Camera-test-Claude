@@ -16,7 +16,7 @@ class MobileChoiceTest {
     @Test fun onMobileDataThePersonDecides() {
         assertEquals("sans rien choisir", Allowed.LIGHT_ONLY, MobileChoice().allowed(metered = true))
         assertEquals(Allowed.LIGHT_FIRST, MobileChoice(Mobile.BOTH).allowed(metered = true))
-        assertEquals(Allowed.ALL, MobileChoice(Mobile.HIGH).allowed(metered = true))
+        assertEquals(Allowed.HIGH_ONLY, MobileChoice(Mobile.HIGH).allowed(metered = true))
     }
 
     @Test fun theLightCopyIsHdUnlessAskedOtherwise() {

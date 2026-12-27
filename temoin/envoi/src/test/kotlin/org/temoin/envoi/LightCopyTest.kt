@@ -3,68 +3,13 @@ package org.temoin.envoi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import org.temoin.contrat.Journal
 import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
 import java.io.File
 
 /** La copie légère d'abord ; sur les données mobiles, la haute qualité attend le Wi-Fi (étape 4). */
-class LightCopyTest {
-    @get:Rule val tmp = TemporaryFolder()
-    private var clock = 1_000_000L
-    private var allowed = Allowed.ALL
-    /** Dans la rue, avec le choix d'origine : la haute qualité attend le Wi-Fi. */
-    private var mobile
-        get() = allowed != Allowed.ALL
-        set(on) { allowed = if (on) Allowed.LIGHT_ONLY else Allowed.ALL }
-    private val journal = object : Journal {
-        override fun note(topic: String, text: String, error: Throwable?) = Unit
-    }
-    private val outbox by lazy { Outbox(tmp.root, "pc", journal, { allowed }) { clock } }
-    private val take = "2026-12-26_10-00-00_abcdefgh"
-    private val dir by lazy { File(tmp.root, take) }
-    private val lightDir by lazy { File(dir, Names.LIGHT_DIR).apply { mkdirs() } }
-    private val light by lazy { Manifest.begin(lightDir, "Témoin", journal) { clock } }
-    private val high by lazy {
-        File(dir, Names.PIECES_DIR).mkdirs()
-        light
-        Manifest.begin(dir, "Témoin", journal) { clock }
-    }
-    private val last = Arrival.entries.associateWith { 0 }.toMutableMap()
-
-    /** Filme ces secondes, par morceaux de deux, dans les listes choisies. */
-    private fun film(seconds: IntRange, full: Boolean = true, small: Boolean = true) {
-        for (s in seconds step 2) {
-            fun add(list: Manifest, folder: File) {
-                val f = File(folder, Names.piece(list.pieces().size + 1)).apply { writeBytes(ByteArray(100)) }
-                list.add(f, s * 1_000_000L, 1_967_000L)
-            }
-            if (small) add(light, lightDir)
-            if (full) add(high, File(dir, Names.PIECES_DIR))
-        }
-    }
-
-    /** Tout ce qui part maintenant : « L1 » copie légère, « H1 » haute qualité, « l » et « h » leurs listes. */
-    private fun sent(most: Int = 100): String = generateSequence {
-        outbox.next()?.let { p ->
-            outbox.answered(p, Answer.Kept).let { last[it] = last.getValue(it) + 1 }
-            val number = p.name.filter(Char::isDigit).trimStart('0').removeSuffix("4")
-            val list = p.name.endsWith(Manifest.NAME)
-            val small = p.name.startsWith(Names.LIGHT_DIR)
-            if (list) (if (small) "l" else "h") else (if (small) "L" else "H") + number
-        }
-    }.take(most).joinToString(" ")
-
-    private fun safe() = outbox.safe()!!.second / 1000
-    private fun follow() = outbox.follow(dir, high, light)
-    private fun finish() {
-        light.finish()
-        high.finish()
-    }
-
+class LightCopyTest : Filming() {
     /** En bon Wi-Fi, coupé net, l'ordinateur a la haute qualité jusqu'au bout. En retard, la copie légère la double. */
     @Test fun theFullQualityLeadsAsLongAsItKeepsUp() {
         film(0..3)
@@ -99,31 +44,7 @@ class LightCopyTest {
         assertEquals(1, last[Arrival.WHOLE])
     }
 
-    /** Choix « puis haute qualité » (D17) : la copie légère a tout le réseau pendant la prise, la suite part après. */
-    @Test fun onMobileDataTheFullQualityCanFollowTheTake() {
-        allowed = Allowed.LIGHT_FIRST
-        film(0..3)
-        follow()
-        assertEquals("pendant la prise, elle seule", "h l L1 L2", sent())
-        film(4..5)
-        finish()
-        assertEquals("la prise finie, tout part, sans Wi-Fi", "l L3 h H1 H2 H3", sent())
-        assertEquals("à l'abri en copie légère d'abord", 1, last[Arrival.LIGHT])
-        assertEquals(1, last[Arrival.WHOLE])
-    }
-
-    /** Une prise faite avant de changer d'avis : la haute qualité qui attendait le Wi-Fi part aussitôt. */
-    @Test fun changingOnesMindFreesWhatWaited() {
-        mobile = true
-        film(0..3)
-        finish()
-        assertEquals("l L1 L2 h", sent())
-        assertEquals("", sent())
-        allowed = Allowed.LIGHT_FIRST
-        assertEquals("H1 H2", sent())
-        assertTrue(Receipts.whole(dir))
-    }
-
+    /** Une autre prise, finie, avec ou sans copie légère, dont rien n'est encore parti. */
     /** Copie légère arrêtée en route : ce qu'elle ne montre pas part en haute qualité, même en données mobiles. */
     @Test fun whatTheLightCopyMissesIsSentAnyway() {
         mobile = true
@@ -275,22 +196,5 @@ class LightCopyTest {
         repeat(10) { assertEquals(null, outbox.next()) }
         val ms = (System.nanoTime() - began) / 10_000_000
         assertTrue("$ms ms par recherche", ms < 500)
-    }
-
-    /** « Renvoyer » pèse autant que la vidéo entière : en données mobiles, seulement si la personne l'a choisi. */
-    @Test fun sendingAgainWaitsForWifi() {
-        film(0..1)
-        finish()
-        sent()
-        File(dir, Names.PIECES_DIR).deleteRecursively()
-        lightDir.deleteRecursively()
-        File(dir, Names.video(take)).writeBytes(ByteArray(10))
-        mobile = true
-        assertTrue(outbox.again(take, "Témoin"))
-        assertEquals(null, outbox.next())
-        for (free in listOf(Allowed.LIGHT_FIRST, Allowed.ALL)) {
-            allowed = free
-            assertEquals("$free", Manifest.NAME, outbox.next()?.name)
-        }
     }
 }

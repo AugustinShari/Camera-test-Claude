@@ -75,6 +75,8 @@ class PhrasesTest {
         val light = going.copy(light = setOf("a"))
         assertEquals("la suite arrive", Phrase(Tone.GOOD, R.string.done_light_next), phrase(done, light))
         assertTrue("dit jusqu'au bout", stillSending(done, light))
+        for (link in listOf(Link.SILENT, Link.FULL, Link.PASSWORD, Link.STRANGER)) assertEquals("rien ne suit : $link",
+            Phrase(Tone.WAIT, R.string.done_light_later), phrase(done, light.copy(link = link)))
         val street = light.copy(waitsWifi = true)
         assertEquals(Phrase(Tone.GOOD, R.string.done_light), phrase(done, street))
         assertFalse("le téléphone peut s'éteindre", stillSending(done, street))

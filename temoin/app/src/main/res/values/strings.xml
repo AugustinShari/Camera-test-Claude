@@ -30,6 +30,7 @@
     <string name="done_safe">Dernière vidéo : à l\'abri</string>
     <string name="done_light">Dernière vidéo : à l\'abri en copie légère. La haute qualité partira en Wi-Fi.</string>
     <string name="done_light_next">Dernière vidéo : à l\'abri en copie légère. La haute qualité suit.</string>
+    <string name="done_light_later">Dernière vidéo : à l\'abri en copie légère. La haute qualité attend sur ce téléphone.</string>
     <string name="done_sending">Dernière vidéo : envoi en cours, gardez le téléphone allumé</string>
     <string name="done_later">Dernière vidéo : gardée sur ce téléphone, l\'envoi reprendra</string>
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>

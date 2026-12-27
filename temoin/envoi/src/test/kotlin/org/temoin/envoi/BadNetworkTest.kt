@@ -115,7 +115,7 @@ class BadNetworkTest {
         until("la vidéo avance") { sender.progress.second > before.second + 300_000 }
         assertEquals("sans être finie", before.first, sender.progress.first)
         mobile = true
-        sender.networkChanged(metered = true)
+        sender.networkChanged(Allowed.LIGHT_ONLY)
         delay(500)
         val stopped = sender.progress
         delay(1_000)

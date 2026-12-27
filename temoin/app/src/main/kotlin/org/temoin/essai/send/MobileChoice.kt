@@ -18,7 +18,8 @@ data class MobileChoice(val what: Mobile = Mobile.LIGHT, val hd: Boolean = true)
     val waitsWifi get() = what == Mobile.LIGHT
 
     fun allowed(metered: Boolean) = when {
-        !metered || what == Mobile.HIGH -> Allowed.ALL
+        !metered -> Allowed.ALL
+        what == Mobile.HIGH -> Allowed.HIGH_ONLY
         what == Mobile.BOTH -> Allowed.LIGHT_FIRST
         else -> Allowed.LIGHT_ONLY
     }

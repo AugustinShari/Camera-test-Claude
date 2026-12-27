@@ -123,18 +123,17 @@ class Sender(
     fun poke() { wake.trySend(Unit) }
 
     /**
-     * [metered] : le téléphone passe sur ses données mobiles, où tout n'a pas le droit de partir. Avec Tailscale, la
-     * connexion survit au changement : un gros envoi commencé en Wi-Fi continuerait sur le forfait. Il s'arrête, et la
-     * suite est choisie à nouveau.
+     * Le téléphone change de réseau. Avec Tailscale, la connexion survit au passage du Wi-Fi aux données mobiles : un
+     * gros envoi commencé continuerait sur le forfait. S'il n'est plus permis, il s'arrête et la suite est rechoisie.
      */
-    fun networkChanged(metered: Boolean = false) {
+    fun networkChanged(allowed: Allowed = Allowed.ALL) {
         computer.networkChanged()
-        allowedChanged(metered)
+        allowedChanged(allowed)
     }
 
-    /** La personne change d'avis sur ce qui peut partir, le réseau reste le même. [less] : plus tout. */
-    fun allowedChanged(less: Boolean) {
-        if (less) underway?.takeIf { it.first.heavy }?.second?.cancel()
+    /** La personne change d'avis sur ce qui peut partir. Le réseau, lui, reste le même. */
+    fun allowedChanged(allowed: Allowed) {
+        underway?.takeIf { it.first.forbidden(allowed) }?.second?.cancel()
         wake.trySend(Unit)
     }
 

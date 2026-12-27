@@ -35,7 +35,8 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
    Les téléphones virtuels donnent trois images sans se plaindre : **eux seuls ne prouvent rien sur la caméra du S25 Ultra.** La preuve est que le réglage de la caméra est redevenu celui de l'étape 3 bis.
 8. **Version « étape 4, essai 3 » (`versionCode` 8), ordinateur inchangé (1.5.0)** : choix de ce qui part en 4G ou 5G, copie légère en HD (D17, demande du 27/12/2026).
    - [x] Écrit : `Allowed`, `Shipment` (envoi), `MobileChoice`, `MobileScreen` (application), `LightOutput.width`.
-   - [ ] Essais sur téléphones virtuels, dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi), et relecture par six agents.
+   - [x] Relecture par six agents (27/12/2026) : onze défauts, tous confirmés, tous corrigés. Le plus grave, trouvé aussi par l'essai de bout en bout : toucher un choix faisait planter Témoin.
+   - [ ] Essais sur téléphones virtuels, dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi), puis essais longs.
    - [ ] Demander l'accord, publier (`accord` coché, `ordinateur` non coché), attendre l'essai réel. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, et le retard de « à l'abri » en HD puis en haute qualité.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.

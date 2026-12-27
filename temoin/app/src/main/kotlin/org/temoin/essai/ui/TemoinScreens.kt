@@ -46,7 +46,10 @@ fun TemoinScreens(window: MainActivity) {
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
         place == Place.MOBILE -> {
             val choice by window.app.sending.choice.collectAsStateWithLifecycle()
-            MobileScreen(choice, window.app.sending::choose, ::back)
+            MobileScreen(choice, {
+                window.app.sending.choose(it)
+                window.app.takes.seen() // ce qui était dit de la dernière vidéo ne vaut peut-être plus
+            }, ::back)
         }
         place == Place.SCAN -> ScanScreen(::back, { code ->
             window.link(code)

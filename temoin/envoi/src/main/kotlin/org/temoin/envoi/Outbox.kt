@@ -5,11 +5,15 @@ import org.temoin.contrat.Manifest
 import org.temoin.contrat.Names
 import java.io.File
 
-/** Un envoi à faire. [heavy] : haute qualité ou vidéo entière, qui préfère le Wi-Fi. */
+/** Un envoi à faire. [heavy] : haute qualité. [whole] : vidéo entière d'un bloc, qui ne part jamais hors du Wi-Fi. */
 class Parcel internal constructor(
     val take: String, val name: String, val path: String, val content: Content, internal val receipt: String,
-    internal val heavy: Boolean = false,
-)
+    internal val heavy: Boolean = false, internal val whole: Boolean = false,
+) {
+    /** Commencé en Wi-Fi, il n'a plus le droit de continuer. */
+    internal fun forbidden(allowed: Allowed) =
+        whole && allowed != Allowed.ALL || heavy && allowed == Allowed.LIGHT_ONLY
+}
 
 /** Ce qu'une réponse de l'ordinateur vient d'achever : rien, la prise en copie légère, ou la prise entière. */
 enum class Arrival { NONE, LIGHT, WHOLE }
@@ -55,6 +59,12 @@ class Outbox(
     fun next(): Parcel? {
         val allowed = allowed() // une seule fois : le réseau peut changer pendant la recherche
         followed?.let { (_, s) -> if (!s.list.finished) return s.next(allowed) }
+        // Avant toute haute qualité, ce qui n'est encore à l'abri nulle part, prises plus anciennes comprises.
+        if (allowed == Allowed.LIGHT_FIRST) first(Allowed.LIGHT_ONLY)?.let { return it }
+        return first(allowed)
+    }
+
+    private fun first(allowed: Allowed): Parcel? {
         for (take in takes()) {
             val s = known[take.name] ?: load(take) ?: continue
             known[take.name] = s
