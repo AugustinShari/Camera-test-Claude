@@ -114,7 +114,9 @@ def camera_avant(fois):
 
 def piece():
     """La copie légère seule, sans la caméra. Le relevé dit combien de temps prend chaque étape."""
-    constat('copie légère tirée de la vraie vidéo, sans la caméra', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
+    # Le plantage du 27/12/2026 ne venait pas à chaque fois : une seule réussite ne prouve pas grand-chose.
+    for i in range(5 if LONG or os.environ.get('PIECE') == 'oui' else 1):
+        constat(f'copie légère tirée de la vraie vidéo, sans la caméra ({i + 1})', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
     print(adb('logcat', '-d', '-v', 'time', '-s', 'TemoinPiece:I', 'TestRunner:I', ok=False)[-9000:])
     print(adb('logcat', '-d', '-b', 'crash', '-v', 'time', ok=False)[-6000:])
 
