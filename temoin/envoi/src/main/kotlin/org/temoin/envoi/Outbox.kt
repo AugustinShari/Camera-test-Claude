@@ -39,7 +39,7 @@ class Outbox(
     }
 
     private fun shipment(take: File, list: Manifest, light: Manifest?) =
-        Shipment(take, list, light, Receipts(take, computer, journal), aside, metered, now)
+        Shipment(take, list, light, Receipts(take, computer, journal), aside, now)
 
     /** Relit une prise finie, avec sa copie légère si elle est encore là. */
     private fun load(take: File): Shipment? = Manifest.read(take, journal)?.let { list ->
@@ -53,12 +53,13 @@ class Outbox(
 
     @Synchronized
     fun next(): Parcel? {
-        followed?.let { (_, s) -> if (!s.list.finished) return s.next() }
+        val metered = metered() // une seule fois : le réseau peut changer pendant la recherche
+        followed?.let { (_, s) -> if (!s.list.finished) return s.next(metered) }
         for (take in takes()) {
             val s = known[take.name] ?: load(take) ?: continue
             known[take.name] = s
-            s.next()?.let { return it }
-            if (s.whole || !s.held && !aside.busy(take.name)) {
+            s.next(metered)?.let { return it }
+            if (!s.unfinished()) {
                 settled += take.name
                 known -= take.name
             }

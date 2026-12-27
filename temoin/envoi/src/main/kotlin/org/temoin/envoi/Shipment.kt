@@ -13,7 +13,7 @@ import java.io.File
  */
 internal class Shipment(
     private val dir: File, val list: Manifest, light: Manifest?, private val receipts: Receipts,
-    private val aside: SetAside, private val metered: () -> Boolean, private val now: () -> Long,
+    private val aside: SetAside, private val now: () -> Long,
 ) {
     private val again = File(dir, AGAIN)
     private val high = Track(list, "", "${Names.PIECES_DIR}/", receipts, now)
@@ -23,17 +23,18 @@ internal class Shipment(
     val whole get() = receipts.has(Receipts.WHOLE)
     val lightWhole get() = receipts.has(Receipts.LIGHT)
 
-    /** Vrai après [next] si de la haute qualité attend seulement le Wi-Fi. */
-    var held = false
-        private set
+    /**
+     * Reste-t-il quelque chose qui devra partir un jour, maintenant ou en Wi-Fi ? Seule question qui permette d'oublier
+     * une prise : « rien ne peut partir maintenant » peut changer l'instant d'après.
+     */
+    fun unfinished() = !whole && (again.exists() || aside.busy(dir.name) || high.unsent(dir).any { it.second.exists() })
 
     /** Jusqu'où tout est à l'abri depuis le début, dans une qualité ou dans l'autre. */
     fun safeUntilUs(): Long = cover.safeUntilUs()
 
     /** Ce qui peut partir, dans l'ordre. */
-    private fun waiting(): Sequence<Parcel> {
-        held = false
-        if (again.exists()) return wholeAgain()
+    private fun waiting(metered: Boolean): Sequence<Parcel> {
+        if (again.exists()) return if (metered) emptySequence() else wholeAgain()
         val pieces = high.unsent(dir)
         // Vidéo gardée ici, morceaux déjà supprimés : sa liste seule ne servirait à rien.
         if (list.pieces().isEmpty() || high.sure == 0 && pieces.none { it.second.exists() }) return emptySequence()
@@ -43,22 +44,21 @@ internal class Shipment(
                 yieldAll(heavy(pieces) { false })
                 return@sequence
             }
-            val wait = metered()
-            val follows = !wait && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
+            val follows = !metered && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
             if (!list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
             if (follows) yieldAll(heavy(pieces) { false })
             light.dueList()?.let { yield(listParcel(light, it)) }
             for ((_, f) in light.unsent(dir)) if (f.exists()) yield(parcel(light.path(f.name), Content.of(f)))
             // La fin de la prise s'annonce après la copie légère : arrivée ensuite, l'ordinateur s'en méfierait.
             if (list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
-            if (!follows) yieldAll(heavy(pieces, if (wait) cover.byLight() else { _ -> false }))
+            if (!follows) yieldAll(heavy(pieces, if (metered) cover.byLight() else { _ -> false }))
         }
     }
 
     /** La haute qualité, sauf ce qui [waits] le Wi-Fi. */
     private fun heavy(pieces: Sequence<Pair<Listed, File>>, waits: (Listed) -> Boolean) = pieces.mapNotNull { (p, f) ->
         when {
-            waits(p) -> null.also { held = true } // sans regarder le fichier : dehors, des milliers attendent
+            waits(p) -> null // sans regarder le fichier : dehors, des milliers attendent
             !f.exists() -> null
             else -> parcel(high.path(f.name), Content.of(f), f.name, heavy = true)
         }
@@ -68,8 +68,6 @@ internal class Shipment(
     private fun wholeAgain(): Sequence<Parcel> = sequence {
         val video = File(dir, Names.video(dir.name))
         if (!video.exists()) return@sequence
-        held = metered()
-        if (held) return@sequence
         if (!receipts.has(LIST_AGAIN)) yield(parcel(Manifest.NAME, Content.of(list.bytesWithWhole(video)), LIST_AGAIN))
         if (!receipts.has(video.name)) yield(parcel(video.name, Content.of(video), heavy = true))
     }
@@ -82,8 +80,8 @@ internal class Shipment(
         cover.restart()
     }
 
-    fun next(): Parcel? = waiting().firstOrNull { aside.ready(it.path) }
-        ?: waiting().firstOrNull { aside.onlyStumbled(it.path) }
+    fun next(metered: Boolean): Parcel? = waiting(metered).firstOrNull { aside.ready(it.path) }
+        ?: waiting(metered).firstOrNull { aside.onlyStumbled(it.path) }
 
     private fun parcel(path: String, content: Content, receipt: String = path, heavy: Boolean = false) =
         Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy)

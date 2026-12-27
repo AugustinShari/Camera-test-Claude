@@ -177,6 +177,7 @@ class StageTwoTest {
         val limit = System.currentTimeMillis() + 90_000
         while (phone.sees(By.textStartsWith("À l'abri en copie")) && System.currentTimeMillis() < limit)
             Thread.sleep(300)
+        assertTrue("la haute qualité est partie", !phone.sees(By.textStartsWith("À l'abri en copie")))
         phone.need(By.text("À l'abri sur mon ordinateur"))
         phone.photo("20-tout-est-arrive")
         phone.need(By.desc("Retour")).click()

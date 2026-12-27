@@ -192,19 +192,37 @@ def arrives(prise): return [len(glob.glob(f'{PC}/reception/Temoin/{prise}/{d}/se
 def largeur(prise): return int(sh('ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width', '-of', 'csv=p=0', f'{PC}/reception/Videos/{prise}.mp4').strip(',') or 0)
 
 
+def pas_montres(prise):
+    """Morceaux de haute qualité arrivés sans Wi-Fi, et ce que la copie légère montre du même passage : ils ne doivent partir que si elle ne le montre pas."""
+    lit = lambda f: [(s['file'].split('/')[-1], s['startUs'] / 1e6, s['startUs'] / 1e6 + s['durationMs'] / 1e3) for s in json.load(open(f))['segments']]
+    d = f'{PC}/reception/Temoin/{prise}'; leger = lit(f'{d}/version-legere/manifest.json'); a_tort = []
+    for nom, a, b in lit(f'{d}/manifest.json'):
+        if not os.path.exists(f'{d}/morceaux/{nom}'): continue
+        vu = sum(max(0, min(b, y) - max(a, x)) for _, x, y in leger)
+        print(f'      {nom}, de {a:.2f} à {b:.2f} s : la copie légère en montre {vu:.2f} s ; sa fin : {leger[-1]}', flush=True)
+        if vu > 0 and vu >= b - a - 0.5: a_tort.append(nom)
+    return a_tort
+
+
 def legere(nom, vu):
     """Une prise faite sans Wi-Fi : visible sur l'ordinateur pendant qu'on filme, puis complète en petite image, sans rien de la haute qualité."""
     prise = prises()[-1]; e = etat(prise, 'LIGHT'); a = arrives(prise)
     constat(f"{nom} : pendant la prise, {vu.get('pendant')} morceaux légers déjà sur l'ordinateur, et rien de la haute qualité", vu.get('pendant', [0])[0] >= 3 and vu['pendant'][1] == 0)
     if constat(f"{nom} : vidéo complète en copie légère sur l'ordinateur ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'LIGHT'):
-        constat(f'{nom} : petite image ({largeur(prise)} points), haute qualité pas encore partie {a}', largeur(prise) <= 640 and a[1] == 0 and lisible(f'{PC}/reception/Videos/{prise}.mp4'))
+        constat(f'{nom} : petite image ({largeur(prise)} points), haute qualité pas encore partie, sauf ce qu\'elle ne montre pas {a}', largeur(prise) <= 640 and a[1] <= 2 and not pas_montres(prise) and lisible(f'{PC}/reception/Videos/{prise}.mp4'))
     return prise
 
 
 def rue():
     """Étape 4 : sans Wi-Fi, la copie légère arrive pendant la prise ; la haute qualité, au retour du Wi-Fi."""
-    wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]))
-    bon = essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue', duree=RUE)
+    vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]))
+    def une(duree):
+        wifi(False); vu.clear()
+        return essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue', duree=duree)
+    # Le retour du Wi-Fi tombe à un instant différent à chaque fois : une seule réussite ne prouve pas grand-chose (défaut trouvé au sixième passage).
+    for i in range(5 if LONG else 1):
+        if i and not constat(f'retour en Wi-Fi n° {i + 1} : la haute qualité arrive', une(8) and 'prise' in vu and etat(vu['prise'], 'COMPLETE').get('etat') == 'COMPLETE'): return wifi(True)
+    bon = une(RUE)
     if not constat("dans la rue : l'écran dit « copie légère », attend le Wi-Fi, puis dit « à l'abri »", bon and 'prise' in vu): return wifi(True)
     arrivee('retour en Wi-Fi', vu['prise'], 10); constat(f"retour en Wi-Fi : l'ordinateur a remplacé la copie légère par la haute qualité ({largeur(vu['prise'])} points)", largeur(vu['prise']) > 640)
     wifi(False); vu = {}
@@ -212,7 +230,7 @@ def rue():
     if not constat('dans la rue, puis téléphone redémarré : copie légère annoncée', 'fin' in vu): return wifi(True)
     prise = legere('redémarré sans Wi-Fi', vu); rallume(); time.sleep(20)
     r = adb('shell', f'dumpsys jobscheduler {APP}', ok=False)
-    constat(f"redémarré sans Wi-Fi : rien de plus n'est parti {arrives(prise)}, le réveil attend le Wi-Fi", arrives(prise)[1] == 0 and re.search(r'etwork( type)?:.*WIFI', r))
+    constat(f"redémarré sans Wi-Fi : rien de plus n'est parti {arrives(prise)}, le réveil attend le Wi-Fi", not pas_montres(prise) and re.search(r'etwork( type)?:.*WIFI', r))
     if not re.search(r'etwork( type)?:.*WIFI', r): print('\n'.join('      ' + l.strip()[:200] for l in r.splitlines() if 'etwork' in l or 'JOB #' in l)[:3000])
     wifi(True); retour = time.time(); e = etat(prise, 'COMPLETE', 240)
     if constat(f"Wi-Fi revenu, Témoin jamais rouvert : la haute qualité arrive, {time.time() - retour:.0f} s après ({e.get('etat')})", e.get('etat') == 'COMPLETE'): arrivee('Wi-Fi revenu', prise, 10)

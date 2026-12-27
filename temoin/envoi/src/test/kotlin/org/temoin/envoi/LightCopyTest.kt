@@ -185,6 +185,30 @@ class LightCopyTest {
         assertEquals(13_967L, safe())
     }
 
+    /** Le Wi-Fi revient pile pendant la recherche : la prise n'est pas oubliée (vu sur Android 17 virtuel). */
+    @Test fun wifiComingBackDuringTheSearchForgetsNothing() {
+        for (turn in 1..6) {
+            val name = "2026-12-26_10-00-0${turn}_abcdefgh"
+            val d = File(tmp.root, name).apply { File(this, Names.PIECES_DIR).mkdirs() }
+            val small = File(d, Names.LIGHT_DIR).apply { mkdirs() }
+            for (folder in listOf(small, d)) {
+                val m = Manifest.begin(folder, "Témoin", journal) { clock }
+                val pieces = if (folder == d) File(d, Names.PIECES_DIR) else folder
+                m.add(File(pieces, Names.piece(1)).apply { writeBytes(ByteArray(10)) }, 0, 2_000_000L)
+                m.finish()
+            }
+            var asked = 0
+            var flips = Int.MAX_VALUE
+            val box = Outbox(tmp.root, "pc", journal, { ++asked <= flips }) { clock }
+            repeat(3) { box.answered(box.next()!!, Answer.Kept) }
+            asked = 0
+            flips = turn // compté pour les premières questions, gratuit ensuite
+            val left = (1..10).firstNotNullOfOrNull { box.next() }
+            assertEquals("$turn", "${Names.PIECES_DIR}/${Names.piece(1)}", left?.name)
+            d.deleteRecursively()
+        }
+    }
+
     /** Application relancée en données mobiles, puis Wi-Fi : la haute qualité n'a pas été oubliée. */
     @Test fun afterARestartTheFullQualityStillWaits() {
         mobile = true
