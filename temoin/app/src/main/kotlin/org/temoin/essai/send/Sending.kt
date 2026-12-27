@@ -114,7 +114,8 @@ class Sending(
     fun choose(choice: MobileChoice) {
         mobile.choose(choice)
         journal.note("envoi", "en 4G ou 5G, choisi : $choice")
-        sender.value?.networkChanged(choice.allowed(network.metered.value) != Allowed.ALL)
+        // Ailleurs que sur le fil de l'écran : arrêter un envoi touche au réseau, et Android ferait planter Témoin.
+        scope.launch { sender.value?.allowedChanged(choice.allowed(network.metered.value) != Allowed.ALL) }
     }
 
     fun unlink() {

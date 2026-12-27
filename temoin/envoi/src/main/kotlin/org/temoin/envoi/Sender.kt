@@ -128,8 +128,13 @@ class Sender(
      * suite est choisie à nouveau.
      */
     fun networkChanged(metered: Boolean = false) {
-        if (metered) underway?.takeIf { it.first.heavy }?.second?.cancel()
         computer.networkChanged()
+        allowedChanged(metered)
+    }
+
+    /** La personne change d'avis sur ce qui peut partir, le réseau reste le même. [less] : plus tout. */
+    fun allowedChanged(less: Boolean) {
+        if (less) underway?.takeIf { it.first.heavy }?.second?.cancel()
         wake.trySend(Unit)
     }
 
