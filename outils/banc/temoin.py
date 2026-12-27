@@ -154,7 +154,9 @@ def main():
         j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
     for nom, couche in (('droit', False), ('tourne', True), ('couche', True), ('avant', True)):
         for etape in ('1-pret', '2-appui-court', '3-ecran-rallume'): apercu(nom, couche, etape)
-    constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', j))
+    plante = re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai|>>> org\.temoin\.essai <<<', j)
+    constat("aucun plantage de l'application", not plante)
+    if plante: print('\n'.join(l[:240] for l in j.splitlines() if re.search(r' F DEBUG | E AndroidRuntime', l))[:9000])
     for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
     if rates: sys.exit('\nRATÉ : ' + ' ; '.join(rates))
     print('\nTout est bon.')

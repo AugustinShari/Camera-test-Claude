@@ -145,7 +145,8 @@ class LightCopyDeviceTest {
         val realEnd = real.maxOf { it.startUs + it.durationUs }
         assertTrue("va jusqu'au bout : $end sur $realEnd", abs(end - realEnd) < 500_000)
         val (a, b) = total(real) to total(small)
-        assertTrue("sans rien perdre du début : $a et $b", abs(a - b) < 800_000)
+        // La petite peut durer plus : elle continue pendant que l'encodeur de la vraie est remplacé.
+        assertTrue("sans rien perdre du début : $a et $b", b > a - 800_000)
     }
 
     /** Abandonnée en pleine prise : la vraie vidéo n'attend pas et ne perd rien. */
@@ -166,8 +167,8 @@ class LightCopyDeviceTest {
         assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 110)
     }
 
-    /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */
-    @Test fun tooMuchAtOnceNeverHoldsTheRealVideo() {
+    /** Cinq secondes de vraie vidéo déjà encodée, à rejouer d'un coup. */
+    private fun film(): Pair<MediaFormat, List<Pair<ByteArray, MediaCodec.BufferInfo>>> {
         val kept = ArrayList<Pair<ByteArray, MediaCodec.BufferInfo>>()
         val formats = ArrayList<MediaFormat>()
         val keep = object : Encoded {
@@ -182,19 +183,43 @@ class LightCopyDeviceTest {
         draw(encoder.surface, 150)
         encoder.finish(3_000)
         muxer.finish()
-        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
-        light.source.onFormat(formats.first())
-        val before = System.nanoTime()
-        repeat(2) { round ->
-            for ((data, info) in kept) {
-                val again = MediaCodec.BufferInfo()
-                again.set(0, data.size, info.presentationTimeUs + round * 10_000_000L, info.flags)
-                light.source.onImage(ByteBuffer.wrap(data), again)
-            }
+        return formats.first() to kept
+    }
+
+    private fun play(light: LightCopy, images: List<Pair<ByteArray, MediaCodec.BufferInfo>>, shiftUs: Long = 0) {
+        for ((data, info) in images) {
+            val again = MediaCodec.BufferInfo()
+            again.set(0, data.size, info.presentationTimeUs + shiftUs, info.flags)
+            light.source.onImage(ByteBuffer.wrap(data), again)
         }
+    }
+
+    /** Arrêtée avec beaucoup de retard, plusieurs fois de suite : fermée en plein travail, elle fermait Témoin. */
+    @Test fun stoppedInTheMiddleOfItsWork() {
+        val (format, images) = film()
+        repeat(6) { n ->
+            val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+            light.source.onFormat(format)
+            play(light, images.take(140))
+            Thread.sleep(300L + 60 * n)
+            if (n % 2 == 0) light.finish(100) else light.abandon()
+            if (n % 2 == 0) light.close()
+        }
+        Thread.sleep(3_000) // un plantage arrive un peu après
+        assertEquals("un arrêt voulu n'est pas une panne : $notes", 0, dead)
+        assertEquals("fins annoncées", 6, ended)
+    }
+
+    /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */
+    @Test fun tooMuchAtOnceNeverHoldsTheRealVideo() {
+        val (format, images) = film()
+        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+        light.source.onFormat(format)
+        val before = System.nanoTime()
+        repeat(2) { round -> play(light, images, round * 10_000_000L) }
         val tookMs = (System.nanoTime() - before) / 1_000_000
         light.abandon()
-        assertTrue("n'attend jamais : $tookMs ms pour ${kept.size * 2} images", tookMs < 1_000)
+        assertTrue("n'attend jamais : $tookMs ms pour ${images.size * 2} images", tookMs < 1_000)
         assertEquals("arrêtée une fois, d'elle-même : $notes", 1, dead)
         assertEquals("fin annoncée une fois", 1, ended)
     }

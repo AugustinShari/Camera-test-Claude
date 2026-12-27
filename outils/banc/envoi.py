@@ -329,7 +329,9 @@ def main():
         recuperer(); lc.terminate(); jl.close(); pc.terminate()
         for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
         pc_dit = lire(f'{R}/ordinateur.log').replace(code, 'temoin://…'); open(f'{R}/ordinateur.log', 'w').write(pc_dit)
-    constat("aucun plantage de l'application", not re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai', lire(f'{R}/logcat.txt')))
+    plante = re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai|>>> org\.temoin\.essai <<<', lire(f'{R}/logcat.txt'))
+    constat("aucun plantage de l'application", not plante)
+    if plante: print('\n'.join(l[:240] for l in lire(f'{R}/logcat.txt').splitlines() if re.search(r' F DEBUG | E AndroidRuntime', l))[:9000])
     diag = {f: lire(f) for f in sorted(glob.glob(f'{R}/files/diagnostics/*'))}
     champs = [(k, unquote(v)) for k, v in re.findall(r'[?&](\w)=([^&]+)', code)]
     secrets = [v for k, v in champs if k in 'pf'] + [v.split('//')[1].split(':')[0] for k, v in champs if k == 'a']
