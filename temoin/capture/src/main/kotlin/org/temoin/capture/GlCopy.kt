@@ -11,6 +11,7 @@ import android.util.Size
 import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -30,6 +31,9 @@ internal class GlCopy(target: Surface, private val size: Size) : AutoCloseable {
     private val corners = ByteBuffer.allocateDirect(CORNERS.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val arrived = Semaphore(0)
     private val arrivals = HandlerThread("petite image, arrivée").apply { start() }
+
+    /** Temps passé à attendre l'image décodée, à la dessiner, et à la donner à l'encodeur. */
+    private val spentNs = LongArray(3)
 
     /** Où le décodeur dépose ses images. */
     lateinit var input: Surface
@@ -105,15 +109,26 @@ internal class GlCopy(target: Surface, private val size: Size) : AutoCloseable {
 
     /** Redessine l'image qui arrive, à l'heure [ptsUs]. */
     fun copy(ptsUs: Long) {
+        val start = System.nanoTime()
         // Une image qui n'arrive pas en bloque d'autres, sans que rien ne le dise : mieux vaut s'arrêter là.
         check(arrived.tryAcquire(ARRIVAL_MS, TimeUnit.MILLISECONDS)) { "image décodée jamais arrivée" }
+        val there = System.nanoTime()
         val t = checkNotNull(texture)
         t.updateTexImage()
         t.getTransformMatrix(matrix)
         GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "turn"), 1, false, matrix, 0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         EGLExt.eglPresentationTimeANDROID(display, window, ptsUs * 1000)
+        val drawn = System.nanoTime()
         check(EGL14.eglSwapBuffers(display, window)) { "EGL ${EGL14.eglGetError()}" }
+        spentNs[0] += there - start
+        spentNs[1] += drawn - there
+        spentNs[2] += System.nanoTime() - drawn
+    }
+
+    /** Durée moyenne de chaque étape sur [images] images, pour le diagnostic. */
+    fun pace(images: Int) = spentNs.joinToString(" + ", postfix = " ms (arrivée, dessin, remise)") {
+        "%.1f".format(Locale.ROOT, it / 1e6 / maxOf(1, images))
     }
 
     override fun close() {

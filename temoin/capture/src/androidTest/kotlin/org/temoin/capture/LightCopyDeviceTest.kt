@@ -4,10 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
+import android.graphics.PixelFormat
+import android.media.ImageReader
 import android.media.MediaMetadataRetriever
+import android.util.Log
 import android.util.Size
 import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,7 +35,10 @@ class LightCopyDeviceTest {
     private val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "legere")
     private val notes = ConcurrentLinkedQueue<String>()
     private val journal = object : Journal {
-        override fun note(topic: String, text: String, error: Throwable?) { notes += "$topic : $text ${error ?: ""}" }
+        override fun note(topic: String, text: String, error: Throwable?) {
+            notes += "$topic : $text ${error ?: ""}"
+            Log.i("TemoinPiece", "$topic : $text", error)
+        }
     }
     private val size = Size(1920, 1080)
     private val real = ConcurrentLinkedQueue<Piece>()
@@ -164,18 +167,9 @@ class LightCopyDeviceTest {
     /** Un petit encodeur bloqué, que personne ne vide : la copie s'arrête seule, la vraie vidéo ne le sait pas. */
     @Test fun aBlockedSmallImageNeverHoldsTheRealVideo() {
         val muxer = muxer("vraie", real)
-        val blocked = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        blocked.configure(
-            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 640, 360).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 700_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
-        )
-        val target = blocked.createInputSurface()
-        blocked.start()
-        val image = SmallImage(Size(640, 360), target, journal) { dead++ }
+        // Trois places, que personne ne libère : la suivante n'arrive jamais.
+        val blocked = ImageReader.newInstance(640, 360, PixelFormat.RGBA_8888, 3)
+        val image = SmallImage(Size(640, 360), blocked.surface, journal) { dead++ }
         val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { image })
         draw(encoder.surface, 230)
         encoder.finish(3_000)
@@ -183,8 +177,7 @@ class LightCopyDeviceTest {
         val before = System.nanoTime()
         image.abandon()
         val waitedMs = (System.nanoTime() - before) / 1_000_000
-        blocked.release()
-        target.release()
+        blocked.close()
         assertEquals("arrêtée une fois, d'elle-même : $notes", 1, dead)
         assertTrue("l'abandon n'attend pas : $waitedMs ms", waitedMs < 1_500)
         assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 210)

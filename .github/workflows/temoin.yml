@@ -12,6 +12,10 @@ on:
         description: "Essai long : trois minutes par prise"
         type: boolean
         default: false
+      piece:
+        description: "Seulement la copie légère, sans la caméra (dix minutes)"
+        type: boolean
+        default: false
 
 concurrency:
   group: temoin-${{ github.ref }}
@@ -26,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ['30', '37.0']
-        essai: [temoin, envoi] # filmer et relire ; envoyer au vrai logiciel d'ordinateur
+        essai: ${{ fromJSON(inputs.piece && '["temoin"]' || '["temoin", "envoi"]') }} # filmer et relire ; envoyer au vrai logiciel d'ordinateur
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -49,6 +53,7 @@ jobs:
       - name: Essai
         env:
           LONG: ${{ inputs.long && 'oui' || '' }}
+          PIECE: ${{ inputs.piece && 'oui' || '' }}
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/${{ matrix.essai }}.py resultats-android
       - name: Écrans et journal
         if: always()

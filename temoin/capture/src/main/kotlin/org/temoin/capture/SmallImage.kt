@@ -37,6 +37,9 @@ internal class SmallImage(
     /** Un nouveau flux ne se comprend qu'à partir d'une image clé. */
     @Volatile private var lost = true
     @Volatile private var stopped = false
+    @Volatile private var latest = 0
+    private var images = 0
+    private var busyNs = 0L
     private val worker = thread(name = "petite image") {
         try {
             GlCopy(target, size).use { work(it) }
@@ -66,6 +69,7 @@ internal class SmallImage(
         if (stopped || lost && !key) return
         if (waiting.size >= ROOM) return fail("trop en retard")
         lost = false
+        latest = maxOf(latest, waiting.size)
         val data = ByteArray(info.size)
         image.duplicate().apply { position(info.offset) }.get(data)
         waiting.add(Image(data, info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME))
@@ -95,7 +99,12 @@ internal class SmallImage(
                     decoder = null // l'ancien est fermé, même si le neuf est refusé
                     decoder = Decoder(step.format, gl)
                 }
-                is Image -> decoder?.give(step.data, step.ptsUs, step.flags)
+                is Image -> {
+                    val start = System.nanoTime()
+                    decoder?.give(step.data, step.ptsUs, step.flags)
+                    busyNs += System.nanoTime() - start
+                    images++
+                }
                 End -> {
                     decoder?.drain()
                     return
@@ -103,6 +112,8 @@ internal class SmallImage(
             }
         } finally {
             decoder?.close()
+            journal.note("petite image", "$images images, ${busyNs / 1_000_000 / maxOf(1, images)} ms chacune, dont " +
+                "${gl.pace(images)} ; retard : $latest images au plus")
         }
     }
 

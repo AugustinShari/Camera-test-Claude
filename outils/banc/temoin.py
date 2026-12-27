@@ -112,6 +112,13 @@ def camera_avant(fois):
     print(f'CAMERA AVANT : figée {figees} fois sur {prises}')
 
 
+def piece():
+    """La copie légère seule, sans la caméra. Le relevé dit combien de temps prend chaque étape."""
+    constat('copie légère tirée de la vraie vidéo, sans la caméra', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
+    print(adb('logcat', '-d', '-v', 'time', '-s', 'TemoinPiece:I', 'TestRunner:I', ok=False)[-9000:])
+    print(adb('logcat', '-d', '-b', 'crash', '-v', 'time', ok=False)[-6000:])
+
+
 def main():
     if adb('shell', 'getprop', 'ro.hardware') not in ('ranchu', 'goldfish'): sys.exit("Ce téléphone n'est pas virtuel : essai refusé, il effacerait les vidéos.")
     os.makedirs(f'{R}/ecrans', exist_ok=True)
@@ -123,9 +130,10 @@ def main():
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
+    if os.environ.get('PIECE') == 'oui': return sys.exit('\nRATÉ' if (piece(), rates)[1] else 0)
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
-        constat('copie légère tirée de la vraie vidéo, sans la caméra', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
+        piece()
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
         constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit', eteint=ETEINT))
         t = threading.Thread(target=coucher_en_route); t.start()
