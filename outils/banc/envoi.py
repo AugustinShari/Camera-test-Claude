@@ -78,15 +78,19 @@ GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AV
 def essai(methode, gestes={}, **args):
     """Lance un essai ; fait les gestes qu'il demande au moment où il les demande."""
     depart = adb('shell', "date '+%m-%d %H:%M:%S.000'")
-    j = subprocess.Popen(['adb', 'logcat', '-v', 'raw', '-T', depart, '-s', 'TemoinEssai:I'], stdout=subprocess.PIPE, text=True, errors='replace')
+    fini = []; lecture = []
     def suivre():
-        for l in j.stdout:
-            g = {**GESTES, **gestes}.get(l.strip())
-            if g: print('      geste : ' + l.strip(), flush=True); threading.Thread(target=g, daemon=True).start()
+        faits = 0 # la lecture du journal s'arrête parfois toute seule : reprise du début, sans refaire les gestes déjà faits
+        while not fini:
+            lecture[:] = [subprocess.Popen(['adb', 'logcat', '-v', 'raw', '-T', depart, '-s', 'TemoinEssai:I'], stdout=subprocess.PIPE, text=True, errors='replace')]; vus = 0
+            for l in lecture[0].stdout:
+                g = {**GESTES, **gestes}.get(l.strip()); vus += bool(g)
+                if g and vus > faits: faits = vus; print('      geste : ' + l.strip(), flush=True); threading.Thread(target=g, daemon=True).start()
+            if not fini: print('      lecture du journal interrompue, reprise', flush=True); time.sleep(1)
     fil = threading.Thread(target=suivre, daemon=True); fil.start()
     plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
     s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.StageTwoTest#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
-    time.sleep(0.5); j.terminate()
+    time.sleep(0.5); fini.append(1); lecture[0].terminate()
     bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
     if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
     return bon

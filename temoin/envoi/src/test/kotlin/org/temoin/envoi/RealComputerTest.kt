@@ -230,6 +230,17 @@ class RealComputerTest {
         assertEquals(0, bench.notices.size)
     }
 
+    /** Avis retardé, arrivé juste après « Renvoyer » : application ouverte, l'ordinateur a le dernier mot. */
+    @Test fun aLateNoticeDoesNotHideAVideoThatCameBack() = runBlocking {
+        val name = whole().dir.name
+        val late = setOf(Notice.mark(name))
+        assertEquals("elle y est encore", 0, sender.missing(late))
+        assertTrue(name in sender.state.value.arrived)
+        bench.there(name, "").deleteRecursively()
+        assertEquals("un autre téléphone", 0, sender.missing(setOf(Notice.mark("autre"))))
+        assertEquals("elle n'y est vraiment plus", 1, sender.missing(late))
+    }
+
     private fun address(service: String): ByteArray {
         val key = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
         val url = "${service}telephone-de-l-essai-0001"

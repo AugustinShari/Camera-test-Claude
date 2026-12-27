@@ -140,7 +140,12 @@ class Sending(
 
     /** L'ordinateur prévient : certaines de ces vidéos ont pu être filmées ici. */
     fun noticed(computer: String, marks: Set<String>) {
-        val missing = sender.value?.takeIf { it.id == computer }?.noticed(marks) ?: return
+        val s = sender.value?.takeIf { it.id == computer } ?: return
+        // Application ouverte, l'ordinateur a le dernier mot : un avis retardé ment sur une vidéo renvoyée.
+        if (watched) scope.launch { tell(marks, s.missing(marks)) } else tell(marks, s.noticed(marks))
+    }
+
+    private fun tell(marks: Set<String>, missing: Int) {
         journal.note("avis", "reçu : ${marks.size} vidéos absentes de l'ordinateur, dont $missing de ce téléphone")
         if (missing > 0) onMissing(missing)
     }

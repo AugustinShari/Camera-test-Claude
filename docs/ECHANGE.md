@@ -86,7 +86,7 @@ Norme « Web Push » (RFC 8030, 8291 et 8292), par le canal de Google déjà ouv
 1. `HEAD` → en-tête `X-Temoin-Avis` : clé publique de l'ordinateur pour ses avis. Le téléphone demande à Android une adresse d'avis valable pour cette seule clé.
 2. `PUT Temoin/avis-telephone.json` : `{ "url", "p256dh", "auth" }`. Rangé dans les réglages de l'ordinateur, jamais avec les vidéos. **Seules les adresses `https://fcm.googleapis.com/` sont acceptées** : un téléphone volé ne peut pas faire écrire l'ordinateur ailleurs. Dix téléphones au plus, le plus ancien laisse sa place.
 3. Une vidéo quitte l'ordinateur : il envoie, chiffrées pour ce téléphone, les **marques** des prises disparues (début du SHA-256 de leur nom). Le téléphone reconnaît les siennes, et lui seul prévient. Un autre appareil n'apprend que leur nombre. « Changer le mot de passe de réception » oublie toutes les adresses. Dossier de réception introuvable (disque débranché) : rien n'est annoncé.
-4. Google répond 404 ou 410 : cette adresse n'existe plus, elle est oubliée. Pas de réseau : l'avis attend et repart, sept jours au plus ; il est abandonné si la vidéo est revenue entre-temps.
+4. Google répond 404 ou 410 : cette adresse n'existe plus, elle est oubliée. Pas de réseau : l'avis attend et repart, sept jours au plus ; il est abandonné si la vidéo est revenue entre-temps. Google peut aussi le retarder : Témoin ouvert, le téléphone demande à l'ordinateur avant de le croire.
 5. Le téléphone redonne son adresse à chaque ouverture, jamais fermé. Avis reçu ou ouverture : une même vidéo n'est annoncée qu'une fois.
 
 Le message ne commande rien : il ne peut que retirer « à l'abri » d'une vidéo. Au pire, elle est renvoyée pour rien.

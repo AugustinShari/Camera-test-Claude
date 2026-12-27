@@ -81,10 +81,15 @@ class Sender(
         }
     }
 
-    /** Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. */
-    suspend fun missing(): Int = lose(outbox.arrivedHere().filter { computer.holds(it) == false })
+    /**
+     * Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. [marks] :
+     * seulement celles d'un avis, qui a pu tarder ; entre-temps la vidéo est peut-être revenue.
+     */
+    suspend fun missing(marks: Set<String>? = null): Int = lose(
+        outbox.arrivedHere().filter { (marks == null || Notice.mark(it) in marks) && computer.holds(it) == false },
+    )
 
-    /** Avis reçu, application fermée ou non : ces prises n'y sont plus. Rien n'est demandé au réseau. */
+    /** Avis reçu application fermée : ces prises n'y sont plus. Rien n'est demandé au réseau. */
     fun noticed(marks: Set<String>): Int = lose(outbox.arrivedHere().filter { Notice.mark(it) in marks })
 
     /**
