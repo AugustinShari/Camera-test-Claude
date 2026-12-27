@@ -5,7 +5,7 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Où l'on en est
 - **Étapes 0, 1, 2, 3 et 3 bis validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
 - **Étape 4 en cours, « Ça marche dans la rue »**, avec la notification à tout moment (D16, demande du 26/12/2026) comme premier morceau : une seule installation pour les deux.
-- En ligne depuis le 27/12/2026 : « étape 4, essai 1 » (`versionCode` 6) et ordinateur 1.5.0, compilés depuis `fd3b680`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- En ligne depuis le 27/12/2026, 15:54 UTC : « étape 4, essai 2 » (`versionCode` 7), compilé depuis `92822ab`, et ordinateur 1.5.0 inchangé, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Le logiciel Windows n'est modifié que pour la suppression des vidéos et son avis au téléphone (demandes de la personne).
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
@@ -30,8 +30,8 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] La caméra ne donne plus que deux images (écran, vidéo), comme à l'étape 3 bis. La petite image est tirée de la vidéo encodée (`SmallImage`, `GlCopy`), dans un fil à part.
    - [x] Relecture par un agent, puis essais sur téléphones virtuels : deux défauts de plus trouvés et corrigés. Un encodeur fermé pendant l'écriture de sa dernière image faisait planter Témoin (danger présent depuis l'étape 1) ; un avis retardé par Google disait absente une vidéo tout juste renvoyée.
    - [x] Essais du 27/12/2026 sur Android 11 et 17 virtuels. Courts (`0103b81`) : 226 vérifications sur 226. Longs : envoi 166 sur 166, Wi-Fi coupé puis revenu six fois sur chacun, aucun plantage ; trois lignes ratées ailleurs, deux par la caméra avant virtuelle figée (défaut connu, ci-dessous) et une par une erreur de l'essai lui-même, corrigée puis réussie dix fois sur dix.
-   - [ ] Accord demandé le 27/12/2026, réponse attendue. Publier ensuite : tâche « Version d'essai à installer », `accord` coché, `ordinateur` **non coché** (le logiciel Windows en ligne est gardé tel quel).
-   - [ ] Essai réel n° 2. À regarder dans le diagnostic : `caméra | liée : écran true, vidéo true`, `petite image | … dessin … retard` (temps de chaque étape), `caméra : N images annoncées`.
+   - [x] Accord donné le 27/12/2026 pour cette seule version, signée et déposée. Publier sans changer le logiciel Windows : tâche « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
+   - [ ] **Attendre l'essai réel n° 2**, puis lire le diagnostic avant toute correction. À regarder dans le diagnostic : `caméra | liée : écran true, vidéo true`, `petite image | … dessin … retard` (temps de chaque étape), `caméra : N images annoncées`.
    Les téléphones virtuels donnent trois images sans se plaindre : **eux seuls ne prouvent rien sur la caméra du S25 Ultra.** La preuve est que le réglage de la caméra est redevenu celui de l'étape 3 bis.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
@@ -41,7 +41,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer « étape 4, essai 2 ». Après l'essai réel n° 2 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Résultat de l'essai réel n° 2 de l'étape 4 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
