@@ -34,6 +34,7 @@ internal class VideoEncoder(
     @Volatile var lastImageNs = System.nanoTime()
         private set
     @Volatile private var ending = false
+    @Volatile private var closed = false
     private val drainer: Thread
 
     init {
@@ -88,12 +89,18 @@ internal class VideoEncoder(
         release()
     }
 
-    private fun release() = bounded(journal, "encodeur vidéo") {
-        try {
-            codec.stop()
-        } finally {
-            codec.release()
-            surface.release()
+    /** L'image en cours finit de s'écrire avant la fermeture : elle se lit dans la mémoire même de l'encodeur. */
+    private fun release() {
+        closed = true
+        afterEnd(drainer, journal, "l'encodeur vidéo") {
+            bounded(journal, "encodeur vidéo") {
+                try {
+                    codec.stop()
+                } finally {
+                    codec.release()
+                    surface.release()
+                }
+            }
         }
     }
 
@@ -101,7 +108,7 @@ internal class VideoEncoder(
         val info = MediaCodec.BufferInfo()
         var askedUs = 0L
         var idle = 0
-        while (true) {
+        while (!closed) {
             val i = codec.dequeueOutputBuffer(info, 10_000)
             idle = if (i >= 0 || !ending) 0 else idle + 1
             if (idle > 100) return // à l'arrêt, plus rien depuis 1 s : tout est écrit

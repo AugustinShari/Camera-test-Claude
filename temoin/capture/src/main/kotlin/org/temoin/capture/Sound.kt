@@ -133,8 +133,9 @@ internal class Sound(
                 journal.note("son", "interrompu", e)
                 if (running) onTrouble(true)
             }
-            drainer.join(LAST_SOUND_MS)
-            bounded(journal, "encodeur du son") { try { codec.stop() } finally { codec.release() } }
+            afterEnd(drainer, journal, "l'encodeur du son", LAST_SOUND_MS) {
+                bounded(journal, "encodeur du son") { try { codec.stop() } finally { codec.release() } }
+            }
             next = if (running) replacement() else null
         }
         writer.shutdown() // l'arrêt attend ce fil avant de fermer les fichiers

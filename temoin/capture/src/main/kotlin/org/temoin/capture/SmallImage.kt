@@ -84,19 +84,10 @@ internal class SmallImage(
         return !worker.isAlive
     }
 
-    /**
-     * S'arrête, puis fait [then] une fois le dernier dessin fini, même plus tard. L'encodeur léger se ferme là, et
-     * jamais avant : cause supposée d'un plantage sur un téléphone virtuel saturé (27/12/2026).
-     */
+    /** S'arrête, puis fait [then] : rien ne se ferme sous le dessin en cours. */
     fun abandon(then: () -> Unit) {
         stopped = true
-        worker.join(1_000)
-        if (!worker.isAlive) return then()
-        journal.note("petite image", "dessine encore : son encodeur sera fermé après elle")
-        thread(isDaemon = true, name = "fermeture après dessin") {
-            worker.join()
-            then()
-        }
+        afterEnd(worker, journal, "la petite image", then = then)
     }
 
     private fun work(gl: GlCopy) {

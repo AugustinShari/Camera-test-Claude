@@ -198,37 +198,23 @@ class LightCopyDeviceTest {
         }
     }
 
-    /** Arrêtée avec beaucoup de retard, plusieurs fois de suite : fermée en plein travail, elle fermait Témoin. */
+    /** Un encodeur fermé pendant que sa dernière image s'écrit fait planter Témoin (Android 11 saturé, 27/12/2026). */
     @Test fun stoppedInTheMiddleOfItsWork() {
         val (format, images) = film()
         val busy = AtomicBoolean(true) // un téléphone saturé, où tout dure plus que prévu
         repeat(16) { thread(isDaemon = true) { while (busy.get()) Math.sin(1.0) } }
-        repeat(6) { n ->
+        repeat(12) { n ->
             val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
             light.source.onFormat(format)
             play(light, images.take(140))
-            Thread.sleep(300L + 60 * n)
+            Thread.sleep(300L + 40 * n)
             if (n % 2 == 0) light.finish(100) else light.abandon()
             if (n % 2 == 0) light.close()
         }
         Thread.sleep(3_000) // un plantage arrive un peu après
         busy.set(false)
         assertEquals("un arrêt voulu n'est pas une panne : $notes", 0, dead)
-        assertEquals("fins annoncées", 6, ended)
-    }
-
-    /** Expérience du 27/12/2026 : fermer l'encodeur pendant que l'on dessine encore dessus. */
-    @Test fun zExperimentClosedUnderneath() {
-        val (format, images) = film()
-        repeat(6) { n ->
-            val small = VideoEncoder(Size(640, 360), muxer("petite", small), null, FrameCount(), journal, {}, {}, light = true)
-            val image = SmallImage(Size(640, 360), small.surface, journal) { dead++ }
-            image.onFormat(format)
-            for ((data, info) in images.take(140)) image.onImage(ByteBuffer.wrap(data), info)
-            Thread.sleep(300L + 60 * n)
-            small.abandon()
-            Thread.sleep(1_000)
-        }
+        assertEquals("fins annoncées", 12, ended)
     }
 
     /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */

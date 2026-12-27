@@ -39,6 +39,8 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Durée de la dernière image de chaque morceau : à écrire soi-même, sinon Android la devine et la vidéo assemblée s'allonge.
 - Aperçu : le composant de Google attend le sens de l'image par rapport à l'écran, pas le montage du capteur.
 
+- Un encodeur ne se ferme qu'une fois sa dernière image écrite : elle se lit dans sa propre mémoire, et la fermeture en plein travail fait planter toute l'application, sans message (trace du 27/12/2026, Android 11 virtuel saturé). Danger présent depuis l'étape 1. Essais : `BoundedTest`, `LightCopyDeviceTest.stoppedInTheMiddleOfItsWork`.
+
 **Samsung (S25 Ultra)**
 - **Jamais plus de deux images à la fois demandées à la caméra** (écran et vidéo). Une troisième est annoncée possible, acceptée, puis plus aucune image n'arrive et rien n'est filmé (essai réel du 27/12/2026). L'ancienne application fait cette demande : ne pas la reprendre. Essais : `LightCopyDeviceTest`, et `rue` dans `envoi.py`.
 - One UI met en veille les applications peu utilisées : à surveiller aux étapes 1 et 3, avec le diagnostic. L'ancienne version n'a jamais été essayée sur ce point.
