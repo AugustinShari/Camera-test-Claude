@@ -4,8 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.media.ImageReader
+import android.media.MediaCodec
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.util.Log
 import android.util.Size
@@ -22,6 +22,7 @@ import org.temoin.media.Origin
 import org.temoin.media.Piece
 import org.temoin.media.SegmentMuxer
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.concurrent.thread
 import kotlin.math.abs
@@ -130,6 +131,7 @@ class LightCopyDeviceTest {
         val light = LightCopy(size, muxer("petite", small), journal, {}, { dead++ })
         val first = encoder(muxer, light)
         draw(first.surface, 80)
+        first.surface.release() // sinon l'outil de dessin de l'essai garde un encodeur fermé, et plante
         first.abandon()
         muxer.encoderLost()
         val second = encoder(muxer, light)
@@ -164,23 +166,37 @@ class LightCopyDeviceTest {
         assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 110)
     }
 
-    /** Un petit encodeur bloqué, que personne ne vide : la copie s'arrête seule, la vraie vidéo ne le sait pas. */
-    @Test fun aBlockedSmallImageNeverHoldsTheRealVideo() {
+    /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */
+    @Test fun tooMuchAtOnceNeverHoldsTheRealVideo() {
+        val kept = ArrayList<Pair<ByteArray, MediaCodec.BufferInfo>>()
+        val formats = ArrayList<MediaFormat>()
+        val keep = object : Encoded {
+            override fun onFormat(format: MediaFormat) { formats += format }
+            override fun onImage(image: ByteBuffer, info: MediaCodec.BufferInfo) {
+                val data = ByteArray(info.size).also { image.duplicate().apply { position(info.offset) }.get(it) }
+                kept += data to MediaCodec.BufferInfo().apply { set(0, info.size, info.presentationTimeUs, info.flags) }
+            }
+        }
         val muxer = muxer("vraie", real)
-        // Trois places, que personne ne libère : la suivante n'arrive jamais.
-        val blocked = ImageReader.newInstance(640, 360, PixelFormat.RGBA_8888, 3)
-        val image = SmallImage(Size(640, 360), blocked.surface, journal) { dead++ }
-        val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { image })
-        draw(encoder.surface, 230)
+        val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { keep })
+        draw(encoder.surface, 150)
         encoder.finish(3_000)
         muxer.finish()
+        val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
+        light.source.onFormat(formats.first())
         val before = System.nanoTime()
-        image.abandon()
-        val waitedMs = (System.nanoTime() - before) / 1_000_000
-        blocked.close()
+        repeat(2) { round ->
+            for ((data, info) in kept) {
+                val again = MediaCodec.BufferInfo()
+                again.set(0, data.size, info.presentationTimeUs + round * 10_000_000L, info.flags)
+                light.source.onImage(ByteBuffer.wrap(data), again)
+            }
+        }
+        val tookMs = (System.nanoTime() - before) / 1_000_000
+        light.abandon()
+        assertTrue("n'attend jamais : $tookMs ms pour ${kept.size * 2} images", tookMs < 1_000)
         assertEquals("arrêtée une fois, d'elle-même : $notes", 1, dead)
-        assertTrue("l'abandon n'attend pas : $waitedMs ms", waitedMs < 1_500)
-        assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 210)
+        assertEquals("fin annoncée une fois", 1, ended)
     }
 
     private companion object {

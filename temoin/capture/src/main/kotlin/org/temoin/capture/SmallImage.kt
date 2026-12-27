@@ -20,8 +20,8 @@ internal interface Encoded {
 /**
  * Tire la petite image de la vidéo déjà encodée : décodée, réduite, puis dessinée sur [target], l'entrée de l'encodeur
  * léger. La caméra n'en sait rien : le S25 Ultra accepte de donner une troisième image, puis n'en donne plus aucune et
- * rien n'est filmé (essai réel du 27/12/2026). Tout se passe dans un fil à part. Trop en retard, elle s'arrête : des
- * images sautées laisseraient un trou que la liste des morceaux ne montrerait pas.
+ * rien n'est filmé (essai réel du 27/12/2026). Tout se passe dans un fil à part. En retard, elle dessine une image sur
+ * deux, puis sur trois ; trop en retard, elle s'arrête, car la liste des morceaux ne montrerait pas un vrai trou.
  */
 internal class SmallImage(
     private val size: Size, private val target: Surface, private val journal: Journal, private val onDead: () -> Unit,
@@ -39,6 +39,7 @@ internal class SmallImage(
     @Volatile private var stopped = false
     @Volatile private var latest = 0
     private var images = 0
+    private var drawn = 0
     private var busyNs = 0L
     private val worker = thread(name = "petite image") {
         try {
@@ -83,9 +84,11 @@ internal class SmallImage(
         return !worker.isAlive
     }
 
+    /** À attendre avant de fermer l'encodeur léger : dessiner sur un encodeur fermé peut faire planter Témoin. */
     fun abandon() {
         stopped = true
-        worker.join(500)
+        worker.interrupt()
+        worker.join(1_000)
     }
 
     private fun work(gl: GlCopy) {
@@ -112,14 +115,16 @@ internal class SmallImage(
             }
         } finally {
             decoder?.close()
-            journal.note("petite image", "$images images, ${busyNs / 1_000_000 / maxOf(1, images)} ms chacune, dont " +
-                "${gl.pace(images)} ; retard : $latest images au plus")
+            val eachMs = busyNs / 1_000_000 / maxOf(1, images)
+            journal.note("petite image", "$images images décodées, $drawn dessinées, $eachMs ms chacune ; " +
+                "dessin : ${gl.pace(drawn)} ; retard : $latest images au plus")
         }
     }
 
     private inner class Decoder(format: MediaFormat, private val gl: GlCopy) {
         private val codec: MediaCodec
         private val info = MediaCodec.BufferInfo()
+        private var turn = 0
 
         init {
             val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME))
@@ -160,10 +165,13 @@ internal class SmallImage(
                 val i = codec.dequeueOutputBuffer(info, waitUs)
                 if (i == MediaCodec.INFO_TRY_AGAIN_LATER) return false
                 if (i < 0) continue // le format de sortie n'apprend rien : l'image est dessinée telle quelle
-                val shown = info.size > 0
+                val shown = info.size > 0 && turn++ % (1 + waiting.size / LATE) == 0
                 gl.expect()
                 codec.releaseOutputBuffer(i, shown)
-                if (shown) gl.copy(info.presentationTimeUs)
+                if (shown) {
+                    gl.copy(info.presentationTimeUs)
+                    drawn++
+                }
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true
             }
         }
@@ -185,6 +193,8 @@ internal class SmallImage(
     private companion object {
         /** Cinq secondes de vidéo, environ 4 Mo : au-delà, le téléphone ne suit pas. */
         const val ROOM = 150
+        /** Une seconde de retard : une image dessinée de moins sur deux, puis davantage. */
+        const val LATE = 30
         val CSD = listOf("csd-0", "csd-1")
     }
 }
