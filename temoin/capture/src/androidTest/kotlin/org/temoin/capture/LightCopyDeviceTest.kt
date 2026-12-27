@@ -15,8 +15,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 import org.temoin.contrat.Journal
 import org.temoin.media.Origin
 import org.temoin.media.Piece
@@ -24,6 +26,7 @@ import org.temoin.media.SegmentMuxer
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
@@ -32,6 +35,7 @@ import kotlin.math.abs
  * troisième image demandée à la caméra, et rien n'est filmé.
  */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class LightCopyDeviceTest {
     private val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "legere")
     private val notes = ConcurrentLinkedQueue<String>()
@@ -197,6 +201,8 @@ class LightCopyDeviceTest {
     /** Arrêtée avec beaucoup de retard, plusieurs fois de suite : fermée en plein travail, elle fermait Témoin. */
     @Test fun stoppedInTheMiddleOfItsWork() {
         val (format, images) = film()
+        val busy = AtomicBoolean(true) // un téléphone saturé, où tout dure plus que prévu
+        repeat(16) { thread(isDaemon = true) { while (busy.get()) Math.sin(1.0) } }
         repeat(6) { n ->
             val light = LightCopy(size, muxer("petite", small), journal, { ended++ }, { dead++ })
             light.source.onFormat(format)
@@ -206,8 +212,23 @@ class LightCopyDeviceTest {
             if (n % 2 == 0) light.close()
         }
         Thread.sleep(3_000) // un plantage arrive un peu après
+        busy.set(false)
         assertEquals("un arrêt voulu n'est pas une panne : $notes", 0, dead)
         assertEquals("fins annoncées", 6, ended)
+    }
+
+    /** Expérience du 27/12/2026 : fermer l'encodeur pendant que l'on dessine encore dessus. */
+    @Test fun zExperimentClosedUnderneath() {
+        val (format, images) = film()
+        repeat(6) { n ->
+            val small = VideoEncoder(Size(640, 360), muxer("petite", small), null, FrameCount(), journal, {}, {}, light = true)
+            val image = SmallImage(Size(640, 360), small.surface, journal) { dead++ }
+            image.onFormat(format)
+            for ((data, info) in images.take(140)) image.onImage(ByteBuffer.wrap(data), info)
+            Thread.sleep(300L + 60 * n)
+            small.abandon()
+            Thread.sleep(1_000)
+        }
     }
 
     /** Dix secondes de vidéo d'un coup : la copie s'arrête seule, sans jamais faire attendre qui les lui donne. */
