@@ -36,8 +36,9 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 8. **Version « étape 4, essai 3 » (`versionCode` 8), ordinateur inchangé (1.5.0)** : choix de ce qui part en 4G ou 5G, copie légère en HD (D17, demande du 27/12/2026).
    - [x] Écrit : `Allowed`, `Shipment` (envoi), `MobileChoice`, `MobileScreen` (application), `LightOutput.width`.
    - [x] Relecture par six agents (27/12/2026) : onze défauts, tous confirmés, tous corrigés. Le plus grave, trouvé aussi par l'essai de bout en bout : toucher un choix faisait planter Témoin.
-   - [ ] Essais sur téléphones virtuels, dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi), puis essais longs.
-   - [ ] Demander l'accord, publier (`accord` coché, `ordinateur` non coché), attendre l'essai réel. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, et le retard de « à l'abri » en HD puis en haute qualité.
+   - [x] Essais sur Android 11 et 17 virtuels, `f920d28` (27/12/2026), dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi). Courts : envoi 184 sur 184 ; ailleurs, deux lignes ratées par la caméra avant virtuelle figée (défaut connu). Longs : 332 sur 332. « Compilation » a échoué seulement parce que GitHub n'avait pas de Mac libre.
+   - La HD n'est prouvée que sur un point : elle se fabrique et arrive. Sur téléphone virtuel, sans carte graphique, elle prend du retard ; **seul le Galaxy dira si elle suit**.
+   - [ ] Accord demandé le 27/12/2026, réponse attendue. Puis publier (`accord` coché, `ordinateur` non coché), attendre l'essai réel. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, et le retard de « à l'abri » en HD puis en haute qualité.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -46,7 +47,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Rien pour l'instant. Après l'essai réel n° 3 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Accord pour signer et déposer « étape 4, essai 3 ». Après l'essai réel n° 3 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
