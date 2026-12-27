@@ -39,7 +39,7 @@ jobs:
       - name: Outils des tests
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg age > /dev/null && ffmpeg -version | head -1 && age --version
       - name: Tests et compilation
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PsansSignature :core:test :desktop:test
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PsansSignature :core:test :desktop:test :temoin:contrat:test :temoin:envoi:test
       - name: Aucun test d'assemblage sauté
         run: |
           python3 - <<'FIN'

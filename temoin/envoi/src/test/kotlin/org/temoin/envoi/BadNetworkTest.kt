@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.Protocol
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -39,17 +40,18 @@ class BadNetworkTest {
         override fun note(topic: String, text: String, error: Throwable?) { notes += text }
     }
 
-    /** [slow] : débit imposé à l'envoi, en octets par dixième de seconde. */
+    /** [slow] : débit imposé à l'envoi, en octets par dixième de seconde ; 0, aucun. Relu à chaque demande. */
     private fun server(
-        certificate: HeldCertificate = held, slow: Long = 0, answer: (RecordedRequest) -> MockResponse,
+        certificate: HeldCertificate = held, slow: () -> Long = { 0 }, answer: (RecordedRequest) -> MockResponse,
     ) =
         MockWebServer().apply {
             val tls = HandshakeCertificates.Builder().heldCertificate(certificate).build()
             useHttps(tls.sslSocketFactory(), false)
+            protocols = listOf(Protocol.HTTP_1_1) // comme le vrai logiciel d'ordinateur
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest) = answer(request)
                 override fun peek() = MockResponse().also {
-                    if (slow > 0) it.throttleBody(slow, 100, TimeUnit.MILLISECONDS)
+                    slow().let { rate -> if (rate > 0) it.throttleBody(rate, 100, TimeUnit.MILLISECONDS) }
                 }
             }
             start()
@@ -90,19 +92,24 @@ class BadNetworkTest {
      */
     @Test fun aBigVideoNeverContinuesOnMobileData() = runBlocking {
         val kept = Collections.synchronizedList(ArrayList<String>())
-        val s = server(slow = 100_000) { r ->
-            if (r.method == "PUT") kept += r.path!!.substringAfterLast('/')
+        var rate = 100_000L
+        val s = server(slow = { rate }) { r ->
+            // Coupé en route, le vrai logiciel ne garde rien.
+            val whole = r.bodySize == r.getHeader("Content-Length")?.toLong()
+            if (r.method == "PUT" && whole) kept += r.path!!.substringAfterLast('/')
             good(r)
         }
         val take = File(tmp.root, "2026-12-26_10-00-00_abcdefgh").apply { mkdirs() }
         Manifest.close(take, "Témoin", journal) { 0 }
-        val video = File(take, "${take.name}.mp4").apply { writeBytes(ByteArray(3_000_000)) }
+        val video = File(take, "${take.name}.mp4").apply { writeBytes(ByteArray(BIG)) }
         var mobile = false
         val computer = computer(s.address)
         val sender = Sender(computer, Outbox(tmp.root, computer.id, journal, { mobile }), journal)
         val job = launch(Dispatchers.IO) { sender.run() }
         assertTrue(sender.again(take.name, "Témoin"))
-        until("la liste") { Manifest.NAME in kept }
+        // Vu du téléphone : l'ordinateur note l'arrivée un instant avant que sa réponse ne soit lue.
+        until("la liste") { sender.progress.first == 1L }
+        assertEquals(listOf(Manifest.NAME), kept.toList())
         val before = sender.progress
         until("la vidéo avance") { sender.progress.second > before.second + 300_000 }
         assertEquals("sans être finie", before.first, sender.progress.first)
@@ -112,8 +119,10 @@ class BadNetworkTest {
         val stopped = sender.progress
         delay(1_000)
         assertEquals("plus rien ne part", stopped, sender.progress)
-        assertFalse(video.name in kept)
+        val gone = stopped.second - before.second
+        assertTrue("$gone octets partis sur $BIG, reçus : $kept", gone < BIG && video.name !in kept)
         mobile = false
+        rate = 0
         sender.networkChanged()
         until("la vidéo") { Receipts.whole(take) }
         job.cancelAndJoin()
@@ -196,4 +205,7 @@ class BadNetworkTest {
         assertTrue("$a", a is Answer.Silent)
         assertFalse("$a $notes", "127" in "$a $notes" || "$port" in "$a $notes")
     }
+
+    /** Trente secondes au débit imposé : même une machine très chargée la coupe avant la fin. */
+    private companion object { const val BIG = 30_000_000 }
 }
