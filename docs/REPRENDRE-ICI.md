@@ -5,7 +5,7 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Où l'on en est
 - **Étapes 0, 1, 2, 3 et 3 bis validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
 - **Étape 4 en cours, « Ça marche dans la rue »**, avec la notification à tout moment (D16, demande du 26/12/2026) comme premier morceau : une seule installation pour les deux.
-- En ligne : « étape 3 bis, essai 1 » (`versionCode` 5) et ordinateur 1.4.0, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- En ligne depuis le 27/12/2026 : « étape 4, essai 1 » (`versionCode` 6) et ordinateur 1.5.0, compilés depuis `fd3b680`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Le logiciel Windows n'est modifié que pour la suppression des vidéos et son avis au téléphone (demandes de la personne).
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
@@ -22,7 +22,8 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 4. [x] Relecture par huit agents, le 26/12/2026 (accord de la personne) : 22 défauts, aucun écarté par les contradicteurs, tous corrigés (avec un essai automatique, sauf cinq qui ne se voient que sur une vraie caméra ou une vraie notification), sauf un laissé exprès (encodeur principal impossible à recréer : garder la petite image vaut mieux que rien). Les plus graves : avec Tailscale, le réseau des appels 4G faisait croire à un réseau gratuit ; un fichier d'avis impossible à écrire empêchait le logiciel Windows de s'ouvrir ; « Renvoyer » une grosse vidéo recommençait sans fin.
    - Essai long `10bf9f4` : téléphone coupé, l'ordinateur prenait la petite image comme vidéo principale. Corrigé des deux côtés (`Shipment`, `Assembler.lightIsMain`).
 5. [x] Essais longs bons sur Android 11 et 17 virtuels, commit `60484c4` (27/12/2026) : Wi-Fi coupé puis revenu six fois sur chacun, sans rien oublier ; téléphone éteint net, il manque 0,3 s, en haute qualité. Une seule ligne ratée, une mesure du banc non captée. En répétant ces essais, deux défauts de plus, corrigés : un réveil restait prévu une fois tout arrivé (`planCatchUp`, un appel à la fois), et la haute qualité était oubliée si le Wi-Fi revenait pendant la recherche (`Shipment.unfinished`). Logiciel Windows : essais bons sur un vrai Windows.
-   - [ ] **Accord demandé le 27/12/2026 pour « étape 4, essai 1 » et ordinateur 1.5.0.** S'il est donné : tâche « Version d'essai à installer », option `accord`. Elle essaie aussi la mise à jour 1.4.0 → 1.5.0 et l'avis envoyé par le programme installé.
+   - [x] Accord donné le 27/12/2026 pour ces deux versions, signées et déposées. Mise à jour 1.4.0 → 1.5.0 et avis envoyé par le programme installé : essayés sur un vrai Windows. Une première tentative s'était arrêtée sur un essai trop pressé (`BadNetworkTest`), corrigé ; il tourne maintenant aussi dans « Compilation ».
+   - [ ] **Attendre l'essai réel**, puis lire le diagnostic avant toute correction. À regarder : lignes `réseau |` (ce qu'Android dit du Wi-Fi et de la 4G derrière Tailscale), `caméra | liée … copie légère true`, et la taille de la copie légère (`640x360` attendu).
 6. [x] Compte Tailscale expliqué à la personne le 26/12/2026. Reste à lire à nouveau le code de l'ordinateur, depuis la nouvelle version.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
@@ -32,7 +33,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer les deux versions de l'étape 4.
+Résultat de l'essai réel n° 1 de l'étape 4 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
