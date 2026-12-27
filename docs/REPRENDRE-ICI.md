@@ -1,6 +1,6 @@
 # Reprendre ici
 
-Mis à jour le 26/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
+Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
 
 ## Où l'on en est
 - **Étapes 0, 1, 2, 3 et 3 bis validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
@@ -21,9 +21,9 @@ Mis à jour le 26/12/2026. À lire en premier dans toute nouvelle session. À co
 3. [x] Tailscale guidé sur le téléphone (`Tailscale`, `OutsideCard`). L'ordinateur avait déjà son guide. **Aucun essai avec un vrai Tailscale** : il faut un compte, seul l'essai réel le dira.
 4. [x] Relecture par huit agents, le 26/12/2026 (accord de la personne) : 22 défauts, aucun écarté par les contradicteurs, tous corrigés (avec un essai automatique, sauf cinq qui ne se voient que sur une vraie caméra ou une vraie notification), sauf un laissé exprès (encodeur principal impossible à recréer : garder la petite image vaut mieux que rien). Les plus graves : avec Tailscale, le réseau des appels 4G faisait croire à un réseau gratuit ; un fichier d'avis impossible à écrire empêchait le logiciel Windows de s'ouvrir ; « Renvoyer » une grosse vidéo recommençait sans fin.
    - Essai long `10bf9f4` : téléphone coupé, l'ordinateur prenait la petite image comme vidéo principale. Corrigé des deux côtés (`Shipment`, `Assembler.lightIsMain`).
-5. [ ] Essais longs. `e257a3b` : bons, sauf la caméra avant virtuelle. En les répétant, deux défauts de plus, corrigés : un réveil restait prévu une fois tout arrivé (`planCatchUp`, un appel à la fois), et **la haute qualité oubliée si le Wi-Fi revenait pendant la recherche** (`Shipment.unfinished`). À refaire sur le commit final avant de demander l'accord. Logiciel Windows : essais bons sur un vrai Windows.
-   - [ ] Demander l'accord pour les deux versions. `essai-telephone.yml` est prêt pour 1.5.0 : mise à jour depuis 1.4.0, et avis envoyé par le programme installé.
-6. [ ] Guider la personne pour le compte Tailscale **avant** toute installation.
+5. [x] Essais longs bons sur Android 11 et 17 virtuels, commit `60484c4` (27/12/2026) : Wi-Fi coupé puis revenu six fois sur chacun, sans rien oublier ; téléphone éteint net, il manque 0,3 s, en haute qualité. Une seule ligne ratée, une mesure du banc non captée. En répétant ces essais, deux défauts de plus, corrigés : un réveil restait prévu une fois tout arrivé (`planCatchUp`, un appel à la fois), et la haute qualité était oubliée si le Wi-Fi revenait pendant la recherche (`Shipment.unfinished`). Logiciel Windows : essais bons sur un vrai Windows.
+   - [ ] **Accord demandé le 27/12/2026 pour « étape 4, essai 1 » et ordinateur 1.5.0.** S'il est donné : tâche « Version d'essai à installer », option `accord`. Elle essaie aussi la mise à jour 1.4.0 → 1.5.0 et l'avis envoyé par le programme installé.
+6. [x] Compte Tailscale expliqué à la personne le 26/12/2026. Reste à lire à nouveau le code de l'ordinateur, depuis la nouvelle version.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -32,7 +32,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Rien.
+Accord pour signer et déposer les deux versions de l'étape 4.
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
