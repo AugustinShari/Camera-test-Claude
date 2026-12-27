@@ -20,7 +20,14 @@ internal class LightCopy(
     private val frames = FrameCount()
     private val size = Size(width(from.width), height(from.width, from.height))
     private val encoder = VideoEncoder(size, muxer, null, frames, journal, {}, { onDead() }, light = true)
-    private val image = SmallImage(size, encoder.surface, journal, onDead)
+
+    /** Arrêtée d'elle-même. Déclaré avant l'image, dont le fil peut échouer aussitôt. */
+    @Volatile var dead = false
+        private set
+    private val image = SmallImage(size, encoder.surface, journal) {
+        dead = true
+        onDead()
+    }
 
     /** À brancher sur la vraie vidéo. */
     val source: Encoded get() = image
@@ -37,8 +44,8 @@ internal class LightCopy(
 
     /** Dernières images écrites. Le son, lui, peut encore arriver jusqu'à [close]. */
     fun finish(waitMs: Long) {
-        image.finish(waitMs)
-        encoder.finish(waitMs)
+        // Bloquée : la fin de la prise n'attend pas une seconde fois.
+        if (image.finish(waitMs)) encoder.finish(waitMs) else encoder.abandon()
     }
 
     fun close() {
@@ -52,7 +59,7 @@ internal class LightCopy(
         close()
     }
 
-    override fun toString() = "$frames, $image"
+    override fun toString() = "$frames"
 
     companion object {
         /** Un morceau dure deux secondes, et attend parfois son son trois de plus. */

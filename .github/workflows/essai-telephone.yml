@@ -9,6 +9,10 @@ on:
         description: "La personne a donné son accord pour cette version"
         type: boolean
         default: false
+      ordinateur:
+        description: "Le logiciel Windows change aussi (sinon, celui en ligne est gardé tel quel)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +43,7 @@ jobs:
 
   # Le logiciel Windows qui va avec : même réglages et même liaison que la version installée, qu'il remplace.
   ordinateur:
-    if: ${{ inputs.accord && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.accord && inputs.ordinateur && github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -84,6 +88,7 @@ jobs:
   # Seul ce travail voit la clé, et il n'exécute aucun code venu d'ailleurs.
   signature:
     needs: [compilation, ordinateur]
+    if: ${{ !cancelled() && needs.compilation.result == 'success' && needs.ordinateur.result == (inputs.ordinateur && 'success' || 'skipped') }}
     concurrency:
       group: publication
       cancel-in-progress: false
@@ -102,9 +107,18 @@ jobs:
           name: essai-sans-signature
           path: recu
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ inputs.ordinateur }}
         with:
           name: essai-ordinateur
           path: recu-ordinateur
+      # Déjà essayé et déposé : repris octet pour octet de la page, empreinte vérifiée.
+      - name: Logiciel Windows déjà en ligne
+        if: ${{ !inputs.ordinateur }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download version-essai -R "$GITHUB_REPOSITORY" -p Temoin-ordinateur-Windows-essai.msi -p SHA256SUMS -D recu-ordinateur
+          cd recu-ordinateur && grep Temoin-ordinateur-Windows-essai.msi SHA256SUMS | sha256sum -c --strict -
       - name: Signature
         env:
           CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}
@@ -114,7 +128,7 @@ jobs:
           mv temoin-essai.apk publie/; cp recu-ordinateur/Temoin-ordinateur-Windows-essai.msi publie/; (cd publie && sha256sum *.apk *.msi > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: publie/*
+          subject-path: ${{ inputs.ordinateur && 'publie/*' || 'publie/temoin-essai.apk' }}
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}

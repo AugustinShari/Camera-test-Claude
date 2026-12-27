@@ -103,9 +103,10 @@ internal class GlCopy(target: Surface, private val size: Size) : AutoCloseable {
     /** Juste avant de rendre une image à [input] : une arrivée en retard ne compte pas pour celle-ci. */
     fun expect() { arrived.drainPermits() }
 
-    /** Redessine l'image qui arrive, à l'heure [ptsUs]. Faux si elle n'est jamais arrivée. */
-    fun copy(ptsUs: Long): Boolean {
-        if (!arrived.tryAcquire(ARRIVAL_MS, TimeUnit.MILLISECONDS)) return false
+    /** Redessine l'image qui arrive, à l'heure [ptsUs]. */
+    fun copy(ptsUs: Long) {
+        // Une image qui n'arrive pas en bloque d'autres, sans que rien ne le dise : mieux vaut s'arrêter là.
+        check(arrived.tryAcquire(ARRIVAL_MS, TimeUnit.MILLISECONDS)) { "image décodée jamais arrivée" }
         val t = checkNotNull(texture)
         t.updateTexImage()
         t.getTransformMatrix(matrix)
@@ -113,7 +114,6 @@ internal class GlCopy(target: Surface, private val size: Size) : AutoCloseable {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         EGLExt.eglPresentationTimeANDROID(display, window, ptsUs * 1000)
         check(EGL14.eglSwapBuffers(display, window)) { "EGL ${EGL14.eglGetError()}" }
-        return true
     }
 
     override fun close() {
@@ -129,7 +129,7 @@ internal class GlCopy(target: Surface, private val size: Size) : AutoCloseable {
 
     private companion object {
         const val EXTERNAL = GLES11Ext.GL_TEXTURE_EXTERNAL_OES
-        const val ARRIVAL_MS = 1_000L
+        const val ARRIVAL_MS = 3_000L
         val CORNERS = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
 
         const val VERTEX = """

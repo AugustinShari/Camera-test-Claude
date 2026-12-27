@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.util.Size
 import android.view.Surface
@@ -20,6 +23,8 @@ import org.temoin.media.Piece
 import org.temoin.media.SegmentMuxer
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * La copie légère, tirée de la vraie vidéo avec le vrai Android, sans caméra. Piège du S25 Ultra (27/12/2026) : une
@@ -32,13 +37,13 @@ class LightCopyDeviceTest {
     private val journal = object : Journal {
         override fun note(topic: String, text: String, error: Throwable?) { notes += "$topic : $text ${error ?: ""}" }
     }
-    private val size = Size(1280, 720)
+    private val size = Size(1920, 1080)
     private val real = ConcurrentLinkedQueue<Piece>()
     private val small = ConcurrentLinkedQueue<Piece>()
     private val origin = Origin()
     private val clock = CameraClock(journal)
     private val frames = FrameCount()
-    private var dead = 0
+    @Volatile private var dead = 0
     private var ended = 0
 
     @Before fun clean() {
@@ -59,18 +64,30 @@ class LightCopyDeviceTest {
         val (w, h) = size.width / 2f to size.height / 2f
         c.drawRect(0f, 0f, w, h, Paint().apply { color = Color.RED })
         c.drawRect(w, h, 2 * w, 2 * h, Paint().apply { color = Color.BLUE })
-        c.drawRect(n % 40 * 8f, h - 20, n % 40 * 8f + 40, h + 20, Paint().apply { color = Color.BLACK })
+        c.drawRect(n * SPEED, h - 30, n * SPEED + 60, h + 30, Paint().apply { color = Color.BLACK })
         surface.unlockCanvasAndPost(c)
         Thread.sleep(33)
     }
 
-    private fun picture(piece: Piece): Bitmap = MediaMetadataRetriever().use {
+    private fun picture(piece: Piece, us: Long): Bitmap = MediaMetadataRetriever().use {
         it.setDataSource(piece.file.path)
-        checkNotNull(it.getFrameAtTime(500_000, MediaMetadataRetriever.OPTION_CLOSEST))
+        checkNotNull(it.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST))
     }
 
+    /** Où en est le carré noir qui traverse l'image, en points de la vraie vidéo. */
+    private fun square(b: Bitmap): Int {
+        val dark = (0 until b.width).filter { x ->
+            val p = b.getPixel(x, b.height / 2)
+            Color.red(p) + Color.green(p) + Color.blue(p) < 120
+        }
+        assertTrue("le carré noir se voit", dark.isNotEmpty())
+        return dark.first() * size.width / b.width
+    }
+
+    private fun total(pieces: Collection<Piece>) = pieces.sumOf { it.durationUs }
+
     private fun near(expected: Int, seen: Int) = listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)
-        .all { kotlin.math.abs(it(expected) - it(seen)) < 60 }
+        .all { abs(it(expected) - it(seen)) < 60 }
 
     @Test fun smallImageComesFromTheRealVideo() {
         val muxer = muxer("vraie", real)
@@ -86,10 +103,16 @@ class LightCopyDeviceTest {
         val images = Regex("^(\\d+) images").find("$light")!!.groupValues[1].toInt()
         assertTrue("presque toutes les images : $light pour $frames", images >= frames.images * 0.9)
         assertTrue("des morceaux de deux secondes : ${small.size} pour ${real.size}", small.size >= 2)
-        val (a, b) = real.sumOf { it.durationUs } to small.sumOf { it.durationUs }
-        assertTrue("même durée : $a et $b", kotlin.math.abs(a - b) < 300_000)
+        val (a, b) = total(real) to total(small)
+        assertTrue("même durée : $a et $b", abs(a - b) < 300_000)
         assertEquals("même départ", real.first().startUs / 100_000, small.first().startUs / 100_000)
-        for (p in small) picture(p).let {
+        for (p in small) {
+            val us = minOf(500_000, p.durationUs / 2)
+            val it = picture(p, us)
+            val at = p.startUs + us
+            val same = real.first { r -> at in r.startUs..r.startUs + r.durationUs }
+            val (seen, expected) = square(it) to square(picture(same, at - same.startUs))
+            assertTrue("à la même heure, la même scène : $seen et $expected", abs(seen - expected) <= 3 * SPEED)
             assertEquals("petite image", "640x360", "${it.width}x${it.height}")
             val corners = listOf(it.getPixel(80, 60), it.getPixel(560, 60), it.getPixel(80, 300), it.getPixel(560, 300))
             val wanted = listOf(Color.RED, Color.WHITE, Color.WHITE, Color.BLUE)
@@ -115,7 +138,9 @@ class LightCopyDeviceTest {
         assertEquals("aucune panne : $notes", 0, dead)
         val end = small.maxOf { it.startUs + it.durationUs }
         val realEnd = real.maxOf { it.startUs + it.durationUs }
-        assertTrue("va jusqu'au bout : $end sur $realEnd", kotlin.math.abs(end - realEnd) < 500_000)
+        assertTrue("va jusqu'au bout : $end sur $realEnd", abs(end - realEnd) < 500_000)
+        val (a, b) = total(real) to total(small)
+        assertTrue("sans rien perdre du début : $a et $b", abs(a - b) < 800_000)
     }
 
     /** Abandonnée en pleine prise : la vraie vidéo n'attend pas et ne perd rien. */
@@ -126,12 +151,47 @@ class LightCopyDeviceTest {
         val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { source?.source })
         draw(encoder.surface, 60)
         source = null
-        light.abandon()
+        val gone = thread { light.abandon() } // comme dans une prise
         draw(encoder.surface, 60)
+        gone.join()
         encoder.finish(3_000)
         muxer.finish()
         assertEquals("un abandon voulu n'est pas une panne : $notes", 0, dead)
         assertEquals("fin annoncée une fois", 1, ended)
         assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 110)
+    }
+
+    /** Un petit encodeur bloqué, que personne ne vide : la copie s'arrête seule, la vraie vidéo ne le sait pas. */
+    @Test fun aBlockedSmallImageNeverHoldsTheRealVideo() {
+        val muxer = muxer("vraie", real)
+        val blocked = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        blocked.configure(
+            MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 640, 360).apply {
+                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                setInteger(MediaFormat.KEY_BIT_RATE, 700_000)
+                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE,
+        )
+        val target = blocked.createInputSurface()
+        blocked.start()
+        val image = SmallImage(Size(640, 360), target, journal) { dead++ }
+        val encoder = VideoEncoder(size, muxer, clock, frames, journal, {}, {}, also = { image })
+        draw(encoder.surface, 230)
+        encoder.finish(3_000)
+        muxer.finish()
+        val before = System.nanoTime()
+        image.abandon()
+        val waitedMs = (System.nanoTime() - before) / 1_000_000
+        blocked.release()
+        target.release()
+        assertEquals("arrêtée une fois, d'elle-même : $notes", 1, dead)
+        assertTrue("l'abandon n'attend pas : $waitedMs ms", waitedMs < 1_500)
+        assertTrue("la vraie vidéo est entière : $frames", frames.longestGapUs < 1_000_000 && frames.images >= 210)
+    }
+
+    private companion object {
+        /** Points parcourus par le carré noir à chaque image. */
+        const val SPEED = 8f
     }
 }

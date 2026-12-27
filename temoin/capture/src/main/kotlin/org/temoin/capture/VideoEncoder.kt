@@ -107,7 +107,7 @@ internal class VideoEncoder(
             if (idle > 100) return // à l'arrêt, plus rien depuis 1 s : tout est écrit
             if (i == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 muxer.setVideoFormat(codec.outputFormat)
-                also()?.onFormat(codec.outputFormat)
+                share { it.onFormat(codec.outputFormat) }
             }
             if (i < 0) continue
             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
@@ -131,12 +131,21 @@ internal class VideoEncoder(
         if (gap > 0) journal.note("images", "trou de ${gap / 1000} ms")
         buf.position(info.offset)
         buf.limit(info.offset + info.size)
-        also()?.onImage(buf, info)
         try {
             muxer.writeVideo(buf, info)
             onImage()
         } catch (e: Exception) { // mémoire pleine, fichier refusé : l'image suivante a sa chance
             if (frames.images % 30 == 1L) journal.note("images", "écriture refusée", e)
+        }
+        share { it.onImage(buf, info) }
+    }
+
+    /** Après la vraie vidéo, et sans jamais pouvoir l'arrêter, même à court de mémoire. */
+    private fun share(give: (Encoded) -> Unit) {
+        try {
+            also()?.let(give)
+        } catch (e: Throwable) {
+            journal.note("copie légère", "image refusée", e)
         }
     }
 

@@ -20,7 +20,8 @@ internal interface Encoded {
 /**
  * Tire la petite image de la vidéo déjà encodée : décodée, réduite, puis dessinée sur [target], l'entrée de l'encodeur
  * léger. La caméra n'en sait rien : le S25 Ultra accepte de donner une troisième image, puis n'en donne plus aucune et
- * rien n'est filmé (essai réel du 27/12/2026). Tout se passe dans un fil à part ; en retard, elle saute des images.
+ * rien n'est filmé (essai réel du 27/12/2026). Tout se passe dans un fil à part. Trop en retard, elle s'arrête : des
+ * images sautées laisseraient un trou que la liste des morceaux ne montrerait pas.
  */
 internal class SmallImage(
     private val size: Size, private val target: Surface, private val journal: Journal, private val onDead: () -> Unit,
@@ -31,41 +32,51 @@ internal class SmallImage(
     private data object End : Step
 
     private val waiting = LinkedBlockingQueue<Step>()
-    /** Une image a été sautée : les suivantes ne se comprennent plus avant la prochaine image clé. */
-    @Volatile private var broken = false
-    @Volatile private var skipped = 0
+    /** Réglages du flux en cours : deux fois les mêmes, le décodeur continue. */
+    private var settings: List<List<Byte>?> = emptyList()
+    /** Un nouveau flux ne se comprend qu'à partir d'une image clé. */
+    @Volatile private var lost = true
     @Volatile private var stopped = false
     private val worker = thread(name = "petite image") {
         try {
             GlCopy(target, size).use { work(it) }
-        } catch (e: Exception) { // décodeur repris par Android, dessin impossible : la vraie vidéo continue
-            if (!stopped) {
-                journal.note("petite image", "perdue", e)
-                onDead()
-            }
+        } catch (e: Throwable) { // décodeur repris par Android, plus de mémoire : la vraie vidéo continue
+            fail("perdue", e)
         }
     }
 
-    override fun onFormat(format: MediaFormat) { waiting.add(Begin(format)) }
+    @Synchronized
+    private fun fail(why: String, error: Throwable? = null) {
+        if (stopped) return
+        stopped = true
+        journal.note("petite image", why, error)
+        onDead()
+    }
+
+    override fun onFormat(format: MediaFormat) {
+        val now = CSD.map { k -> format.getByteBuffer(k)?.duplicate()?.let { b -> List(b.remaining()) { b.get() } } }
+        if (now == settings) return
+        settings = now
+        lost = true
+        waiting.add(Begin(format))
+    }
 
     override fun onImage(image: ByteBuffer, info: MediaCodec.BufferInfo) {
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
-        if (waiting.size >= ROOM || broken && !key) {
-            broken = true
-            skipped++
-            return
-        }
-        broken = false
+        if (stopped || lost && !key) return
+        if (waiting.size >= ROOM) return fail("trop en retard")
+        lost = false
         val data = ByteArray(info.size)
         image.duplicate().apply { position(info.offset) }.get(data)
         waiting.add(Image(data, info.presentationTimeUs, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME))
     }
 
-    /** Fin normale : les dernières images sont dessinées. */
-    fun finish(waitMs: Long) {
+    /** Fin normale : les dernières images sont dessinées. Faux si l'on n'a pas pu les attendre. */
+    fun finish(waitMs: Long): Boolean {
         waiting.add(End)
         worker.join(waitMs)
         stopped = true
+        return !worker.isAlive
     }
 
     fun abandon() {
@@ -105,7 +116,9 @@ internal class SmallImage(
             val wanted = MediaFormat.createVideoFormat(
                 mime, format.getInteger(MediaFormat.KEY_WIDTH), format.getInteger(MediaFormat.KEY_HEIGHT),
             )
-            for (k in listOf("csd-0", "csd-1")) format.getByteBuffer(k)?.let { wanted.setByteBuffer(k, it) }
+            for (k in CSD) format.getByteBuffer(k)?.let { wanted.setByteBuffer(k, it) }
+            wanted.setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            wanted.setInteger(MediaFormat.KEY_PRIORITY, 1) // après la vraie vidéo, si la puce doit choisir
             codec = MediaCodec.createDecoderByType(mime)
             try {
                 codec.configure(wanted, gl.input, null, 0)
@@ -139,7 +152,7 @@ internal class SmallImage(
                 val shown = info.size > 0
                 gl.expect()
                 codec.releaseOutputBuffer(i, shown)
-                if (shown && !gl.copy(info.presentationTimeUs)) skipped++
+                if (shown) gl.copy(info.presentationTimeUs)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return true
             }
         }
@@ -158,10 +171,9 @@ internal class SmallImage(
         }
     }
 
-    override fun toString() = "$skipped sautées"
-
     private companion object {
-        /** Trois secondes de vidéo, environ 2 Mo : au-delà, le téléphone ne suit pas. */
-        const val ROOM = 90
+        /** Cinq secondes de vidéo, environ 4 Mo : au-delà, le téléphone ne suit pas. */
+        const val ROOM = 150
+        val CSD = listOf("csd-0", "csd-1")
     }
 }

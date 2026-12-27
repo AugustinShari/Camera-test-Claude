@@ -127,6 +127,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         t.light = LightCopy(t.camera.size, muxer, LightJournal(journal), onEnd) {
             handler.post { dropLight(t, "perdue en route") }
         }
+        handler.post { if (t.light?.dead == true) dropLight(t, "perdue au départ") } // avant d'être connue ici
     } catch (e: Exception) {
         journal.note("copie légère", "impossible", e)
         onEnd()
@@ -223,6 +224,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
             if (!t.running) fresh.abandon() else aim()
         } catch (e: Exception) {
             journal.note("encodeur", "toujours refusé", e)
+            dropLight(t, "place faite à la vraie vidéo") // sans elle, la copie légère n'a plus rien à montrer
             handler.postDelayed({ renew(t) }, 2_000)
         }
     }
