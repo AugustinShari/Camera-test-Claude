@@ -118,8 +118,8 @@ class LightCopyDeviceTest {
             val us = minOf(500_000, p.durationUs / 2)
             val it = picture(p, us)
             val at = p.startUs + us
-            val same = real.first { r -> at in r.startUs..r.startUs + r.durationUs }
-            val (seen, expected) = square(it) to square(picture(same, at - same.startUs))
+            val same = real.last { r -> r.startUs <= at } // entre deux morceaux, il y a la durée d'une image
+            val (seen, expected) = square(it) to square(picture(same, minOf(at - same.startUs, same.durationUs)))
             assertTrue("à la même heure, la même scène : $seen et $expected", abs(seen - expected) <= 3 * SPEED)
             assertEquals("petite image", "640x360", "${it.width}x${it.height}")
             val corners = listOf(it.getPixel(80, 60), it.getPixel(560, 60), it.getPixel(80, 300), it.getPixel(560, 300))
