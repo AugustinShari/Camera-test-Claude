@@ -208,14 +208,34 @@ def legere(nom, vu):
     """Une prise faite sans Wi-Fi : visible sur l'ordinateur pendant qu'on filme, puis complète en petite image, sans rien de la haute qualité."""
     prise = prises()[-1]; e = etat(prise, 'LIGHT'); a = arrives(prise)
     constat(f"{nom} : pendant la prise, {vu.get('pendant')} morceaux légers déjà sur l'ordinateur, et rien de la haute qualité", vu.get('pendant', [0])[0] >= 3 and vu['pendant'][1] == 0)
+    # Piège du 27/12/2026 : le S25 Ultra accepte trois images à la fois, puis n'en donne aucune. Rien n'était filmé.
+    constat(f"{nom} : jamais plus de deux images demandées à la caméra ({vu.get('images')})", vu.get('images') in (1, 2))
     if constat(f"{nom} : vidéo complète en copie légère sur l'ordinateur ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'LIGHT'):
         constat(f'{nom} : petite image ({largeur(prise)} points), haute qualité pas encore partie, sauf ce qu\'elle ne montre pas {a}', largeur(prise) <= 640 and a[1] <= 2 and not pas_montres(prise) and lisible(f'{PC}/reception/Videos/{prise}.mp4'))
     return prise
 
 
+def images_demandees():
+    """Combien d'images différentes l'application demande à la caméra en ce moment, d'après Android."""
+    d = adb('shell', 'dumpsys media.camera', ok=False); n = len(re.findall(r'^\s*Stream\[\d+\]: Output', d, re.M))
+    if not n: print('\n'.join('      ' + l.strip()[:160] for l in d.splitlines() if re.search('stream', l, re.I))[:3000], flush=True)
+    return n
+
+
+def meme_image(prise):
+    """La copie légère montre la même chose que la haute qualité au même instant : ni retournée, ni noire, ni décalée. Écart moyen, de 0 à 255."""
+    d = f'{PC}/reception/Temoin/{prise}'; m = json.load(open(f'{d}/version-legere/manifest.json'))['segments'][2]
+    def image(f, t): return subprocess.run(['ffmpeg', '-v', 'error', '-ss', f'{t:.3f}', '-i', f, '-frames:v', '1', '-vf', 'scale=96:96,format=gray', '-f', 'rawvideo', '-'], capture_output=True).stdout
+    petite = image(f"{d}/version-legere/{m['file'].split('/')[-1]}", 0.5); grande = image(f'{PC}/reception/Videos/{prise}.mp4', m['startUs'] / 1e6 + 0.5)
+    if len(petite) != 9216 or len(grande) != 9216: return None
+    ecart = lambda x: sum(abs(a - b) for a, b in zip(petite, x)) / 9216
+    lignes = [grande[i:i + 96] for i in range(0, 9216, 96)]
+    return [round(ecart(x), 1) for x in (grande, b''.join(reversed(lignes)), b''.join(l[::-1] for l in lignes))] + [max(petite) - min(petite)]
+
+
 def rue():
     """Étape 4 : sans Wi-Fi, la copie légère arrive pendant la prise ; la haute qualité, au retour du Wi-Fi."""
-    vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]))
+    vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]), images=images_demandees())
     def une(duree):
         wifi(False); vu.clear()
         return essai('lightCopyThenWifiComesBack', {'PENDANT LA PRISE': pendant, 'COPIE LEGERE': lambda: vu.update(prise=legere('dans la rue', vu))}, nom='rue', duree=duree)
@@ -225,6 +245,7 @@ def rue():
     bon = une(RUE)
     if not constat("dans la rue : l'écran dit « copie légère », attend le Wi-Fi, puis dit « à l'abri »", bon and 'prise' in vu): return wifi(True)
     arrivee('retour en Wi-Fi', vu['prise'], 10); constat(f"retour en Wi-Fi : l'ordinateur a remplacé la copie légère par la haute qualité ({largeur(vu['prise'])} points)", largeur(vu['prise']) > 640)
+    e = meme_image(vu['prise']); constat(f'dans la rue : la copie légère montre la même image que la haute qualité (écarts : tel quel, tête en bas, en miroir ; contraste) {e}', e and e[0] < 15 and e[0] < min(e[1:3]) and e[3] > 40)
     wifi(False); vu = {}
     essai('lightCopyThenRestart', {'PENDANT LA PRISE': pendant, 'REDEMARRER': lambda: (vu.update(fin=1), time.sleep(3), adb('reboot', ok=False))}, nom='rue2', duree=RUE)
     if not constat('dans la rue, puis téléphone redémarré : copie légère annoncée', 'fin' in vu): return wifi(True)
