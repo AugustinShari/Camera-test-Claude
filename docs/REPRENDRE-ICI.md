@@ -5,7 +5,7 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Où l'on en est
 - **Étapes 0, 1, 2, 3 et 3 bis validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
 - **Étape 4 en cours, « Ça marche dans la rue »**, avec la notification à tout moment (D16, demande du 26/12/2026) comme premier morceau : une seule installation pour les deux.
-- En ligne depuis le 27/12/2026, 15:54 UTC : « étape 4, essai 2 » (`versionCode` 7), compilé depuis `92822ab`, et ordinateur 1.5.0 inchangé, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- En ligne depuis le 27/12/2026, 19:16 UTC : « étape 4, essai 3 » (`versionCode` 8), compilé depuis `3940dc8`, et ordinateur 1.5.0 inchangé, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Le logiciel Windows n'est modifié que pour la suppression des vidéos et son avis au téléphone (demandes de la personne).
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
@@ -38,7 +38,8 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Relecture par six agents (27/12/2026) : onze défauts, tous confirmés, tous corrigés. Le plus grave, trouvé aussi par l'essai de bout en bout : toucher un choix faisait planter Témoin.
    - [x] Essais sur Android 11 et 17 virtuels, `f920d28` (27/12/2026), dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi). Courts : envoi 184 sur 184 ; ailleurs, deux lignes ratées par la caméra avant virtuelle figée (défaut connu). Longs : 332 sur 332. « Compilation » a échoué seulement parce que GitHub n'avait pas de Mac libre.
    - La HD n'est prouvée que sur un point : elle se fabrique et arrive. Sur téléphone virtuel, sans carte graphique, elle prend du retard ; **seul le Galaxy dira si elle suit**.
-   - [ ] Accord demandé le 27/12/2026, réponse attendue. Puis publier (`accord` coché, `ordinateur` non coché), attendre l'essai réel. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, et le retard de « à l'abri » en HD puis en haute qualité.
+   - [x] Accord donné le 27/12/2026 pour cette seule version, signée et déposée.
+   - [ ] **Attendre l'essai réel n° 3**, puis lire le diagnostic avant toute correction. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, le retard de « à l'abri » en HD puis en haute qualité, et `petite image | … ms chacune` en 720p.
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -47,7 +48,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer « étape 4, essai 3 ». Après l'essai réel n° 3 : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Résultat de l'essai réel n° 3 de l'étape 4, et « validé » s'il convient : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
 
 ## Travail non terminé
 Étape 4, voir les cases ci-dessus.
