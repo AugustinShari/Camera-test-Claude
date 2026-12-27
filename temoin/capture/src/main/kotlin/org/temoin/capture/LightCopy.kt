@@ -45,9 +45,7 @@ internal class LightCopy(
     /** Dernières images écrites. Le son, lui, peut encore arriver jusqu'à [close]. */
     fun finish(waitMs: Long) {
         // Bloquée : la fin de la prise n'attend pas une seconde fois.
-        if (image.finish(waitMs)) return encoder.finish(waitMs)
-        image.abandon()
-        encoder.abandon()
+        if (image.finish(waitMs)) encoder.finish(waitMs) else image.abandon { encoder.abandon() }
     }
 
     fun close() {
@@ -56,8 +54,7 @@ internal class LightCopy(
     }
 
     fun abandon() {
-        image.abandon()
-        encoder.abandon()
+        image.abandon { encoder.abandon() }
         close()
     }
 
