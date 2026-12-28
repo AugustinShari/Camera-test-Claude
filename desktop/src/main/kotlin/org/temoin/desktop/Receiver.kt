@@ -329,7 +329,10 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val rel = runCatching { URLDecoder.decode(rawPath, "UTF-8") }.getOrElse { return null }.trimStart('/')
         if (rel.split('/').any { it == ".." || it.length > 250 } || rel.any { it < ' ' }) return null
         val f = runCatching { File(root, rel).canonicalFile }.getOrElse { return null }
-        return if (f == root || f.path.startsWith(root.path + File.separator)) f else null
+        if (!f.toPath().startsWith(root.toPath())) return null // en comparant des dossiers, pas des textes : « E:\\ » finit déjà par une barre
+        // Le nom obtenu doit être celui qui a été demandé. Windows accepte aussi des noms courts, qu'il fabrique lui-même (« 2026-1~1 »), ou d'autres
+        // majuscules : ils désigneraient la prise d'un autre téléphone sans en connaître le tirage au sort.
+        return f.takeIf { root.toPath().relativize(f.toPath()).map { it.toString() }.filter { it.isNotEmpty() } == rel.split('/').filter { it.isNotEmpty() } }
     }
 
     /** Nom acceptable : ni fichier caché (réservés au récepteur), ni caractère spécial, ni nom réservé de Windows. */
@@ -427,25 +430,29 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val shape = if (f.name.endsWith(".json")) Manifests() else null
         if (f.name == GONE && length > 1000) return 413
         if (length > (if (shape != null) Manifests.MAX_BYTES else if (f.name.endsWith(".tsr")) 1L shl 20 else Long.MAX_VALUE)) return 413
-        if (f.parentFile.usableSpace - length < SPACE_RESERVE) {
+        // La place promise aux autres envois en cours compte aussi : sinon, plusieurs ensemble rempliraient le disque jusqu'au bout.
+        val room = synchronized(coming) { (f.parentFile.usableSpace - coming.get() - length >= SPACE_RESERVE).also { if (it) coming.addAndGet(length) } }
+        if (!room) {
             if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
             return 507
         }
         // Nom provisoire unique : après une coupure, l'ancien envoi et le nouveau peuvent se chevaucher sans se mélanger.
         val tmp = File(f.parentFile, ".${f.name}.${java.lang.Long.toHexString(rng.nextLong())}$TMP")
+        var n = 0L
         try {
             val md = MessageDigest.getInstance("SHA-256")
-            var n = 0L
             java.io.FileOutputStream(tmp).use { out ->
                 val b = ByteArray(1 shl 16); val input = ex.requestBody
-                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (n + k > length) return 400; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k }
+                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (n + k > length) return 400; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k; coming.addAndGet(-k.toLong()) }
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
             // Manifeste coupé en route ou mal formé : inutilisable, et le garder ferait croire à une falsification. Le téléphone le renverra.
             if (n != length || shape != null && Manifests.read(tmp) == null) return 400
             return synchronized(publishLock) { publish(f, tmp, md.digest(), n, from(ex)) }
-        } finally { tmp.delete() }
+        } finally { coming.addAndGet(n - length); tmp.delete() }
     }
+    /** Octets annoncés par les envois en cours, et pas encore écrits. */
+    private val coming = java.util.concurrent.atomic.AtomicLong()
 
     /**
      * Publie un fichier reçu en entier. Règle : ce qui est arrivé en premier n'est jamais remplacé. Seule exception, le manifeste

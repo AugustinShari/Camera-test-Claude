@@ -9,7 +9,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import kotlin.io.path.createTempDirectory
 
-/** La vraie corbeille de Windows (lancé sur un vrai Windows, voir compilation.yml). */
+/** Ce que seul un vrai Windows peut dire : sa corbeille, ses noms courts (voir compilation.yml). */
 class TrashTest {
     private val box = createTempDirectory("corbeille").toFile()
     @Before fun onWindowsOnly() = assumeTrue(System.getProperty("os.name").startsWith("Windows"))
@@ -36,5 +36,14 @@ class TrashTest {
             assertFalse(toTrash(video) && !video.exists())
         }
         assertTrue(video.exists())
+    }
+
+    /** Windows fabrique un nom court pour chaque dossier (« 2026-1~1 ») : il ne doit pas ouvrir la prise d'un autre téléphone. */
+    @Test fun aShortNameIsRefused() {
+        val take = "2026-12-25_10-00-00_abcdefgh"; val r = Receiver(File(box, "reglages")) {}; r.folder = box; File(box, "Temoin/$take/morceaux").mkdirs()
+        val short = ProcessBuilder("cmd", "/c", "for %I in (\"${File(box, "Temoin/$take").path}\") do @echo %~snxI").start().inputStream.bufferedReader().readText().trim()
+        println("nom court donné par Windows : $short"); assertTrue(r.resolve("/Temoin/$take/morceaux/seg_000001.mp4") != null)
+        assumeTrue("ce disque n'en fabrique pas", '~' in short); assertTrue(r.resolve("/Temoin/$short/morceaux/seg_000001.mp4") == null)
+        assertTrue("majuscules", r.resolve("/temoin/$take/") == null)
     }
 }

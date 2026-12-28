@@ -102,4 +102,10 @@ class WebPushTest {
         const val UA_PUBLIC = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
         const val AUTH = "BTBZMqHH6r4Tts7J_aSIgg"
     }
+
+    /** Google transporte l'avis chiffré : sa taille ne doit pas dire combien de vidéos sont parties. */
+    @Test fun theSizeOfANoticeTellsNothing() {
+        fun marks(n: Int) = (1..n).map { Notice.mark("prise $it") }
+        for (n in listOf(1, 5, 100)) { assertEquals(Notice.encode(marks(1)).size, Notice.encode(marks(n)).size); assertEquals(marks(n).toSet(), Notice.parse(Notice.encode(marks(n)))) }
+    }
 }

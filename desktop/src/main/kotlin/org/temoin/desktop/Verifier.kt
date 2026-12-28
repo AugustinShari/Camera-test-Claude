@@ -123,7 +123,7 @@ class Verifier(private val identities: List<Age.Identity>) {
         val others = session.walkTopDown().maxDepth(2).count { it.isFile && Receiver.OTHER in it.name }
         if (others > 0) lines += Line(null, Receiver.JOURNAL, "$others fichier(s) reçu(s) ensuite avec un contenu différent, gardé(s) à part (« autre-version ») ; seuls les premiers arrivés sont contrôlés ici")
         if (twice > 0) lines += Line(null, Receiver.JOURNAL, "$twice fichier(s) présent(s) à la fois chiffré(s) et en clair : seul le premier arrivé est contrôlé ici")
-        lines += assembled(session)
+        assembled(session).let { l -> lines += l; if (l.any { OLDER in it.detail }) reasons += "une vidéo déjà faite vient de morceaux qui ne sont plus dans ce dossier : ce rapport ne la contrôle pas" }
         val verdict = when {
             lines.any { it.ok == false } -> Verdict.ANOMALY
             tracks.none { it.checked } -> Verdict.UNCHECKED
@@ -227,12 +227,13 @@ class Verifier(private val identities: List<Age.Identity>) {
     /** Vidéos produites ici : leur empreinte relie le fichier que l'on montre à ce rapport. */
     private fun assembled(session: File): List<Line> = runCatching {
         val root = session.canonicalFile.parentFile?.takeIf { it.name == Receiver.ROOT }?.parentFile ?: return emptyList()
-        Assembler.outputs(File(root, Assembler.VIDEOS), session.name).filter { it.first.isFile }.map { (f, sha) ->
-            val now = hex(raw(f))
-            Line(null, "${Assembler.VIDEOS}/${f.name}", "vidéo assemblée ici à partir de ces morceaux, SHA-256 $now" + if (sha != null && sha != now) " ; MODIFIÉE depuis son assemblage" else "")
+        Assembler.outputs(File(root, Assembler.VIDEOS), session.name).filter { it.file.isFile }.map { v ->
+            val now = hex(raw(v.file))
+            Line(null, "${Assembler.VIDEOS}/${v.file.name}", (if (v.older) OLDER else "vidéo assemblée ici à partir de ces morceaux") + ", SHA-256 $now" + if (v.sha != null && v.sha != now) " ; MODIFIÉE depuis son assemblage" else "")
         }
     }.getOrDefault(emptyList())
 
+    private val OLDER = "vidéo faite avant, de morceaux qui ne sont plus dans ce dossier"
     private fun names(l: List<String>) = if (l.size <= 4) l.joinToString() else "${l.first()} … ${l.last()}"
     private fun raw(f: File): ByteArray {
         val md = MessageDigest.getInstance("SHA-256")

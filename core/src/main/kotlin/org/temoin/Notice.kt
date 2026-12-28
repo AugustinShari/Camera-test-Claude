@@ -15,7 +15,8 @@ object Notice {
     fun mark(take: String): String = Base64.getUrlEncoder().withoutPadding()
         .encodeToString(MessageDigest.getInstance("SHA-256").digest("temoin/$take".toByteArray()).copyOf(16))
 
-    fun encode(marks: List<String>): ByteArray { require(marks.size in 1..MOST); return (PREFIX + marks.joinToString(" ")).toByteArray() }
+    /** Toujours de la même taille, complété par des espaces : Google, qui le transporte chiffré, ne peut pas compter les vidéos. */
+    fun encode(marks: List<String>): ByteArray { require(marks.size in 1..MOST); return (PREFIX + marks.joinToString(" ")).padEnd(PREFIX.length + 23 * MOST).toByteArray() }
 
     /** Marques annoncées ; vide si ce n'est pas un avis de Témoin. */
     fun parse(content: ByteArray): Set<String> = content.decodeToString().let { t ->

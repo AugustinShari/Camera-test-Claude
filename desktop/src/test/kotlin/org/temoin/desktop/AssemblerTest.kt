@@ -144,9 +144,19 @@ class AssemblerTest {
         assertEquals(listOf("$s - haute qualite, incomplete.mp4", "$s.mp4"), videos); assertEquals("$s.mp4", r.videos[0].name); assertEquals(5000.0, r.durationMs.toDouble(), 60.0)
         assertEquals(original("leger").take(5 * SEG_FRAMES), images(r.videos[0])); assertEquals(original("hd").take(3 * SEG_FRAMES), images(r.videos[1]))
         assertEquals(listOf("Regarder", "Haute qualité (incomplète)"), r.videos.indices.map { Assembler.title(r.videos, it) }); assertTrue(r.detail, "celle qui montre le plus" in r.detail)
-        // Tout finit par arriver : une seule vidéo, l'autre disparaît.
+        // Tout finit par arriver, après la coupure : la haute qualité devient la vidéo principale. La copie légère d'avant montrait deux secondes que
+        // la liste n'annonçait pas encore : rien ne prouve que ce sont les mêmes, elle reste donc à côté.
         put("leger", 1..N); put("hd", 1..N)
-        assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
+        val full = run(); assertEquals(Assembler.State.COMPLETE, full.state); assertEquals(listOf("$s - version legere.mp4", "$s.mp4"), videos); assertEquals("$s.mp4", full.videos[0].name)
+        assertEquals(original("hd"), images(full.videos[0])); assertEquals(original("leger").take(5 * SEG_FRAMES), images(full.videos[1])); assertTrue(full.detail, "gardé à côté" in full.detail)
+    }
+
+    /** Annoncée en entier avant la coupure, la haute qualité remplace tout, une fois arrivée. */
+    @Test fun whatWasAnnouncedBeforeTheCutReplacesTheLightCopy() {
+        put("hd", 1..1, listed = 5, finished = false); put("leger", 1..5, listed = 5, finished = false); later(3)
+        assertEquals("$s.mp4", run().videos[0].name); assertEquals(160, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
+        put("leger", 1..N); put("hd", 1..N); assertEquals(Assembler.State.COMPLETE, run().state); assertEquals(listOf("$s.mp4"), videos)
+        assertEquals(320, Mp4Join.probe(File(box, "Videos/$s.mp4")).width)
     }
 
     @Test fun aFewMoreSecondsAreNotWorthASmallImage() {

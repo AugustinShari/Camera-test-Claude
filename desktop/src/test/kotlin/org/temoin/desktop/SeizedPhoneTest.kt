@@ -521,4 +521,102 @@ class SeizedPhoneTest {
         try { java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG-u-nu-arab")); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/seg_000001.mp4", b)) } finally { java.util.Locale.setDefault(before) }
         assertTrue(File(dir, "journal-reception.txt").readText().contains("\t${b.size} octets\t"))
     }
+
+    // ------------------------------------------------------------------ relecture de sécurité du 28/12/2026
+
+    private fun box(t: String, vararg b: ByteArray): ByteArray { val body = b.fold(ByteArray(0)) { a, x -> a + x }; return java.nio.ByteBuffer.allocate(8).putInt(body.size + 8).put(t.toByteArray(Charsets.ISO_8859_1)).array() + body }
+    private fun ints(vararg v: Int): ByteArray { val b = java.nio.ByteBuffer.allocate(4 * v.size); v.forEach { b.putInt(it) }; return b.array() }
+    private fun find(b: ByteArray, t: String, from: Int = 0) = (from until b.size - 4).first { String(b, it, 4, Charsets.ISO_8859_1) == t } - 4
+    private fun cut(b: ByteArray, t: String, from: Int = 0): ByteArray { val p = find(b, t, from); return b.copyOfRange(p, p + java.nio.ByteBuffer.wrap(b).getInt(p)) }
+    /** Vrai début de fichier, puis un index fabriqué : [n] octets que l'image et [sounds] pistes de son décrivent toutes. [early] : décalage d'affichage d'un premier son. */
+    private fun forged(n: Int, sounds: Int, early: Int? = null, ts: Int = 1_000_000): ByteArray {
+        val m = seg("faux", 1); val v = find(m, "trak"); val a = find(m, "trak", v + 8); val tkhd = cut(m, "tkhd", v); val dinf = cut(m, "dinf")
+        fun trak(video: Boolean, off: Int) = (if (video) v else a).let { at -> box("trak", tkhd, box("mdia", box("mdhd", ints(0, 0, 0, ts, n, 0)), cut(m, "hdlr", at), box("minf", cut(m, if (video) "vmhd" else "smhd"), dinf, box("stbl", cut(m, "stsd", at),
+            box("stts", ints(0, 1, n, 1)), early?.takeIf { !video }?.let { box("ctts", ints(1 shl 24, 2, 1, it, n - 1, 0)) } ?: ByteArray(0), box("stsc", ints(0, 1, 1, n, 1)), box("stsz", ints(0, 1, n)), box("stco", ints(0, 1, off)))))) }
+        fun moov(off: Int) = box("moov", cut(m, "mvhd"), trak(true, off), *(1..sounds).map { trak(false, off) }.toTypedArray())
+        val ftyp = box("ftyp", "isom".toByteArray(), ints(0)); val off = ftyp.size + moov(0).size + 8
+        return ftyp + moov(off) + box("mdat", ByteArray(n) { 1 })
+    }
+    private fun extend(real: IntRange, fake: IntRange, end: Boolean = false) = manifest(hd(real) + fake.map { "morceaux/${name(it)}" to seg("faux", (it - 1) % 6 + 1) }, end = end).put("tracks", JSONArray(listOf("light")))
+    private fun light(kind: String, r: IntRange, end: Boolean = false) = manifest(r.map { name(it) to seg(kind, (it - 1) % 6 + 1) }, "light", end)
+
+    /** Une longueur piégée faisait tourner sans fin le seul fil qui assemble : plus aucune vidéo, d'aucun téléphone. */
+    @Test(timeout = 60_000) fun aPieceThatWouldLoopForeverBlocksNobody() {
+        val trap = seg("faux", 1).also { b -> byteArrayOf(0x99.toByte(), 0x8F.toByte(), -1, -1, -1, 0x7A).copyInto(b, find(b, "esds") + 12) }
+        send("vrai", 1..3); put(manifest(hd(1..3))); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(4)}", trap))
+        assertEquals(genuine(1..3), from(look().videos.single()).take(3))
+        val small = File(cfg, "boites.mp4"); small.outputStream().buffered().use { o -> repeat(4_000_000) { o.write(box("free")) } }
+        val t = System.nanoTime(); assertTrue(runCatching { Mp4Join.probe(small) }.exceptionOrNull() is java.io.IOException); assertTrue("millions de boîtes vides", (System.nanoTime() - t) / 1e9 < 0.5)
+    }
+
+    /** Un million d'images en une seconde, décrites par vingt pistes de son : la vraie vidéo ne se faisait plus, mémoire pleine. */
+    @Test(timeout = 60_000) fun piecesThatWouldFillTheMemoryAreLeftOut() {
+        send("vrai", 1..5); put(manifest(hd(1..5))); val h = forged(1_000_000, 20); for (i in 6..9) assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(i)}", h))
+        val x = look(); assertEquals(genuine(1..5), from(x.videos.single())); assertTrue(x.detail, "4 morceau(x) abîmé(s)" in x.detail)
+    }
+
+    /** Un son affiché onze heures avant l'image repoussait la vraie vidéo d'autant. */
+    @Test fun aPieceThatStartsHoursEarlierIsLeftOut() {
+        send("vrai", 1..5); put(manifest(hd(1..5))); assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(6)}", forged(1000, 1, early = -2_000_000_000, ts = 48_000)))
+        val x = look(); assertEquals(genuine(1..5), from(x.videos.single())); assertEquals(4.9, x.durationMs / 1000.0, 0.3)
+        assertEquals(5.0, sh("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", x.videos.single().path).trim().toDouble(), 0.5)
+    }
+
+    /** Dossier d'origine effacé pour faire de la place, puis recréé avec de faux morceaux : la vraie vidéo, peut-être la seule, reste. */
+    @Test fun aRecreatedFolderCannotReplaceTheVideo() {
+        send("vrai", 1..5); put(manifest(hd(1..5), end = true)); assertEquals(Assembler.State.COMPLETE, look().state)
+        dir.deleteRecursively(); asm.process(s); for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
+        send("faux", 1..6); assertEquals(201, put(manifest(hd(1..6, "faux"), end = true)))
+        repeat(2) { val x = look(); assertEquals(listOf("$s.mp4", "$s - arrivee ensuite.mp4"), x.videos.map { it.name }); assertEquals(genuine(1..5), from(x.videos[0])); assertTrue(x.detail, "sans contenir cette vidéo" in x.detail) }
+        val report = Verifier(null).verify(dir); assertFalse("le rapport ne vaut pas pour elle", report.ok); assertTrue(report.lines.any { "qui ne sont plus dans ce dossier" in it.detail })
+    }
+
+    /** En Wi-Fi : la haute qualité était arrivée. Une fausse copie légère, complète, la faisait disparaître. */
+    @Test fun aFakeLightCopyDoesNotRemoveTheRealVideo() {
+        for (first in listOf(true, false)) {
+            dir.deleteRecursively(); File(r.folder, "Videos").deleteRecursively(); for (d in listOf("/$s", "/$s/morceaux", "/$s/version-legere")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
+            send("vrai", 1..5); assertEquals(201, put(extend(1..5, IntRange.EMPTY))); if (first) look()
+            assertEquals(204, put(extend(1..5, 6..12, end = true))); for (i in 1..12) assertEquals(201, call("PUT", "/Temoin/$s/version-legere/${name(i)}", seg("faux", (i - 1) % 6 + 1)))
+            assertEquals(201, put(light("faux", 1..12, end = true), "version-legere/manifest.json"))
+            val x = look(); val real = x.videos.single { from(it) == genuine(1..5) }
+            if (first) assertEquals("déjà faite, elle garde son nom", "$s.mp4", real.name) else assertEquals("$s - haute qualite, incomplete.mp4", real.name)
+        }
+    }
+
+    /** Dans la rue : la copie légère était arrivée. De faux morceaux de haute qualité, plus nombreux, prenaient son nom. */
+    @Test fun fakeHighQualityDoesNotTakeThePlaceOfTheRealLightCopy() {
+        send("leger", 1..5); assertEquals(201, put(light("leger", 1..5), "version-legere/manifest.json")); assertEquals(201, put(extend(1..5, IntRange.EMPTY))); look()
+        assertEquals(204, put(extend(1..5, 6..14))); for (i in 6..14) assertEquals(201, call("PUT", "/Temoin/$s/morceaux/${name(i)}", seg("faux", (i - 1) % 6 + 1)))
+        val x = look(); assertEquals("$s.mp4", x.videos[0].name); assertEquals((1..5).map { "leger$it" }, from(x.videos[0]))
+    }
+
+    /** Une suite plus longue, en copie légère seulement : elle va à côté de la vraie vidéo. */
+    @Test fun aLongerFakeLightCopyDoesNotTakeTheMainName() {
+        send("vrai", 1..3); assertEquals(201, put(extend(1..3, IntRange.EMPTY))); look()
+        send("faux", 1..6, "version-legere"); assertEquals(201, put(light("faux", 1..6), "version-legere/manifest.json"))
+        val x = look(); assertEquals("$s.mp4", x.videos[0].name); assertEquals(genuine(1..3), from(x.videos[0]))
+    }
+
+    /** Windows fabrique des noms courts : ils ne doivent pas ouvrir la prise d'un autre téléphone. Imité ici par un lien. */
+    @Test fun aShortNameDoesNotOpenAnotherRecording() {
+        assumeTrue("Windows : voir TrashTest", File.separatorChar == '/')
+        java.nio.file.Files.createSymbolicLink(File(r.folder, "Temoin/2026-1~1").toPath(), dir.toPath()); send("vrai", 1..1)
+        assertEquals(403, call("PUT", "/Temoin/2026-1~1/morceaux/${name(9)}", seg("faux", 1))); assertEquals(403, call("HEAD", "/Temoin/2026-1~1/")); assertEquals(listOf(name(1)), File(dir, "morceaux").list()!!.toList())
+    }
+
+    @Test fun theRootOfADiskCanReceive() {
+        val other = Receiver(File(cfg, "autres-reglages")) {}; other.folder = File("/")
+        assertEquals(File("/Temoin/$s/morceaux/${name(1)}"), other.resolve("/Temoin/$s/morceaux/${name(1)}")); assertEquals(null, other.resolve("/Temoin/../etc"))
+    }
+
+    /** Deux envois en même temps, chacun plus gros que la moitié du disque : le second attend, au lieu de remplir le disque jusqu'au bout. */
+    @Test fun roomPromisedToAnUploadIsNotPromisedTwice() {
+        fun open(i: Int, bytes: Long) = http.sslSocketFactory.createSocket("127.0.0.1", r.port).also { c ->
+            c.soTimeout = 15_000; c.getOutputStream().apply { write("PUT /Temoin/$s/morceaux/${name(i)} HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: $bytes\r\nConnection: close\r\n\r\n".toByteArray()); write(ByteArray(1000)); flush() }
+        }
+        val half = r.folder.usableSpace * 6 / 10; val first = open(1, half); Thread.sleep(500)
+        open(2, half).use { c -> runCatching { repeat(33) { c.getOutputStream().write(ByteArray(1 shl 20)) } }; assertTrue(" 507 " in c.getInputStream().bufferedReader().readLine() + " ") }
+        first.close(); Thread.sleep(1_000); send("vrai", 3..3) // place rendue
+        open(4, half).use { Thread.sleep(500); assertTrue("accepté : l'envoi est en cours", File(dir, "morceaux").list()!!.any { name(4) in it }) }
+    }
 }

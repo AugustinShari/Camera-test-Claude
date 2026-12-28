@@ -34,12 +34,12 @@ object Mp4Join {
     /** Fichier produit. [gaps] : passages manquants (jamais filmés ou jamais reçus), sautés dans la vidéo ; [gapMs] : leur durée en tout. */
     class Output(val file: File, val durationMs: Long, val pieces: Int, val gaps: Int, val width: Int, val height: Int, val gapMs: Long = 0)
 
-    /** Caractéristiques d'un fichier MP4. */
-    class Info(val durationMs: Long, val width: Int, val height: Int, val videoSamples: Int, val audioSamples: Int)
+    /** Caractéristiques d'un fichier MP4. [startMs] : début d'affichage de la piste qui commence le plus tôt, zéro à une image près dans un vrai fichier. */
+    class Info(val durationMs: Long, val width: Int, val height: Int, val videoSamples: Int, val audioSamples: Int, val startMs: Long = 0)
 
     fun probe(f: File): Info = Source.read(f).let { s ->
         val v = s.tracks.firstOrNull { it.type == "vide" }; val a = s.tracks.firstOrNull { it.type == "soun" }
-        Info(s.endUs() / 1000, (v?.width ?: 0) ushr 16, (v?.height ?: 0) ushr 16, v?.sizes?.size ?: 0, a?.sizes?.size ?: 0)
+        Info(s.endUs() / 1000, (v?.width ?: 0) ushr 16, (v?.height ?: 0) ushr 16, v?.sizes?.size ?: 0, a?.sizes?.size ?: 0, s.startUs() / 1000)
     }
 
     /**
@@ -116,14 +116,16 @@ object Mp4Join {
         var i = 0
         while (i + 2 < d.size) {
             val tag = d[i].toInt() and 0xFF; i++
-            var len = 0; var c: Int
-            do { c = d[i].toInt() and 0xFF; i++; len = (len shl 7) or (c and 0x7F) } while (c and 0x80 != 0 && i < d.size)
+            // Quatre octets de longueur au plus (norme MPEG-4) : au-delà, elle deviendrait négative, et la lecture reculerait sans fin.
+            var len = 0; var c: Int; var k = 0
+            do { c = d[i].toInt() and 0xFF; i++; k++; len = (len shl 7) or (c and 0x7F) } while (c and 0x80 != 0 && k < 4 && i < d.size)
             when (tag) { 0x03 -> i += 3; 0x04 -> i += 13; 0x05 -> return d.copyOfRange(i, minOf(d.size, i + len)); else -> i += len }
         }
         return d
     }
 
     private class Source(val file: File, val tracks: List<Track>) {
+        fun startUs() = tracks.minOfOrNull { it.shiftUs + it.shownFrom * 1_000_000 / it.timescale } ?: 0L
         fun endUs() = tracks.maxOfOrNull { it.shiftUs + it.shownTo * 1_000_000 / it.timescale } ?: 0L
 
         fun sameFormat(o: Source): Boolean {
@@ -136,8 +138,9 @@ object Mp4Join {
         companion object {
             fun read(f: File): Source = RandomAccessFile(f, "r").use { raf ->
                 val len = raf.length()
-                var pos = 0L; var moov: ByteArray? = null
+                var pos = 0L; var moov: ByteArray? = null; var count = 0
                 while (pos + 8 <= len) {
+                    if (++count > MAX_BOXES) throw IOException("${f.name} : structure MP4 invalide (trop d'éléments)") // un vrai morceau en a moins de dix
                     raf.seek(pos)
                     var size = raf.readInt().toLong() and 0xFFFFFFFFL
                     val t = ByteArray(4).also { raf.readFully(it) }.toString(Charsets.ISO_8859_1)
@@ -155,12 +158,14 @@ object Mp4Join {
                 val top = boxes(b, 0, m.size)
                 val mvhd = top.first { it.type == "mvhd" }
                 val movieTs = if (b.get(mvhd.body).toInt() == 1) b.getInt(mvhd.body + 20).toLong() and 0xFFFFFFFFL else b.getInt(mvhd.body + 12).toLong() and 0xFFFFFFFFL
-                val tracks = top.filter { it.type == "trak" }.mapNotNull { track(b, it, movieTs, f, len) }
+                // Une image et un son : les autres pistes ne servent jamais, et les lire remplirait la mémoire. La première de chaque sorte compte.
+                val tracks = ArrayList<Track>()
+                for (t in top) if (t.type == "trak") track(b, t, movieTs, f, len, tracks.map { it.type })?.let { tracks += it }
                 if (tracks.none { it.type == "vide" }) throw IOException("${f.name} : aucune piste vidéo")
                 Source(f, tracks)
             }
 
-            private fun track(b: ByteBuffer, trak: Box, movieTs: Long, f: File, fileLen: Long): Track? {
+            private fun track(b: ByteBuffer, trak: Box, movieTs: Long, f: File, fileLen: Long, have: List<String>): Track? {
                 val t = boxes(b, trak.body, trak.end)
                 val tkhd = t.first { it.type == "tkhd" }
                 val v1 = b.get(tkhd.body).toInt() == 1
@@ -174,7 +179,7 @@ object Mp4Join {
                 val lang = b.getShort(mdhd.body + if (mv1) 32 else 20).toInt() and 0xFFFF
                 val hdlr = mdia.first { it.type == "hdlr" }
                 val type = String(ByteArray(4) { b.get(hdlr.body + 8 + it) }, Charsets.ISO_8859_1)
-                if (type != "vide" && type != "soun") return null
+                if (type != "vide" && type != "soun" || type in have) return null
                 val minf = mdia.first { it.type == "minf" }.let { boxes(b, it.body, it.end) }
                 val stbl = minf.first { it.type == "stbl" }.let { boxes(b, it.body, it.end) }
                 fun raw(x: Box) = ByteArray(x.end - x.start) { b.get(x.start + it) }
