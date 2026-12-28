@@ -11,6 +11,7 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import java.util.regex.Pattern
 
 /** Les gestes d'une personne sur le téléphone virtuel. [name] : nom donné aux images des écrans. */
 class PhoneRobot(val name: String) {
@@ -57,7 +58,7 @@ class PhoneRobot(val name: String) {
         device.executeShellCommand("wm dismiss-keyguard")
     }
 
-    /** Ouvre l'application, autorisations données. */
+    /** Ouvre l'application, autorisations données. Sans le micro, Android le redemande : la réponse est non. */
     fun open(microphone: Boolean = true) {
         Configurator.getInstance().setWaitForIdleTimeout(0) // le compteur bouge : l'écran n'est jamais immobile
         val context = tools.targetContext
@@ -68,6 +69,11 @@ class PhoneRobot(val name: String) {
         wake()
         val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
         context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        if (!microphone) {
+            val no = need(By.res(Pattern.compile(".*:id/permission_deny.*button")))
+            photo("0-question")
+            no.click()
+        }
         need(By.desc("Filmer"))
     }
 }

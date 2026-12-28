@@ -83,10 +83,14 @@ class StageOneTest {
         device.pressBack()
     }
 
-    /** Micro refusé : la prise se fait, sans son, et l'écran le dit. À lancer avant toute autorisation du micro. */
+    /**
+     * Micro refusé : l'écran le dit avant, la prise se fait sans son, et l'écran le dit encore. À lancer avant toute
+     * autorisation du micro.
+     */
     @Test fun withoutMicrophone() {
+        need(By.textStartsWith("Vidéo sans son : autorisez le micro"))
         need(By.desc("Filmer")).click()
-        need(By.textStartsWith("Vidéo sans son"))
+        need(By.textStartsWith("Vidéo sans son : le micro"))
         Thread.sleep(5_000)
         photo("2-sans-micro")
         need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
