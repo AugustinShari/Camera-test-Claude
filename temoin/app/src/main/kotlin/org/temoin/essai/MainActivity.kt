@@ -2,21 +2,14 @@ package org.temoin.essai
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.Surface
 import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,22 +19,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.temoin.PairingCode
-import org.temoin.capture.CameraInfo
-import org.temoin.essai.take.DeviceTilt
-import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
+import org.temoin.essai.ui.Place
+import org.temoin.essai.ui.QuickActions
 import org.temoin.essai.ui.TemoinScreens
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.share
 import java.io.File
 
-/** La seule fenêtre. Relie les écrans aux pièces de [TemoinApp] et à Android. */
-class MainActivity : ComponentActivity() {
-    val app get() = application as TemoinApp
-    private lateinit var tilt: DeviceTilt
-    private var held = false
-    var cameraAllowed by mutableStateOf(false)
-        private set
+/** La fenêtre principale. Relie les écrans aux pièces de [TemoinApp] et à Android. */
+class MainActivity : CameraWindow() {
     var cameraRefused by mutableStateOf(false)
         private set
 
@@ -58,54 +45,19 @@ class MainActivity : ComponentActivity() {
         cameraAllowed = allowed()
     }
 
+    /** Écran demandé par la fenêtre rapide, une fois le téléphone déverrouillé. */
+    var wanted by mutableStateOf<Place?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        tilt = DeviceTilt(this)
-        lifecycleScope.launch { app.takes.state.collect(::holdScreen) }
+        if (savedInstanceState == null) wanted = place(intent)
         setContent { TemoinTheme { TemoinScreens(this) } }
     }
 
-    /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */
-    private fun holdScreen(state: TakeState) {
-        val filming = state is TakeState.Starting || state is TakeState.Recording
-        if (filming == held) return
-        held = filming
-        // Le sens est nommé : « verrouillé » suivrait l'écran de verrouillage, toujours droit (vu en vrai, 24/12/2026).
-        requestedOrientation = if (!filming) ActivityInfo.SCREEN_ORIENTATION_SENSOR else when (turns()) {
-            Surface.ROTATION_90 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            Surface.ROTATION_180 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
-            Surface.ROTATION_270 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        wanted = place(intent)
     }
-
-    override fun onStart() {
-        super.onStart()
-        cameraAllowed = allowed()
-        tilt.start()
-        app.takes.visible(true)
-        app.sending.visible(true)
-        app.diagnostics.note("écran", "visible, sens ${turns()}")
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        val size = "${newConfig.screenWidthDp}x${newConfig.screenHeightDp}"
-        app.diagnostics.note("écran", "sens ${turns()}, $size, téléphone tenu à ${tilt.degrees(turns())}°")
-    }
-
-    override fun onStop() {
-        tilt.stop()
-        app.takes.visible(false)
-        app.sending.visible(false)
-        app.diagnostics.note("écran", "quitté ou éteint")
-        super.onStop()
-    }
-
-    private fun allowed() = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-
-    private fun turns(): Int = display?.rotation ?: 0
 
     fun askPermissions() = ask.launch(
         listOfNotNull(
@@ -117,11 +69,18 @@ class MainActivity : ComponentActivity() {
     fun openSettings() =
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
-    fun film(camera: CameraInfo) = app.takes.ask(camera, tilt.degrees(turns()))
-
     fun link(code: PairingCode) {
         app.sending.link(code)
         checkComputer()
+    }
+
+    val quickActions by lazy {
+        QuickActions(
+            tile = if (Build.VERSION.SDK_INT >= 33) app.quick::askTile else null,
+            icon = app.quick::icon,
+            phone = { startActivity(Intent(Settings.ACTION_SETTINGS)) },
+            samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+        )
     }
 
     fun openTailscale() = try {
@@ -191,5 +150,25 @@ class MainActivity : ComponentActivity() {
     fun playFailed(video: Video, why: String) {
         app.diagnostics.note("lecture", "${video.take} : $why")
         Toast.makeText(this, R.string.play_failed, Toast.LENGTH_LONG).show()
+    }
+
+    /**
+     * Cette fenêtre est ouverte à toutes les applications : un nom inconnu, ou piégé, n'ouvre rien de particulier, et
+     * une prise en cours garde l'écran.
+     */
+    private fun place(intent: Intent): Place? = try {
+        val name = if (app.takes.state.value.busy) null else intent.getStringExtra(PLACE)
+        Place.entries.find { it.name == name }
+    } catch (e: RuntimeException) { // contenu illisible : une prise en cours ne doit pas en souffrir
+        app.diagnostics.note("écran", "demande illisible", e)
+        null
+    }
+
+    companion object {
+        private const val PLACE = "écran"
+
+        fun at(context: Context, place: Place): Intent =
+            Intent(context, MainActivity::class.java).putExtra(PLACE, place.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }

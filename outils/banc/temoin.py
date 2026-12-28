@@ -115,10 +115,54 @@ def camera_avant(fois):
 def piece():
     """La copie légère seule, sans la caméra. Le relevé dit combien de temps prend chaque étape."""
     # Le plantage du 27/12/2026 ne venait pas à chaque fois : une seule réussite ne prouve pas grand-chose.
-    for i in range(5 if LONG or os.environ.get('PIECE') == 'oui' else 1):
+    for i in range(5 if LONG or os.environ.get('SEUL') == 'piece' else 1):
         constat(f'copie légère tirée de la vraie vidéo, sans la caméra ({i + 1})', essai('', 'org.temoin.capture', 'org.temoin.capture.LightCopyDeviceTest'))
     print(adb('logcat', '-d', '-v', 'time', '-s', 'TemoinPiece:I', 'TestRunner:I', ok=False)[-9000:])
     print(adb('logcat', '-d', '-b', 'crash', '-v', 'time', ok=False)[-6000:])
+
+
+def rapide():
+    """Étape 5 : filmer en un geste, téléphone verrouillé par un code. Seul le vrai Galaxy dira ce que Samsung en fait."""
+    cinq = f'{APP}.StageFiveTest'; tuile = f'{APP}/.quick.QuickTile'; icone = f'{APP}/.Filmer'
+    diag = lambda: (adb('shell', f'cat $(ls -t /data/data/{APP}/files/diagnostics/* | head -1)', ok=False))
+    tous = lambda: adb('shell', f'cat $(ls -tr /data/data/{APP}/files/diagnostics/*)', ok=False)
+    prises = lambda: int(adb('shell', f'ls /data/data/{APP}/files/prises 2>/dev/null | wc -l', ok=False) or 0)
+    def verrouille(): adb('shell', 'input keyevent 223; sleep 1; input keyevent 224; sleep 1')
+    def arrete(): # le doigt sur le bouton rouge, au même endroit que l'essai l'a trouvé
+        x, y = re.findall(r'BOUTON (\d+) (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))[-1]
+        adb('shell', f'input swipe {x} {y} {x} {y} 1500'); time.sleep(4)
+    adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(2)
+    try:
+        constat('volet rapide, téléphone verrouillé : cinq départs, rien d\'autre à voir sans le code', essai('tileWhileLocked', classe=cinq, nom='rapide'))
+        temps = [int(x) for x in re.findall(r'DEPART (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))]
+        constat(f'de l\'appui sur la tuile au bouton d\'arrêt affiché : {temps} ms (moins de 3 s demandées sur le vrai téléphone)', len(temps) == 5 and max(temps) < 8000)
+        v = adb('shell', 'dumpsys vibrator_manager 2>/dev/null; dumpsys vibrator 2>/dev/null', ok=False)
+        constat('le départ a vibré, même en mode silencieux', APP in v and 'ALARM' in v)
+        # Batterie (D14) : ouvrir le volet ne réveille pas Témoin.
+        adb('shell', f'am force-stop {APP}'); verrouille(); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4)
+        constat('ouvrir le volet rapide ne réveille pas Témoin', not adb('shell', f'pidof {APP}', ok=False)); adb('shell', 'cmd statusbar collapse')
+        avant = prises(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
+        ms = re.findall(r'première image (\d+) ms', d); constat(f'Témoin arrêté, téléphone verrouillé : la tuile filme, première image {ms} ms après l\'ouverture', bool(ms)); arrete()
+        coucher(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
+        constat('téléphone couché : la vidéo le sait dès le départ', bool(re.search('première image', d)) and bool(re.search(r'rotation de la vidéo (0|180)°', d))); adb('shell', f'am force-stop {APP}'); adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0')
+        constat('créer l\'icône « Filmer » dans Réglages', essai('makeIcon', classe=cinq, nom='icone'))
+        for nom, verrou in (('verrouillé', True), ('déverrouillé', False)):
+            if verrou: verrouille()
+            else: adb('shell', 'input keyevent 224; wm dismiss-keyguard; sleep 1; input text 1234; input keyevent 66; sleep 2; input keyevent 3; sleep 2')
+            n = prises(); adb('shell', f'am start -n {icone}'); time.sleep(8); d = diag()
+            constat(f'icône ouverte par le téléphone, {nom} : elle filme ({re.findall(r'icône ouverte par .*', tous())[-1:]})', 'première image' in d and prises() == n + 1); arrete()
+        for verrou in (False, True): # verrouillé, elle y arrive aussi si on l'autorise à s'afficher par-dessus les autres
+            if verrou: verrouille()
+            n = prises(); mot = 'verrouillé' if verrou else 'déverrouillé'
+            constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', essai('', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest')); time.sleep(3)
+            dits = [x for x in re.findall(r'icône ouverte par .*', tous()) if 'shell' not in x and f'verrouillé : {str(verrou).lower()}' in x]
+            constat(f'S5, {mot} : l\'icône ouverte par une autre application ne filme pas {dits}, {prises() - n} prise de plus', len(dits) >= 2 and all('READY' in x for x in dits) and prises() == n)
+    finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
+
+
+def montrer():
+    """Les diagnostics, dans le journal."""
+    for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
 
 
 def main():
@@ -132,7 +176,8 @@ def main():
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
-    if os.environ.get('PIECE') == 'oui': return sys.exit('\nRATÉ' if (piece(), rates)[1] else 0)
+    seul = {'piece': piece, 'rapide': rapide}.get(os.environ.get('SEUL') or '')
+    if seul: seul(); recuperer(); montrer(); sys.exit('\nRATÉ : ' + ' ; '.join(rates) if rates else 0)
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         piece()
@@ -146,6 +191,7 @@ def main():
         adb('shell', 'settings put system accelerometer_rotation 0')
         constat('couché, caméra avant, rotation coupée dans les réglages', essai('filmScreenOffThenWatch', nom='avant', sens='couche', camera='avant'))
         adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
+        rapide()
         essai('killedWhileFilming', nom='tuee')
         adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
         prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)

@@ -104,10 +104,20 @@ class TakeController(
     fun hide(surface: Surface) = recorder.hide(surface)
     fun visible(on: Boolean) = recorder.visible(on)
 
-    /** Demande une prise. [device] : façon dont le téléphone est tenu, en degrés. À appeler application visible. */
-    fun ask(camera: CameraInfo, device: Int) {
+    /** La dernière prise a été lancée en un geste : elle se montre aussi téléphone verrouillé. */
+    @Volatile var quick = false
+        private set
+
+    /**
+     * Demande une prise. [device] : façon dont le téléphone est tenu, en degrés. [asked] : heure de l'appui, pour le
+     * diagnostic. À appeler application visible.
+     */
+    fun ask(
+        camera: CameraInfo, device: Int, asked: Long = SystemClock.elapsedRealtime(), quick: Boolean = false,
+    ) {
         if (flow.value.busy) return
-        val c = Current(Names.take(LocalDateTime.now()), camera, device, SystemClock.elapsedRealtime())
+        this.quick = quick
+        val c = Current(Names.take(LocalDateTime.now()), camera, device, asked)
         current = c
         diagnostics.begin(c.name, facts.header())
         sending.expect(c.name)

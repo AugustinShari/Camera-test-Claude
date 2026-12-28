@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import org.temoin.essai.MainActivity
 import org.temoin.essai.R
 import org.temoin.essai.TemoinApp
+import org.temoin.essai.quick.QuickActivity
 
 /**
  * Garde l'application et le processeur en marche pendant une prise, écran éteint compris, puis le temps que la fin de
@@ -87,7 +88,7 @@ class TakeService : Service() {
     private fun notification(text: Int): Notification {
         val channel = NotificationChannel(CHANNEL, getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-        val window = Intent(this, MainActivity::class.java)
+        val window = if (app.takes.quick) QuickActivity.show(this) else Intent(this, MainActivity::class.java)
         val open = PendingIntent.getActivity(this, 0, window, PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

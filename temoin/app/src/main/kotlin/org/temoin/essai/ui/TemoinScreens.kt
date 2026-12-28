@@ -3,6 +3,7 @@ package org.temoin.essai.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -17,12 +18,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.temoin.capture.Facing
 import org.temoin.essai.BuildConfig
+import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.Video
 
-private enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, DIAGNOSTIC }
+enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC }
 
 /** Quel écran montrer. */
 @Composable
@@ -34,6 +36,10 @@ fun TemoinScreens(window: MainActivity) {
         else place = if (place in listOf(Place.VIDEOS, Place.SETTINGS)) Place.FILM else Place.SETTINGS
     }
     BackHandler(place != Place.FILM, ::back)
+    LaunchedEffect(window.wanted) {
+        window.wanted?.let { place = it }
+        window.wanted = null
+    }
     val video = playing
     when {
         !window.cameraAllowed -> PermissionScreen(window.cameraRefused, window::askPermissions, window::openSettings)
@@ -51,6 +57,10 @@ fun TemoinScreens(window: MainActivity) {
                 window.app.takes.seen() // ce qui était dit de la dernière vidéo ne vaut peut-être plus
             }, ::back)
         }
+        place == Place.QUICK -> {
+            val quick by window.app.quick.state.collectAsStateWithLifecycle()
+            QuickScreen(quick, window.quickActions, ::back)
+        }
         place == Place.SCAN -> ScanScreen(::back, { code ->
             window.link(code)
             back()
@@ -62,8 +72,9 @@ fun TemoinScreens(window: MainActivity) {
     }
 }
 
+/** Filmer, dans l'une ou l'autre fenêtre. */
 @Composable
-private fun Film(window: MainActivity, onVideos: () -> Unit, onSettings: () -> Unit) {
+fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
@@ -94,6 +105,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         unlink = window.app.sending::unlink,
         tailscale = window::openTailscale,
         mobile = { onPlace(Place.MOBILE) },
+        quick = { onPlace(Place.QUICK) },
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
     )

@@ -2,6 +2,8 @@ package org.temoin.essai.take
 
 import android.content.Context
 import android.view.OrientationEventListener
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import org.temoin.capture.Rotation
 
 /**
@@ -18,8 +20,16 @@ class DeviceTilt(context: Context) {
     }
 
     fun start() = listener.enable()
+
+    /** Attend la première mesure, un court instant : posé à plat, le téléphone n'en donnera pas. */
+    suspend fun settle() {
+        withTimeoutOrNull(SETTLE_MS) { while (known == null) delay(10) }
+    }
+
     fun stop() = listener.disable()
 
     /** En degrés. [quarterTurns] : sens de l'écran, seul indice tant que le téléphone est resté à plat. */
     fun degrees(quarterTurns: Int): Int = known ?: Rotation.ofDisplay(quarterTurns)
+
+    private companion object { const val SETTLE_MS = 400L }
 }

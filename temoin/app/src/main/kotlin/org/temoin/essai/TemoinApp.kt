@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.app.Application
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Sending
 import org.temoin.essai.take.Library
@@ -17,6 +18,21 @@ class TemoinApp : Application() {
         private set
     lateinit var takes: TakeController
         private set
+    lateinit var quick: QuickButtons
+        private set
+
+    /** Fenêtres de Témoin à l'écran. L'une s'ouvre avant que l'autre ne se ferme : on les compte. */
+    private val windows = HashSet<Any>()
+
+    /** Une fenêtre arrive à l'écran, ou en part. */
+    fun watched(window: Any, on: Boolean) {
+        val before = windows.isNotEmpty()
+        if (on) windows += window else windows -= window
+        val now = windows.isNotEmpty()
+        if (now == before) return
+        takes.visible(now)
+        sending.visible(now)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -29,6 +45,7 @@ class TemoinApp : Application() {
         sending = Sending(this, prises, diagnostics) { MissingNotice.show(this, it) }.apply { start() }
         val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::computer)
         takes = TakeController(this, diagnostics, facts, library, sending)
+        quick = QuickButtons(this, diagnostics)
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

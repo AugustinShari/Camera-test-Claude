@@ -11,6 +11,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -21,9 +22,13 @@
     <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
     <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
 
-    <!-- Savoir si Tailscale est installé, et l'ouvrir. -->
+    <!-- Savoir si Tailscale est installé, et l'ouvrir. Reconnaître l'écran d'accueil quand il ouvre « Filmer ». -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application
@@ -49,6 +54,48 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Filmer en un geste, même téléphone verrouillé. Fermée aux autres applications : seule la tuile, touchée par
+             Android, y fait filmer aussitôt. Rien d'autre que la prise en cours ne s'y voit. -->
+        <activity
+            android:name=".quick.QuickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensor"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            tools:ignore="DiscouragedApi" />
+
+        <!-- L'icône « Filmer », à donner à une touche du téléphone. Absente tant que la personne ne la demande pas.
+             Toute application peut l'ouvrir : QuickActivity vérifie donc que c'est bien la personne. Priorité basse :
+             « Ouvrir », touché après une mise à jour, doit ouvrir Témoin et non filmer. -->
+        <activity-alias
+            android:name=".Filmer"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_filmer"
+            android:label="@string/film"
+            android:targetActivity=".quick.QuickActivity">
+            <intent-filter android:priority="-1">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <service
+            android:name=".quick.QuickTile"
+            android:exported="true"
+            android:icon="@drawable/ic_quick"
+            android:label="@string/film"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true" />
+        </service>
 
         <service
             android:name=".take.TakeService"

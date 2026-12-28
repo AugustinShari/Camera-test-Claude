@@ -21,6 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
+import org.temoin.essai.quick.Quick
 import org.temoin.essai.send.Mobile
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
@@ -38,6 +39,8 @@ import org.temoin.essai.ui.ScanScreen
 import org.temoin.essai.ui.Seen
 import org.temoin.essai.ui.SettingsActions
 import org.temoin.essai.ui.MobileScreen
+import org.temoin.essai.ui.QuickActions
+import org.temoin.essai.ui.QuickScreen
 import org.temoin.essai.ui.SettingsScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
@@ -102,6 +105,11 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun mobileLight() = mobile("15-mobile-legere", MobileChoice())
     @Test fun mobileBoth() = mobile("15-mobile-les-deux", MobileChoice(Mobile.BOTH, hd = false))
     @Test fun mobileHigh() = mobile("15-mobile-haute", MobileChoice(Mobile.HIGH))
+    private fun quick(name: String, quick: Quick, samsung: Boolean) =
+        show(name) { QuickScreen(quick, QuickActions(tile = {}, samsung = samsung), {}) }
+    @Test fun quickNone() = quick("16-rapide-aucun", Quick(), true)
+    @Test fun quickBoth() = quick("16-rapide-samsung", Quick(tile = true, icon = true), true)
+    @Test fun quickOther() = quick("16-rapide-autre", Quick(icon = true), false)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
         Shelter(Link.GOOD, take = "a", light = setOf("a")))
     @Test fun arrivedLight() = film("6-copie-legere", TakeState.Done("a"),

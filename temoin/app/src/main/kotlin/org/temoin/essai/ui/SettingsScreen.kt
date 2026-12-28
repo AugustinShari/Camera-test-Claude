@@ -35,6 +35,7 @@ class SettingsActions(
     val unlink: () -> Unit = {},
     val tailscale: () -> Unit = {},
     val mobile: () -> Unit = {},
+    val quick: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
 )
@@ -50,6 +51,11 @@ fun SettingsScreen(
     ScreenTitle(stringResource(R.string.settings), actions.back)
     ComputerCard(shelter, checking, actions)
     if (outside != null) OutsideCard(outside, choice, actions.tailscale, actions.link, actions.mobile)
+    Panel {
+        Text(stringResource(R.string.quick), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.quick_text), fontSize = 16.sp)
+        SecondButton(stringResource(R.string.quick_open), Modifier.fillMaxWidth(), actions.quick)
+    }
     Panel {
         Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
