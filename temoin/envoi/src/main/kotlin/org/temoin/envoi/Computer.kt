@@ -3,6 +3,7 @@ package org.temoin.envoi
 import okhttp3.Credentials
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -98,19 +99,21 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     suspend fun send(path: String, content: Content): Answer {
         // Disque plein : prendre des nouvelles plutôt que d'envoyer toute la vidéo pour rien.
         if (full) ask().let { if (it != Answer.Kept) return it }
-        val folder = path.substringBeforeLast('/')
-        makeFolders(folder).let { if (it != Answer.Kept) return it }
-        val first = put(path, content)
-        if (first != Answer.Refused(404) && first != Answer.Refused(409)) return first
+        val first = deposit(path, content)
+        if (!first.nowhere) return first
         // Dossier disparu là-bas (vidé, ou un autre a été choisi) : tout recréer, une fois.
         folders.clear()
-        makeFolders(folder).let { if (it != Answer.Kept) return it }
-        return put(path, content).orNowhere()
+        // Il ne se crée même pas : disque débranché. Aucun fichier n'est en faute, et rien n'arrive.
+        return deposit(path, content).let { if (it.nowhere) Answer.Busy(409) else it }
     }
 
-    /** Le dossier ne se crée même pas : disque débranché là-bas. Aucun fichier n'est en faute, et rien n'arrive. */
-    private fun Answer.orNowhere() =
-        if (this == Answer.Refused(404) || this == Answer.Refused(409)) Answer.Busy(409) else this
+    private suspend fun deposit(path: String, content: Content): Answer {
+        makeFolders(path.substringBeforeLast('/')).let { if (it != Answer.Kept) return it }
+        return put(path, content)
+    }
+
+    /** Le dossier où ranger n'est pas là. */
+    private val Answer.nowhere get() = this == Answer.Refused(404) || this == Answer.Refused(409)
 
     /** Seuls 201 et 204 prouvent l'arrivée : un « 200 » peut venir d'une page web qui n'a rien gardé. */
     private suspend fun put(path: String, content: Content) = route.on { base ->
@@ -124,7 +127,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         for (folder in parts.indices.map { parts.take(it + 1).joinToString("/") }) {
             if (folder in folders) continue
             val take = folder.substringAfter('/', "").takeIf { it.isNotEmpty() && '/' !in it }
-            if (take != null) presence(take).let { (answer, there) ->
+            if (take != null) presence(take, client).let { (answer, there) ->
                 if (answer != Answer.Kept) return answer
                 // Avant de recréer : après, coupure ou application tuée, plus rien ne dirait que le début n'y est plus.
                 if (there == false) absent(take)
@@ -136,7 +139,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
                         r.answer(r.code == 201 || r.code == 405) // 405 : il existe déjà
                     }
             }
-            if (a != Answer.Kept) return a.orNowhere()
+            if (a != Answer.Kept) return a
             folders += folder
         }
         return Answer.Kept
@@ -150,12 +153,14 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         private set
 
     /** L'ordinateur a-t-il encore cette prise ? Null : il ne sait pas répondre, ou n'a pas répondu. */
-    suspend fun holds(take: String): Boolean? = presence(take).second
+    suspend fun holds(take: String): Boolean? = presence(take, asker).second
 
-    private suspend fun presence(take: String): Pair<Answer, Boolean?> {
+    /** [by] : avant un envoi, aussi patient que lui ; sinon, réseau très lent, plus rien ne partirait. */
+    private suspend fun presence(take: String, by: OkHttpClient): Pair<Answer, Boolean?> {
         var found: Boolean? = null
         val a = route.on { base ->
-            asker.newCall(request(base, "$ROOT/$take/").head().build()).reply { r ->
+            by.newCall(request(base, "$ROOT/$take/").head().build()).reply { r ->
+                r.noticeKey?.let { noticeKey = it }
                 found = when (r.take) {
                     "gardee" -> true
                     "absente" -> false
@@ -167,8 +172,17 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         return a to found.takeIf { a == Answer.Kept }
     }
 
-    /** « Ce téléphone n'a plus cette prise. » Ne crée aucun dossier : sans la prise là-bas, il n'y a rien à dire. */
-    suspend fun tellGone(take: String): Answer = put("$ROOT/$take/$GONE", Content.of(ByteArray(0)))
+    /**
+     * « Ce téléphone n'a plus cette prise. » Ne crée aucun dossier. Vrai si c'est dit, ou s'il n'y a rien à dire : la
+     * prise n'est pas là-bas. Son disque est peut-être seulement débranché : ce sera alors à redire. Un logiciel
+     * d'avant la version 1.5.0, sans clé d'avis, ne sait pas faire la différence.
+     */
+    suspend fun tellGone(take: String): Boolean {
+        val a = put("$ROOT/$take/$GONE", Content.of(ByteArray(0)))
+        if (a !is Answer.Refused) return a == Answer.Kept
+        val (answer, there) = presence(take, asker)
+        return there == false || answer == Answer.Kept && there == null && noticeKey == null
+    }
 
     /** Où le prévenir, lui dit le téléphone. L'ordinateur la range dans ses réglages, pas avec les vidéos. */
     suspend fun tellAddress(address: ByteArray): Answer = put("$ROOT/$NOTICE_ADDRESS", Content.of(address))

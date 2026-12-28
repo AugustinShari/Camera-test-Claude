@@ -14,6 +14,7 @@ import org.temoin.contrat.Journal
 import org.temoin.media.SegmentMuxer
 import org.temoin.media.SoundClock
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -30,9 +31,11 @@ internal class Sound(
     private val journal: Journal,
     private val onTrouble: (Boolean) -> Unit,
 ) {
-    private val minBytes =
+    /** Demandé au service du son, qui peut ne jamais répondre : d'abord dans [microphone], qui ne l'attend pas. */
+    private val minBytes by lazy {
         AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    private val block = maxOf(minBytes, RATE * 2 / 10)
+    }
+    private val block get() = maxOf(minBytes, RATE * 2 / 10)
     @Volatile private var running = false
     @Volatile private var mic: AudioRecord? = null
     @Volatile private var lastSoundUs = 0L
@@ -45,10 +48,10 @@ internal class Sound(
 
     /** Faux si le micro ou l'encodeur du son est indisponible : la prise se fait alors sans son. */
     fun start(): Boolean {
-        val m = opened(journal, "micro", OPEN_MS, AudioRecord::release) { microphone() } ?: return false
+        val m = opened(journal, "micro", OPEN_MS, ::release) { microphone() } ?: return false
         val first = opened(journal, "encodeur du son", OPEN_MS, MediaCodec::release) { encoder() }
         if (first == null) {
-            bounded(journal, "micro") { m.release() }
+            bounded(journal, "micro") { release(m) }
             return false
         }
         mic = m
@@ -65,14 +68,26 @@ internal class Sound(
     @Volatile var muted = false
         private set
 
-    private fun listenForMute(m: AudioRecord) = m.registerAudioRecordingCallback(
-        Runnable::run,
-        object : AudioManager.AudioRecordingCallback() {
+    /** Ce qui surveille chaque micro ouvert. À rendre avec lui : Android garderait sinon toute la prise en mémoire. */
+    private val ears = ConcurrentHashMap<AudioRecord, AudioManager.AudioRecordingCallback>()
+
+    private fun listenForMute(m: AudioRecord) {
+        val ear = object : AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
                 muted = configs.any { it.clientAudioSessionId == m.audioSessionId && it.isClientSilenced }
             }
-        },
-    )
+        }
+        ears[m] = ear
+        m.registerAudioRecordingCallback(Runnable::run, ear)
+    }
+
+    private fun release(m: AudioRecord) {
+        try {
+            ears.remove(m)?.let(m::unregisterAudioRecordingCallback)
+        } finally {
+            m.release()
+        }
+    }
 
     /** Plus de nouveau son. À appeler quand l'image s'arrête : [stop] attend ensuite la fin de l'écriture. */
     fun end() { running = false }
@@ -82,8 +97,8 @@ internal class Sound(
         val m = mic
         bounded(journal, "arrêt du micro") { m?.stop() } // peut ne jamais revenir
         feeder?.join(waitMs)
-        bounded(journal, "micro") { m?.release() }
-        if (mic !== m) bounded(journal, "second micro") { mic?.release() }
+        bounded(journal, "micro") { m?.let(::release) }
+        if (mic !== m) bounded(journal, "second micro") { mic?.let(::release) }
         mic = null
     }
 
@@ -91,8 +106,9 @@ internal class Sound(
 
     private fun microphone(): AudioRecord? {
         for (bytes in listOf(maxOf(minBytes * 4, RATE * 2), minBytes * 4)) {
+            var r: AudioRecord? = null
             try {
-                val r = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE, AudioFormat.CHANNEL_IN_MONO,
+                r = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, bytes)
                 if (r.state == AudioRecord.STATE_INITIALIZED) {
                     listenForMute(r)
@@ -100,11 +116,11 @@ internal class Sound(
                     listeningUs = CameraClock.nowUs()
                     return r
                 }
-                r.release()
                 journal.note("son", "micro refusé, réserve de $bytes octets")
             } catch (e: Exception) {
                 journal.note("son", "micro refusé", e)
             }
+            r?.let(::release)
         }
         return null
     }
@@ -196,10 +212,15 @@ internal class Sound(
     /** Micro repris par le système : en rouvrir un, à l'heure juste. L'image, elle, continue. */
     private fun reopenMicrophone(code: Int) {
         journal.note("son", "micro perdu (code $code), réouverture")
-        mic?.release()
+        mic?.let(::release)
         mic = null
+        muted = false
         Thread.sleep(500)
         if (running) mic = microphone()
+        if (!running) { // arrêtée pendant l'ouverture : plus personne ne le refermerait
+            mic?.let(::release)
+            mic = null
+        }
         clock = newClock(maxOf(listeningUs, clock.endUs))
     }
 

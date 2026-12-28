@@ -4,6 +4,9 @@ import android.Manifest
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
@@ -11,6 +14,9 @@ import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,11 +29,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
 import org.temoin.essai.take.Library
 import org.temoin.essai.take.TakeState
+import org.temoin.essai.take.Unfinished
 import org.temoin.essai.take.Whereabouts
+import org.temoin.essai.ui.Place
+import org.temoin.essai.ui.onScreen
 import java.io.File
 import java.time.Duration
 
@@ -82,7 +93,57 @@ class SecurityTest {
         assertEquals(mine, app.sending.computer)
         window.link(code('A'))
         assertEquals("le même se relit sans question", null, window.stranger)
+        val alike = code('A').run { PairingCode(user, password, fingerprint.dropLast(2) + "00", urls) }
+        window.link(alike)
+        assertEquals("presque la même identité : un autre", alike.fingerprint, window.stranger?.fingerprint)
         app.sending.unlink()
+    }
+
+    /** Quelques secondes de téléphone emprunté : pas même le premier ordinateur, ni une fausse adresse du sien. */
+    @Test fun noComputerIsLinkedWithoutTheFingerprint() {
+        val window = open("SETTINGS").get()
+        app.sending.unlink()
+        val lock: ShadowBiometricManager = Shadow.extract(app.getSystemService(BiometricManager::class.java))
+        lock.setCanAuthenticate(false)
+        window.link(code('A'))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("sans verrouillage, rien à demander", app.sending.linked)
+        app.sending.unlink()
+        lock.setCanAuthenticate(true)
+        lock.setAuthenticatorType(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
+        window.link(code('A'))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("l'empreinte n'a pas été donnée", app.sending.linked)
+    }
+
+    /** La question restait en mémoire, et prenait plus tard la place d'un autre écran. */
+    @Test fun anUnansweredQuestionIsForgotten() {
+        val window = open("SETTINGS").get()
+        app.sending.link(code('A'))
+        screen.onNodeWithText(app.getString(R.string.computer_link)).assertDoesNotExist()
+        window.link(code('B'))
+        window.wanted = Place.VIDEOS
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        screen.onNodeWithText(app.getString(R.string.link_other)).assertDoesNotExist()
+        assertEquals(null, window.stranger)
+        app.sending.unlink()
+    }
+
+    /** Revenu à l'écran pendant une prise lancée par la tuile, le lecteur de carré lui prenait la caméra. */
+    @Test fun theCodeReaderLeavesTheCameraToTheTake() {
+        var filming = false
+        val said = ArrayList<String>()
+        val owner = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        owner.lifecycle.addObserver(onScreen({ !filming }, { said += "prend" }, { said += "lâche" }))
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        filming = true
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        assertEquals(listOf("prend", "lâche"), said)
+        filming = false
+        owner.lifecycle.currentState = Lifecycle.State.CREATED
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        assertEquals("prend", said.last())
     }
 
     /** Une fenêtre percée d'un trou, posée devant : ce que l'on touche à travers ne doit pas arriver à Témoin. */
@@ -130,7 +191,7 @@ class SecurityTest {
         val name = "2026-12-25_10-00-00_abcdefgh"
         take(root, name, "vieux\ttout")
         var computer: String? = "vieux"
-        val library = Library(root, "essai", silent) { computer }
+        val library = Library(root, "essai", silent, { computer })
         assertEquals(Whereabouts.SAFE, library.where(name))
         computer = "neuf"
         assertEquals(Whereabouts.PHONE_ONLY, library.where(name))
@@ -146,10 +207,10 @@ class SecurityTest {
         File(dir, "morceaux").mkdirs()
         File(dir, "morceaux/seg_000001.mp4").writeBytes(ByteArray(10))
         File(dir, "assemblage.txt").writeText("essai\t3")
-        val library = Library(root, "essai", silent) { null }
+        val library = Library(root, "essai", silent, { null })
         library.recover { null }
         assertEquals("pas de quatrième essai", "essai\t3", File(dir, "assemblage.txt").readText())
-        assertTrue(library.videos(null).single().unfinished)
+        assertEquals(Unfinished.TOO_LONG, library.videos(null).single().unfinished)
         assertTrue(library.unfinished(null))
         assertEquals("celle que l'on filme n'en est pas une", emptyList<Any>(), library.videos(dir.name))
         File(dir, "assemblage.txt").writeText("version d'avant\t3")

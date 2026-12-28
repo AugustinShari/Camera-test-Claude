@@ -38,6 +38,8 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         var sound: Sound? = null
         @Volatile var running = true
         @Volatile var filmed = false
+
+        val silence = Silence()
         var replacements = 0
         @Volatile var light: LightCopy? = null
 
@@ -235,17 +237,17 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     }
 
     private val watch = object : Runnable {
-        private var mute = false
-
         override fun run() {
             val t = take?.takeIf { it.running } ?: return
             val muted = t.sound?.muted == true
-            val silent = muted || t.sound?.silent() == true
-            if (silent && !mute) {
-                journal.note("son", if (muted) "rendu muet par Android (appel ?)" else "plus rien du micro")
-                listener.onProblem(Problem.SOUND_LOST)
-            } else if (mute && !silent) listener.onRepaired(Problem.SOUND_LOST)
-            mute = silent
+            when (t.silence.news(t.filmed, muted || t.sound?.silent() == true)) {
+                true -> {
+                    journal.note("son", if (muted) "rendu muet par Android (appel ?)" else "plus rien du micro")
+                    listener.onProblem(Problem.SOUND_LOST)
+                }
+                false -> listener.onRepaired(Problem.SOUND_LOST)
+                null -> Unit
+            }
             // La caméra travaille mais rien ne sort de l'encodeur : il est bloqué sans l'avoir dit.
             val e = t.encoder
             val patience = BLOCKED_NS * (1 + minOf(t.replacements, 5))

@@ -34,6 +34,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
@@ -66,9 +68,12 @@ fun ScanScreen(
     }
 }
 
-/** L'image de la caméra arrière, lue par CameraX : mise au point et rotation comprises. */
+/**
+ * L'image de la caméra arrière, lue par CameraX : mise au point et rotation comprises. Hors de l'écran, le lecteur
+ * lâche la caméra, et ne la reprend que si elle est [free] : il la prendrait sinon à une prise lancée entre-temps.
+ */
 @Composable
-fun ScanCamera(journal: Journal, onSeen: (Seen) -> Unit) {
+fun ScanCamera(journal: Journal, free: () -> Boolean, onSeen: (Seen) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val seen by rememberUpdatedState(onSeen)
@@ -96,8 +101,10 @@ fun ScanCamera(journal: Journal, onSeen: (Seen) -> Unit) {
             failed = !controller.hasBack()
             journal.note("lecteur", if (failed) "caméra refusée" else "ouvert")
         }, context.mainExecutor)
-        controller.bindToLifecycle(owner)
+        val screen = onScreen(free, { controller.bindToLifecycle(owner) }, controller::unbind)
+        owner.lifecycle.addObserver(screen) // déjà à l'écran : dit aussitôt
         onDispose {
+            owner.lifecycle.removeObserver(screen)
             controller.unbind()
             worker.shutdown()
         }
@@ -109,6 +116,12 @@ fun ScanCamera(journal: Journal, onSeen: (Seen) -> Unit) {
             this.controller = controller
         }
     }, Modifier.fillMaxSize())
+}
+
+/** [take] la caméra quand l'écran se montre, si elle est [free] à cet instant, et la [leave] quand il disparaît. */
+internal fun onScreen(free: () -> Boolean, take: () -> Unit, leave: () -> Unit) = LifecycleEventObserver { _, event ->
+    if (event == Lifecycle.Event.ON_START && free()) take()
+    if (event == Lifecycle.Event.ON_STOP) leave()
 }
 
 private fun LifecycleCameraController.hasBack() = try {

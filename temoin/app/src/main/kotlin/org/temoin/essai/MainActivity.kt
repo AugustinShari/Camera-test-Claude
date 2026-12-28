@@ -75,9 +75,12 @@ class MainActivity : CameraWindow() {
     var stranger by mutableStateOf<PairingCode?>(null)
         private set
 
-    /** Le même ordinateur, ou le premier : relié aussitôt. Un autre recevrait toutes les vidéos : on demande. */
+    /**
+     * L'ordinateur du code recevrait toutes les vidéos : toujours avec l'empreinte, même le premier, même celui d'avant
+     * dont l'adresse a changé. Pour un autre que le sien, on demande d'abord.
+     */
     fun link(code: PairingCode) {
-        if (app.sending.isAnother(code)) stranger = code else join(code)
+        if (app.sending.isAnother(code)) stranger = code else asOwner(R.string.link_prove) { join(code) }
     }
 
     private fun join(code: PairingCode) {

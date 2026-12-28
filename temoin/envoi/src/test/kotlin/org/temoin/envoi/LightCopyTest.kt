@@ -19,7 +19,7 @@ class LightCopyTest : Filming() {
         assertEquals("trois morceaux de retard", "L3 L4 L5 H3 H4 H5", sent())
         film(10..11)
         finish()
-        assertEquals("la fin s'annonce après la copie légère", "H6 l L6 h", sent())
+        assertEquals("la haute qualité s'annonce, et sa fin après la copie légère", "h H6 l L6 h", sent())
         assertEquals(1, last[Arrival.WHOLE])
         assertTrue(Receipts.whole(dir))
     }
@@ -33,7 +33,7 @@ class LightCopyTest : Filming() {
         assertEquals(3_967L, safe())
         film(4..5)
         finish()
-        assertEquals("l L3 h", sent())
+        assertEquals("h l L3 h", sent())
         assertEquals(5_967L, safe())
         assertEquals(1, last[Arrival.LIGHT])
         assertTrue(Receipts.light(dir, "pc"))
@@ -44,7 +44,19 @@ class LightCopyTest : Filming() {
         assertEquals(1, last[Arrival.WHOLE])
     }
 
-    /** Une autre prise, finie, avec ou sans copie légère, dont rien n'est encore parti. */
+    /** Filmée sans réseau : la haute qualité s'annonce avant la copie légère, sans se dire finie, puis après elle. */
+    @Test fun aTakeSentAfterwardsAnnouncesItsFullQualityFirst() {
+        film(0..5)
+        finish()
+        val first = outbox.next()!!
+        assertEquals(Manifest.NAME, first.name)
+        val sent = okio.Buffer().also { first.content.counted {}.writeTo(it) }.readUtf8()
+        assertFalse("elle ne se dit pas finie", "finishedAtMs" in sent)
+        assertTrue(Names.piece(3) in sent)
+        assertEquals("h l L1 L2 L3 h H1 H2 H3", sent())
+        assertEquals("dite une seule fois", "", sent())
+    }
+
     /** Copie légère arrêtée en route : ce qu'elle ne montre pas part en haute qualité, même en données mobiles. */
     @Test fun whatTheLightCopyMissesIsSentAnyway() {
         mobile = true
@@ -152,7 +164,7 @@ class LightCopyTest : Filming() {
             val box = Outbox(tmp.root, "pc", journal, {
                 if (++asked <= flips) Allowed.LIGHT_ONLY else Allowed.ALL
             }) { clock }
-            repeat(3) { box.answered(box.next()!!, Answer.Kept) }
+            repeat(4) { box.answered(box.next()!!, Answer.Kept) }
             asked = 0
             flips = turn // compté pour les premières questions, gratuit ensuite
             val left = (1..10).firstNotNullOfOrNull { box.next() }
@@ -166,7 +178,7 @@ class LightCopyTest : Filming() {
         mobile = true
         film(0..3)
         finish()
-        assertEquals("l L1 L2 h", sent())
+        assertEquals("h l L1 L2 h", sent())
         val later = Outbox(tmp.root, "pc", journal, { allowed }) { clock }
         assertEquals(null, later.next())
         assertEquals(null, later.next())
@@ -179,11 +191,11 @@ class LightCopyTest : Filming() {
         mobile = true
         film(0..3)
         finish()
-        assertEquals("l L1 L2 h", sent())
+        assertEquals("h l L1 L2 h", sent())
         assertEquals(listOf(take), outbox.arrivedHere())
         assertFalse("pas une vidéo entière à renvoyer par la personne", outbox.gone(take))
         assertFalse(Receipts.light(dir, "pc"))
-        assertEquals("l L1 L2 h", sent())
+        assertEquals("h l L1 L2 h", sent())
     }
 
     /** Trois heures filmées dehors : chercher ce qui peut partir ne coûte presque rien, donc pas de batterie. */

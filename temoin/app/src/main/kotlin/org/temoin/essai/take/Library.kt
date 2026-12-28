@@ -10,27 +10,33 @@ import org.temoin.envoi.Receipts
 import org.temoin.media.Piece
 import org.temoin.media.TakeVideo
 import java.io.File
-import java.io.IOException
 import java.time.LocalDateTime
 
-/** Où se trouve une vidéo. [LIGHT] : l'ordinateur en a une copie légère, la haute qualité attend le Wi-Fi. */
+/**
+ * Où se trouve une vidéo, de la plus sûre à la moins sûre. [LIGHT] : l'ordinateur en a une copie légère, la haute
+ * qualité attend le Wi-Fi.
+ */
 enum class Whereabouts { SAFE, LIGHT, WAITING, PHONE_ONLY }
 
 /** Une vidéo terminée. */
 data class Video(
     val take: String, val at: LocalDateTime, val file: File, val durationMs: Long,
     val where: Whereabouts = Whereabouts.PHONE_ONLY,
-    /** Encore en morceaux : la place ou la mémoire ont manqué pour en faire une seule vidéo. */
-    val unfinished: Boolean = false,
+    /** Encore en morceaux : pourquoi. Null, elle est faite. */
+    val unfinished: Unfinished? = null,
 )
 
 /**
  * Les vidéos de Témoin, et elles seules : un dossier par prise, dans l'espace privé de l'application. Les morceaux
  * restent jusqu'à leur arrivée sur l'ordinateur ; la vidéo, elle, reste toujours. [computer] : celui qui est relié.
+ * [fell] : Témoin est-il tombé en panne depuis cette heure ?
  */
 class Library(
     private val root: File, val app: String, private val journal: Journal, private val computer: () -> String?,
+    fell: (Long) -> Boolean = { false },
 ) {
+    private val one = OneVideo(app, journal, fell)
+
     private fun linked() = computer() != null
 
     /** L'ordinateur relié en a au moins une copie légère entière. */
@@ -52,33 +58,14 @@ class Library(
     fun pieces(take: File) = File(take, Names.PIECES_DIR)
     fun light(take: File) = File(take, Names.LIGHT_DIR)
 
-    fun finish(take: String, pieces: List<Piece>): File = assemble(folder(take), pieces)
+    fun finish(take: String, pieces: List<Piece>): File =
+        folder(take).let { one.make(it, pieces, keep(it)) { true } }
 
     /**
-     * Recolle les morceaux. Une prise très longue peut remplir la mémoire et faire tomber Témoin : à chaque ouverture,
-     * il recommencerait et retomberait. Les essais sont donc comptés, et cessent au troisième, jusqu'à la version
-     * suivante.
+     * Place à laisser en faisant la vidéo. Tant que tout n'est pas arrivé sur l'ordinateur, les morceaux restent
+     * aussi : il doit encore y avoir de quoi filmer. Sinon ils partent aussitôt, et rendent la place prise.
      */
-    private fun assemble(dir: File, pieces: List<Piece>): File {
-        val tries = File(dir, TRIES)
-        val before = if (tries.exists()) tries.readText().split('\t') else emptyList()
-        val n = before.getOrNull(1)?.toIntOrNull()?.takeIf { before[0] == app } ?: 0
-        if (n >= MOST_TRIES) throw IOException("déjà essayé $n fois avec cette version")
-        val size = pieces.sumOf { it.file.length() }
-        if (dir.usableSpace < size + ROOM) throw IOException("il faut ${size / 1_000_000} Mo libres")
-        tries.writeText("$app\t${n + 1}")
-        val video = try {
-            TakeVideo.assemble(dir, pieces, journal)
-        } catch (e: OutOfMemoryError) {
-            tries.writeText("$app\t$MOST_TRIES")
-            throw IOException("prise trop longue pour la mémoire de ce téléphone", e)
-        } catch (e: Exception) { // dite, et sans danger : elle ne compte pas
-            tries.delete()
-            throw e
-        }
-        tries.delete()
-        return video
-    }
+    private fun keep(take: File) = if (linked() && !Receipts.whole(take)) TO_FILM else ROOM
 
     /**
      * Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur. [justMade] : elle vient d'être
@@ -88,7 +75,10 @@ class Library(
     @Synchronized
     fun tidy(take: String, justMade: Boolean = false) {
         val dir = folder(take)
-        if (!video(dir).exists() || !TakeVideo.hasPieces(dir)) return
+        if (!TakeVideo.hasPieces(dir)) return
+        // Arrivée en entier, elle n'a plus besoin de sa copie légère : c'est de la place pour faire la vidéo.
+        if (Receipts.whole(dir)) light(dir).deleteRecursively()
+        if (!video(dir).exists()) return
         if (!Receipts.whole(dir) && (linked() || !justMade)) return
         try {
             light(dir).deleteRecursively() // d'abord : elle ne survit jamais seule, sans que personne ne la range
@@ -123,7 +113,7 @@ class Library(
         if (!TakeVideo.hasPieces(dir) && !video(dir).exists()) dir.deleteRecursively()
     }
 
-    /** Prises interrompues (téléphone éteint, application arrêtée) : liste refermée, vidéo refaite. */
+    /** Prises interrompues (téléphone éteint, application arrêtée) : liste refermée, vidéo refaite. Pas en filmant. */
     fun recover(filming: () -> String?) {
         root.listFiles { f -> f.name.startsWith(GONE) }.orEmpty().forEach { it.deleteRecursively() }
         for (dir in takes()) {
@@ -139,8 +129,9 @@ class Library(
                 for (d in listOf(light(dir), dir)) if (d.isDirectory) {
                     Manifest.close(d, app, journal) { TakeVideo.durationUs(it, journal) }
                 }
+                tidy(dir.name)
                 if (!made) {
-                    assemble(dir, listed(dir))
+                    one.make(dir, listed(dir), keep(dir)) { filming() == null }
                     journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
                 }
             } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
@@ -164,8 +155,8 @@ class Library(
         else -> true
     }
 
-    private fun toSend(take: File) =
-        !Receipts.whole(take) && (TakeVideo.hasPieces(take) || Receipts.again(take))
+    /** « Renvoyer » compte même si un ordinateur d'avant l'a eue : c'est le nouveau qui l'attend. */
+    private fun toSend(take: File) = Receipts.again(take) || !Receipts.whole(take) && TakeVideo.hasPieces(take)
 
     /** Heure de la dernière prise encore à envoyer. */
     fun lastWaiting(): LocalDateTime? = takes().filter(::toSend)
@@ -182,15 +173,19 @@ class Library(
             val made = file.exists()
             val ms = if (made) duration(file) else
                 listed(take).lastOrNull()?.let { (it.startUs + it.durationUs) / 1000 } ?: 0
-            Video(take.name, Names.dateOf(take.name)!!, file, ms, where(take), unfinished = !made)
+            val why = if (made) null else one.why(take, listed(take), keep(take))
+            Video(take.name, Names.dateOf(take.name)!!, file, ms, where(take), why)
         }
 
     /** Des prises attendent-elles encore d'être recollées ? */
     fun unfinished(filming: String?) =
         takes().any { it.name != filming && !video(it).exists() && TakeVideo.hasPieces(it) }
 
-    /** Où elle est maintenant, l'ordinateur ayant pu la perdre depuis que la liste a été montrée. */
     fun where(take: String) = where(folder(take))
+
+    /** Montrée à l'abri, même en copie légère, elle l'est encore autant : l'ordinateur a pu la perdre entre-temps. */
+    fun stillAs(shown: Video) =
+        shown.where !in listOf(Whereabouts.SAFE, Whereabouts.LIGHT) || where(shown.take) <= shown.where
 
     /** L'ordinateur relié l'a tout entière. Celui d'avant ne compte plus ; retiré sans être remplacé, il compte. */
     private fun safe(take: File) = computer()?.let { Receipts.whole(take, it) } ?: Receipts.whole(take)
@@ -226,8 +221,9 @@ class Library(
 
     private companion object {
         const val GONE = "supprime-"
-        const val TRIES = "assemblage.txt"
-        const val MOST_TRIES = 3
         const val ROOM = 20L * 1024 * 1024
+
+        /** Huit minutes de film environ. */
+        const val TO_FILM = 1024L * 1024 * 1024
     }
 }

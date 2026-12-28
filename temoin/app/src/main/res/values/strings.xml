@@ -41,7 +41,7 @@
     <string name="failed_camera">Rien n\'est filmé : la caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
     <string name="failed_refused">Rien n\'est filmé : Android a refusé. Rouvrez Témoin, puis recommencez.</string>
     <string name="failed_full">Rien n\'est filmé : téléphone plein. Libérez de la place, puis recommencez.</string>
-    <string name="failed_room">Téléphone plein. Tout ce qui est filmé est gardé : libérez de la place, puis rouvrez Témoin.</string>
+    <string name="failed_room">Téléphone presque plein. Tout ce qui est filmé est gardé : libérez de la place, puis rouvrez Témoin.</string>
     <string name="failed_file">La vidéo n\'a pas pu être terminée. Rouvrez Témoin : il essaiera encore.</string>
 
     <!-- Autorisations -->
@@ -58,7 +58,9 @@
     <string name="video_light">À l\'abri en copie légère, la suite en Wi-Fi</string>
     <string name="video_light_next">À l\'abri en copie légère, la suite part toute seule</string>
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
-    <string name="video_unfinished">Pas encore terminée ici : libérez de la place, puis rouvrez Témoin.</string>
+    <string name="video_soon">Pas encore prête ici : Témoin la termine.</string>
+    <string name="video_no_room">Pas encore terminée ici : libérez de la place, puis rouvrez Témoin.</string>
+    <string name="video_too_long">Trop longue pour être terminée sur ce téléphone. Sur l\'ordinateur, elle est entière.</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <plurals name="missing">
         <item quantity="one">%d vidéo n\'est plus sur votre ordinateur</item>
@@ -167,7 +169,7 @@
     <string name="link_other_text">Toutes vos prochaines vidéos iraient chez lui, et plus aucune sur l\'ordinateur actuel.</string>
     <string name="link_other_no">Garder mon ordinateur</string>
     <string name="link_other_yes">Le remplacer</string>
-    <string name="link_prove">Confirmez le changement d\'ordinateur</string>
+    <string name="link_prove">Confirmez : vos vidéos iront sur cet ordinateur</string>
     <string name="unlink_prove">Confirmez le retrait de l\'ordinateur</string>
     <string name="link_refused">Rien n\'a été changé.</string>
     <string name="covered">Une autre application couvre l\'écran : fermez-la pour utiliser Témoin.</string>

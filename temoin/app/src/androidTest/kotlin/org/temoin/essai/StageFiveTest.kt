@@ -1,6 +1,7 @@
 package org.temoin.essai
 
 import android.app.KeyguardManager
+import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.temoin.capture.Problem
 import org.temoin.essai.take.TakeState
 
 /** Étape 5 comme la ferait une personne : téléphone verrouillé par un code, un geste, et ça filme. */
@@ -125,6 +127,32 @@ class StageFiveTest {
         assertTrue("toujours verrouillé", guard.isKeyguardLocked)
         assertTrue("elle continue", phone.app.takes.state.value is TakeState.Recording)
         unlock()
+        stop()
+    }
+
+    /**
+     * Témoin quitté sur « Relier mon ordinateur », prise lancée par la tuile, puis Témoin rouvert : le lecteur de carré
+     * reprenait la caméra, et l'image se coupait deux secondes.
+     */
+    @Test fun comingBackToTheCodeReaderDoesNotCutTheTake() {
+        unlock()
+        phone.open()
+        phone.need(By.text("Réglages")).click()
+        phone.reach(By.text(context.getString(R.string.computer_link))).click()
+        phone.need(By.text(context.getString(R.string.scan_text)))
+        Thread.sleep(4_000) // l'image du lecteur
+        device.pressHome()
+        tile().click()
+        phone.need(By.descStartsWith("Arrêter la vidéo"))
+        Thread.sleep(3_000)
+        val window = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        context.startActivity(window.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val end = SystemClock.elapsedRealtime() + 8_000
+        while (SystemClock.elapsedRealtime() < end) {
+            val state = phone.app.takes.state.value as TakeState.Recording
+            assertFalse("image coupée : $state", Problem.CAMERA_LOST in state.problems)
+            Thread.sleep(50)
+        }
         stop()
     }
 

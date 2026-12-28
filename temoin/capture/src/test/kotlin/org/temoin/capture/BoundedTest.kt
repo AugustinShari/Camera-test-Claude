@@ -58,4 +58,20 @@ class BoundedTest {
         assertEquals("ouvert à temps", "micro", opened(journal, "micro", 5_000, { _: String -> }) { "micro" })
         assertEquals("refusé", null, opened(journal, "micro", 5_000, { _: String -> }) { error("pris") })
     }
+
+    /** Deuxième relecture : préparer le son interrogeait déjà le service du son, hors de toute limite de temps. */
+    @Test fun `preparer le son ne demande rien a Android`() {
+        Sound(emptyList(), journal) {} // ici, tout appel à Android lève une erreur
+    }
+
+    /** En appel, la première vidéo disait « le son s'est coupé », la deuxième ne disait plus rien. */
+    @Test fun `chaque prise dit elle-meme que le son manque`() {
+        repeat(2) {
+            val s = Silence()
+            assertEquals("pas encore d'image", null, s.news(filmed = false, silent = true))
+            assertEquals(true, s.news(filmed = true, silent = true))
+            assertEquals("dit une fois", null, s.news(filmed = true, silent = true))
+            assertEquals(false, s.news(filmed = true, silent = false))
+        }
+    }
 }

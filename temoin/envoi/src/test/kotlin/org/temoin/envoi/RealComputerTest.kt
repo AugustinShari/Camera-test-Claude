@@ -189,12 +189,12 @@ class RealComputerTest {
     @Test fun aVideoDeletedThereCanBeSentAgain() = runBlocking {
         val t = whole()
         val name = t.dir.name
-        assertEquals("toujours là", 0, sender.missing())
+        assertEquals("toujours là", 0, sender.missed())
         t.dir.resolve(Names.PIECES_DIR).deleteRecursively()
         t.dir.resolve(Names.video(name)).writeBytes(ByteArray(300_000) { it.toByte() })
         bench.there(name, "").deleteRecursively()
-        assertEquals(1, sender.missing())
-        assertEquals("dit une seule fois", 0, sender.missing())
+        assertEquals(1, sender.missed())
+        assertEquals("dit une seule fois", 0, sender.missed())
         assertFalse(Receipts.whole(t.dir))
         assertTrue(sender.again(name, "Témoin essai"))
         until("renvoyée") { Receipts.whole(t.dir) }
@@ -208,7 +208,8 @@ class RealComputerTest {
         val t = whole()
         val name = t.dir.name
         assertEquals(bench.notifier.key, sender.noticeKey())
-        assertEquals("autre service refusé", Answer.Refused(400), sender.tellAddress(address("https://exemple.invalid/")))
+        val elsewhere = address("https://exemple.invalid/")
+        assertEquals("autre service refusé", Answer.Refused(400), sender.tellAddress(elsewhere))
         assertEquals(Answer.Kept, sender.tellAddress(address("https://fcm.googleapis.com/fcm/send/")))
         assertFalse("jamais avec les vidéos", bench.there("avis-telephone.json", "").exists())
         bench.there(name, "").deleteRecursively()
@@ -218,7 +219,7 @@ class RealComputerTest {
         assertEquals(2, marks.size)
         assertEquals(1, sender.noticed(marks))
         assertFalse(name in sender.state.value.arrived)
-        assertEquals("déjà dit", 0, sender.noticed(marks) + sender.missing())
+        assertEquals("déjà dit", 0, sender.noticed(marks) + sender.missed())
     }
 
     /** Vidéo renvoyée avant que l'avis ait pu partir : il ne part plus, il dirait faux. */
@@ -234,11 +235,11 @@ class RealComputerTest {
     @Test fun aLateNoticeDoesNotHideAVideoThatCameBack() = runBlocking {
         val name = whole().dir.name
         val late = setOf(Notice.mark(name))
-        assertEquals("elle y est encore", 0, sender.missing(late))
+        assertEquals("elle y est encore", 0, sender.missed(late))
         assertTrue(name in sender.state.value.arrived)
         bench.there(name, "").deleteRecursively()
-        assertEquals("un autre téléphone", 0, sender.missing(setOf(Notice.mark("autre"))))
-        assertEquals("elle n'y est vraiment plus", 1, sender.missing(late))
+        assertEquals("un autre téléphone", 0, sender.missed(setOf(Notice.mark("autre"))))
+        assertEquals("elle n'y est vraiment plus", 1, sender.missed(late))
     }
 
     private fun address(service: String): ByteArray {
@@ -281,5 +282,11 @@ class RealComputerTest {
         assertEquals(Answer.Stranger, bench.computer(other).check())
         assertFalse(bench.there("", "").exists())
         assertTrue("aucune demande n'est arrivée jusqu'à lui : ${bench.log}", bench.log.none { "refusées" in it })
+    }
+
+    private suspend fun Sender.missed(marks: Set<String>? = null): Int {
+        var n = -1
+        missing(marks) { n = it }
+        return n
     }
 }

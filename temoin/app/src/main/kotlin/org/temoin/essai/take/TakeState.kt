@@ -3,7 +3,12 @@ package org.temoin.essai.take
 import org.temoin.capture.Problem
 
 /** [ROOM] : filmé, mais plus assez de place pour en faire une seule vidéo. */
-enum class Failure { ANDROID_REFUSED, CAMERA, STORAGE_FULL, FILE, ROOM }
+enum class Failure {
+    ANDROID_REFUSED, CAMERA, STORAGE_FULL, FILE, ROOM;
+
+    /** Filmé et gardé, même si la vidéo unique reste à faire. */
+    val kept get() = this == FILE || this == ROOM
+}
 
 /** Le seul déroulement possible d'une prise. L'écran n'affiche que cela. */
 sealed interface TakeState {

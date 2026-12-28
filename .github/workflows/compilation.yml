@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       publier:
-        description: "Signer et publier cette version (seulement avec l'accord du propriétaire)"
-        type: boolean
-        default: false
+        description: "Signer et publier : les 40 caractères du commit accepté par le propriétaire. Vide : rien n'est publié"
+        type: string
+        default: ""
 
 # Une nouvelle compilation annule la précédente (« concurrency » de chaque travail), sauf une publication, qui ne doit pas être coupée en plein
 # milieu. Une version dépassée ne se publie plus, même si elle attendait un accord : voir la première vérification de « Signature ».
@@ -118,7 +118,7 @@ jobs:
           ./gradlew --no-daemon :desktop:test --tests '*TrashTest*'
           # Preuve qu'ils ont eu lieu ; le nom court peut manquer, selon le disque.
           r=$(grep -h "<testsuite " desktop/build/test-results/test/*TrashTest.xml); echo "CORBEILLE $r"
-          grep -qE 'tests="3" skipped="[01]" failures="0" errors="0"' <<< "$r"
+          grep -qE 'tests="4" skipped="[01]" failures="0" errors="0"' <<< "$r"
           outils/wix.sh
       - name: Installateur
         shell: bash
@@ -137,8 +137,8 @@ jobs:
   publication:
     needs: [build, desktop]
     # Même si un installateur manque (GitHub n'a pas toujours de Mac libre) : relancer les travaux en échec publie à nouveau, au complet.
-    # Jamais automatique : seulement lancée à la main, avec l'option « publier ».
-    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publier && github.ref == 'refs/heads/main' }}
+    # Jamais automatique : seulement lancée à la main, avec l'option « publier », qui nomme la version acceptée.
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.publier != '' && github.ref == 'refs/heads/main' }}
     concurrency:
       group: publication
       cancel-in-progress: false
@@ -151,6 +151,11 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # L'accord porte sur une version précise : un changement arrivé depuis, voulu ou non, n'est ni signé ni publié.
+      - env:
+          ACCEPTE: ${{ inputs.publier }}
+        run: |
+          [ "$ACCEPTE" = "$GITHUB_SHA" ] || { echo "::error::L'accord porte sur « $ACCEPTE », pas sur cette version ($GITHUB_SHA). Rien n'est signé."; exit 1; }
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -185,7 +190,7 @@ jobs:
             f=$(find "recu/ordinateur-${s%%:*}" -type f -name "*.${s##*:}" 2>/dev/null | head -1)
             n="Temoin-ordinateur-${s%%:*}.${s##*:}"
             if [ -n "$f" ]; then cp "$f" "publie/$n"
-            elif [ -f "enligne/$n" ] && gh attestation verify "enligne/$n" -R "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/compilation.yml"; then cp "enligne/$n" repris/; echo "- $n : version précédente, la nouvelle n'a pas pu être préparée." >> repris.txt; echo "::warning::$n repris de la version précédente"
+            elif [ -f "enligne/$n" ] && gh attestation verify "enligne/$n" -R "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/compilation.yml" --source-ref refs/heads/main --deny-self-hosted-runners; then cp "enligne/$n" repris/; echo "- $n : version précédente, la nouvelle n'a pas pu être préparée." >> repris.txt; echo "::warning::$n repris de la version précédente"
             else echo "::warning::$n absent"; fi
           done
           sha256sum publie/* $(find repris -type f) | sed 's# [a-z]*/# #' > SHA256SUMS; mv SHA256SUMS publie/; cat publie/SHA256SUMS

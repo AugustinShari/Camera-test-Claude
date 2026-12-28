@@ -17,7 +17,7 @@ class MobileDataTest : Filming() {
         assertEquals("pendant la prise, elle seule", "h l L1 L2", sent())
         film(4..5)
         finish()
-        assertEquals("la prise finie, tout part, sans Wi-Fi", "l L3 h H1 H2 H3", sent())
+        assertEquals("la prise finie, tout part, sans Wi-Fi", "h l L3 h H1 H2 H3", sent())
         assertEquals("à l'abri en copie légère d'abord", 1, last[Arrival.LIGHT])
         assertEquals(1, last[Arrival.WHOLE])
     }
@@ -27,7 +27,7 @@ class MobileDataTest : Filming() {
         mobile = true
         film(0..3)
         finish()
-        assertEquals("l L1 L2 h", sent())
+        assertEquals("h l L1 L2 h", sent())
         assertEquals("", sent())
         allowed = Allowed.LIGHT_FIRST
         assertEquals("H1 H2", sent())
@@ -71,7 +71,7 @@ class MobileDataTest : Filming() {
         light.finish()
         film(4..7, small = false)
         finish()
-        assertEquals("l L1 L2 h H3 H4 H1 H2", sent())
+        assertEquals("h l L1 L2 h H3 H4 H1 H2", sent())
     }
 
     /** Filmée en « haute qualité seulement », puis « en Wi-Fi » choisi : plus rien ne part sur le forfait. */

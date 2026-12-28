@@ -106,7 +106,8 @@ class Sending(
     }
 
     /** Ce code est-il celui d'un autre ordinateur que celui qui est relié ? */
-    fun isAnother(code: PairingCode) = store.read()?.let { Computer.id(it) != Computer.id(code) } ?: false
+    fun isAnother(code: PairingCode) = 
+        store.read()?.let { !it.fingerprint.equals(code.fingerprint, ignoreCase = true) } ?: false
 
     /** Relie l'ordinateur dont le code vient d'être lu, à la place du précédent s'il y en avait un. */
     fun link(code: PairingCode) {
@@ -148,10 +149,11 @@ class Sending(
             farewells.tell { s.tellGone(it) }
             val key = s.noticeKey()
             if (key != null) line.open(s.id, key) else journal.note("avis", "cet ordinateur n'en envoie pas encore")
-            val missing = s.missing()
-            if (missing == 0) return@launch
-            journal.note("envoi", "$missing vidéos ne sont plus sur l'ordinateur")
-            onMissing(missing)
+            s.missing { missing ->
+                if (missing == 0) return@missing
+                journal.note("envoi", "$missing vidéos ne sont plus sur l'ordinateur")
+                onMissing(missing)
+            }
         }
     }
 
@@ -165,7 +167,7 @@ class Sending(
     fun noticed(computer: String, marks: Set<String>) {
         val s = sender.value?.takeIf { it.id == computer } ?: return
         // Application ouverte, l'ordinateur a le dernier mot : un avis retardé ment sur une vidéo renvoyée.
-        if (watched) scope.launch { tell(marks, s.missing(marks)) } else tell(marks, s.noticed(marks))
+        if (watched) scope.launch { s.missing(marks) { tell(marks, it) } } else tell(marks, s.noticed(marks))
     }
 
     private fun tell(marks: Set<String>, missing: Int) {

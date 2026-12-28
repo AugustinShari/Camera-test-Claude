@@ -87,14 +87,14 @@ class Manifest private constructor(
         if (write()) notebook.delete()
     }
 
-    /** Le contenu à envoyer, d'un seul tenant, tel qu'il est à cet instant. */
+    /** Le contenu à envoyer, d'un seul tenant. [open] : comme pendant la prise, sans dire qu'elle est finie. */
     @Synchronized
-    fun bytes(): ByteArray = JSONObject().put("app", app).put("session", take)
+    fun bytes(open: Boolean = false): ByteArray = JSONObject().put("app", app).put("session", take)
         .put("variant", if (light) LIGHT else "full").put("encrypted", "non").put("algorithm", ALGORITHM)
         .put("segments", entries).apply {
             if (!light) put("tracks", JSONArray(if (announced) listOf(LIGHT) else emptyList<String>()))
-            if (interrupted) put("interrupted", true)
-            if (finishedAt > 0) put("finishedAtMs", finishedAt)
+            if (interrupted && !open) put("interrupted", true)
+            if (finishedAt > 0 && !open) put("finishedAtMs", finishedAt)
         }.toString().toByteArray()
 
     /** Liste d'une prise finie dont il ne reste que la vidéo entière : l'ordinateur la prendra telle quelle. */

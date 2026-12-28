@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
+import org.temoin.essai.take.Unfinished
 import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
 import java.time.format.DateTimeFormatter
@@ -96,18 +97,24 @@ private fun VideoCard(
         if (!open) Icon(Icons.Next, null, Modifier.size(22.dp), Colors.Mute)
     }
     if (!open) return@Column
-    if (video.unfinished) Text(stringResource(R.string.video_unfinished), fontSize = 16.sp)
+    if (video.unfinished != null) Text(stringResource(whyUnfinished(video.unfinished)), fontSize = 16.sp)
     else MainButton(stringResource(R.string.play), Modifier.fillMaxWidth()) { actions.play(video) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (!video.unfinished) {
+        if (video.unfinished == null) {
             SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
         }
         SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
     }
-    if (video.where == Whereabouts.PHONE_ONLY && !video.unfinished) actions.sendAgain?.let { send ->
+    if (video.where == Whereabouts.PHONE_ONLY && video.unfinished == null) actions.sendAgain?.let { send ->
         SecondButton(stringResource(R.string.send_again), Modifier.fillMaxWidth()) { send(video) }
     }
     SecondButton(stringResource(R.string.delete), Modifier.fillMaxWidth(), onDelete)
+}
+
+private fun whyUnfinished(why: Unfinished) = when (why) {
+    Unfinished.SOON -> R.string.video_soon
+    Unfinished.ROOM -> R.string.video_no_room
+    Unfinished.TOO_LONG -> R.string.video_too_long
 }
 
 @Composable
@@ -126,7 +133,9 @@ private fun Where(where: Whereabouts, waitsWifi: Boolean) = Row(horizontalArrang
 
 @Composable
 private fun Picture(video: Video, actions: VideoActions) {
-    val picture by produceState<Bitmap?>(null, video.take) { if (!video.unfinished) value = actions.picture(video) }
+    val picture by produceState<Bitmap?>(null, video.take) {
+        if (video.unfinished == null) value = actions.picture(video)
+    }
     Box(Modifier.size(96.dp, 72.dp).clip(RoundedCornerShape(12.dp)).background(Colors.Line), Alignment.Center) {
         picture?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             ?: Icon(Icons.Film, null, Modifier.size(28.dp))

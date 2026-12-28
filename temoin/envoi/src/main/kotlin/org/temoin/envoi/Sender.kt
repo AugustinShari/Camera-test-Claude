@@ -85,12 +85,21 @@ class Sender(
 
     /**
      * Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. [marks] :
-     * seulement celles d'un avis, qui a pu tarder ; entre-temps la vidéo est peut-être revenue.
+     * seulement celles d'un avis, qui a pu tarder ; entre-temps la vidéo est peut-être revenue. [found] : leur nombre,
+     * dit même si la question est interrompue. Oubliées une par une, elles ne seraient plus jamais demandées.
      */
-    suspend fun missing(marks: Set<String>? = null): Int = outbox.arrivedHere()
-        .filter { marks == null || Notice.mark(it) in marks }
-        // Dite aussitôt, une par une : la personne est peut-être en train de supprimer celles « à l'abri ».
-        .sumOf { if (computer.holds(it) == false) lose(listOf(it)) else 0 }
+    suspend fun missing(marks: Set<String>? = null, found: (Int) -> Unit) {
+        var n = 0
+        try {
+            for (take in outbox.arrivedHere()) {
+                if (marks != null && Notice.mark(take) !in marks) continue
+                // Aussitôt, une par une : la personne est peut-être en train de supprimer celles « à l'abri ».
+                if (computer.holds(take) == false) n += lose(listOf(take))
+            }
+        } finally {
+            found(n)
+        }
+    }
 
     /** Avis reçu application fermée : ces prises n'y sont plus. Rien n'est demandé au réseau. */
     fun noticed(marks: Set<String>): Int = lose(outbox.arrivedHere().filter { Notice.mark(it) in marks })
@@ -119,8 +128,7 @@ class Sender(
     fun again(take: String, app: String): Boolean = outbox.again(take, app).also { poke() }
 
     /** Vrai si c'est dit, ou s'il n'y a rien à dire (prise absente là-bas, logiciel plus ancien). */
-    suspend fun tellGone(take: String): Boolean =
-        computer.tellGone(take).let { it == Answer.Kept || it is Answer.Refused }
+    suspend fun tellGone(take: String): Boolean = computer.tellGone(take)
 
     /** Un morceau de plus, une liste finie : ne pas attendre. */
     fun poke() { wake.trySend(Unit) }

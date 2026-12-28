@@ -48,6 +48,8 @@ fun TemoinScreens(window: MainActivity) {
         place = Place.FILM
         playing = null
     }
+    // Laissée sans réponse, la question sur l'autre ordinateur ne revient pas plus tard, à la place d'un autre écran.
+    LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
     val video = playing.takeIf { !state.filming }
     val here = if (state.filming) Place.FILM else place
     when {
@@ -70,7 +72,7 @@ fun TemoinScreens(window: MainActivity) {
             val quick by window.app.quick.state.collectAsStateWithLifecycle()
             QuickScreen(quick, window.quickActions, ::back)
         }
-        window.stranger != null -> {
+        place == Place.SCAN && window.stranger != null -> {
             BackHandler { window.replace(false) }
             StrangerScreen { yes ->
                 window.replace(yes)
@@ -80,7 +82,7 @@ fun TemoinScreens(window: MainActivity) {
         place == Place.SCAN -> ScanScreen(::back, { code ->
             window.link(code)
             if (window.stranger == null) back()
-        }) { seen -> ScanCamera(window.app.diagnostics, seen) }
+        }) { seen -> ScanCamera(window.app.diagnostics, { !window.app.takes.state.value.filming }, seen) }
         else -> {
             val lines by produceState(emptyList<String>()) { value = window.readDiagnostic() }
             DiagnosticScreen(lines, ::back)
@@ -145,8 +147,9 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+    val repaired by window.app.takes.repaired.collectAsStateWithLifecycle()
     val videos by produceState<List<Video>?>(
-        null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes,
+        null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes, repaired,
     ) {
         value = withContext(Dispatchers.IO) { window.app.takes.videos() }
     }

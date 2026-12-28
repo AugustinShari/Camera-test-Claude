@@ -58,6 +58,15 @@ class PhoneFacts(private val context: Context) {
         return ends.sortedBy { it.timestamp }.map(::describe)
     }
 
+    /**
+     * Témoin est-il tombé en panne depuis [since] ? Fermé par la personne, par Android en arrière-plan ou par une
+     * batterie vide, non. Tué à l'écran ou en filmant parce que la mémoire manquait, oui.
+     */
+    fun fellSince(since: Long) = activity.getHistoricalProcessExitReasons(null, 0, 5).any {
+        val used = it.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+        it.timestamp >= since && (it.reason in FALLS || it.reason == ApplicationExitInfo.REASON_LOW_MEMORY && used)
+    }
+
     private fun describe(e: ApplicationExitInfo): String {
         val at = Instant.ofEpochMilli(e.timestamp).atZone(ZoneId.systemDefault()).toLocalDateTime()
         val why = REASONS[e.reason] ?: "raison ${e.reason}"
@@ -74,6 +83,8 @@ class PhoneFacts(private val context: Context) {
 
     private companion object {
         const val LAST_END = "dernier-arret"
+        val FALLS = listOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR)
         val REASONS = mapOf(
             ApplicationExitInfo.REASON_ANR to "l'application ne répondait plus",
             ApplicationExitInfo.REASON_CRASH to "plantage",

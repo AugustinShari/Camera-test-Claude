@@ -13,10 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -69,26 +66,12 @@ class TakeController(
     private val later = Later(context, library, sending, diagnostics, { flow.value.busy }) { current?.name }
 
     init {
-        scope.launch { sending.choice.drop(1).collect { planCatchUp() } } // le réveil n'attend plus la même chose
+        later.watch(scope) { flow.first { !it.busy } }
         scope.launch { later.repair() }
-        scope.launch {
-            sending.state.map { it.arrived }.distinctUntilChanged()
-                .collect { takes ->
-                    takes.forEach { library.tidy(it) }
-                    if (takes.isNotEmpty()) planCatchUp()
-                }
-        }
-        scope.launch { // une vidéo vient de disparaître là-bas : si elle repart toute seule, le réveil doit suivre
-            sending.state.map { it.lost }.distinctUntilChanged().collect { if (it > 0) planCatchUp() }
-        }
-        scope.launch {
-            sending.state.map { it.light }.distinctUntilChanged().collect { takes ->
-                flow.first { !it.busy } // la fin de la liste arrive avant que la vidéo ne soit assemblée
-                // En Wi-Fi la suite arrive déjà : les réveils prévus au départ suffisent.
-                if (takes.isNotEmpty() && sending.state.value.waitsWifi) planCatchUp(soon = true)
-            }
-        }
     }
+
+    /** Augmente quand des prises coupées viennent d'être reprises. */
+    val repaired get() = later.repaired
 
     fun camera(facing: Facing): CameraInfo? = try {
         cameras.find(facing)
@@ -101,9 +84,9 @@ class TakeController(
     fun hide(surface: Surface) = recorder.hide(surface)
     fun visible(on: Boolean) {
         recorder.visible(on)
-        // « Rouvrez Témoin : il essaiera encore », même si Android l'avait gardé en mémoire.
-        if (on && !flow.value.busy) scope.launch { later.repairAgain() }
+        if (on) repairAgain() // « Rouvrez Témoin : il essaiera encore », même si Android l'avait gardé en mémoire
     }
+    private fun repairAgain() { if (!flow.value.busy) scope.launch { later.repairAgain() } }
 
     fun videos() = library.videos(current?.name)
 
@@ -241,22 +224,18 @@ class TakeController(
             change(TakeEvent.Saved(c.name))
         } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
             diagnostics.note("prise", "vidéo non terminée", e)
-            fail(c, Failure.FILE)
+            fail(c, if (e is OneVideo.NoRoom) Failure.ROOM else Failure.FILE)
         }
+        repairAgain() // celle qui a été laissée pour cette prise
     }
 
     private suspend fun fail(c: Current, why: Failure) {
         c.closeLists()
         if (c.pieces.isEmpty()) sending.expect(null)
-        val full = context.filesDir.usableSpace < maxOf(FULL_BYTES, c.pieces.sumOf { it.file.length() })
+        val full = context.filesDir.usableSpace < FULL_BYTES
         library.discardEmpty(c.name)
         current = null
-        val said = when {
-            full && why == Failure.CAMERA -> Failure.STORAGE_FULL
-            full && why == Failure.FILE -> Failure.ROOM
-            else -> why
-        }
-        change(TakeEvent.Broken(said))
+        change(TakeEvent.Broken(if (full && why == Failure.CAMERA) Failure.STORAGE_FULL else why))
     }
 
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
@@ -268,12 +247,11 @@ class TakeController(
     fun planCatchUp(soon: Boolean = false) = later.plan(soon)
 
     /**
-     * Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Montrée « à l'abri », une vidéo
-     * que l'ordinateur vient de perdre est gardée : c'est la dernière. Renvoie combien n'y sont plus.
+     * Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Celle que l'ordinateur vient de
+     * perdre est gardée : c'est la dernière. Renvoie combien n'y sont plus.
      */
     fun delete(videos: List<Video>): Int {
-        val sure = videos.filter { it.where != Whereabouts.SAFE || library.where(it.take) == Whereabouts.SAFE }
-        val done = sure.map { it.take }.filter { it != current?.name && library.delete(it) }
+        val done = videos.filter(library::stillAs).map { it.take }.filter { it != current?.name && library.delete(it) }
         if (sending.linked) sending.removedHere(done)
         planCatchUp()
         return done.size

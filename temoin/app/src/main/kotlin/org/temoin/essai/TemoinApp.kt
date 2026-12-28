@@ -43,7 +43,8 @@ class TemoinApp : Application() {
         diagnostics.begin(null, facts.header())
         val prises = File(filesDir, "prises")
         sending = Sending(this, prises, diagnostics) { MissingNotice.show(this, it) }.apply { start() }
-        val library = Library(prises, "Témoin ${BuildConfig.VERSION_NAME}", diagnostics, sending::computer)
+        val app = "Témoin ${BuildConfig.VERSION_NAME}"
+        val library = Library(prises, app, diagnostics, sending::computer, facts::fellSince)
         takes = TakeController(this, diagnostics, facts, library, sending)
         quick = QuickButtons(this, diagnostics)
     }

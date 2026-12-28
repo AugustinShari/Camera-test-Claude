@@ -51,6 +51,11 @@ internal class Shipment(
             }
             val follows = allowed == Allowed.ALL && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
             if (!list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
+            // Prise finie sans réseau : annoncer la haute qualité avant la copie légère, sans dire qu'elle est finie.
+            // Sinon l'ordinateur ne saurait plus, à son arrivée, qu'elle vient bien de la même prise.
+            if (list.finished && light.waits(dir)) high.announcement()?.let {
+                yield(parcel(high.listPath, Content.of(list.bytes(open = true)), it))
+            }
             if (follows) yieldAll(heavy(pieces) { false })
             light.dueList()?.let { yield(listParcel(light, it)) }
             for ((_, f) in light.unsent(dir)) if (f.exists()) yield(parcel(light.path(f.name), Content.of(f)))
@@ -154,7 +159,17 @@ internal class Track(
 
     fun allKept() = list.pieces().all(::has)
 
-    fun receipt(pieces: Int) = "$listPath $pieces${if (list.finished) " fin" else ""}"
+    fun receipt(pieces: Int) = open(pieces) + if (list.finished) " fin" else ""
+    private fun open(pieces: Int) = "$listPath $pieces"
+
+    /** Confirmation attendue pour une liste finie envoyée comme si la prise durait encore ; null si déjà dit. */
+    fun announcement(): String? {
+        val n = list.pieces().size
+        return open(n).takeIf { !receipts.has(it) && !receipts.has(receipt(n)) }
+    }
+
+    /** Reste-t-il quelque chose de cette vidéo à envoyer ? */
+    fun waits(take: File) = dueList() != null || unsent(take).any { it.second.exists() }
 
     /** Elle montre quelque chose, et sa liste finie est arrivée. */
     fun complete() = list.finished && list.pieces().isNotEmpty() && receipts.has(receipt(list.pieces().size))

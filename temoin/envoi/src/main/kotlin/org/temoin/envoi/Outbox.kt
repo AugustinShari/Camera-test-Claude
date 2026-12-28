@@ -126,6 +126,8 @@ class Outbox(
                 if (s.lightWhole && !light) return Arrival.LIGHT
             }
             is Answer.Refused -> aside.refused(p.path)
+            // Plus grosse que la place qui reste là-bas : il se dirait prêt, et elle repartirait sans fin.
+            Answer.Full -> if (p.whole) aside.refused(p.path) else aside.stumbled(p.path)
             else -> aside.stumbled(p.path)
         }
         return Arrival.NONE

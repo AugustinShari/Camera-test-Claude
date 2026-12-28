@@ -28,6 +28,7 @@ import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
+import org.temoin.essai.take.Unfinished
 import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.DeleteScreen
@@ -93,7 +94,7 @@ class ScreensTest(private val sense: String, private val size: String) {
             Video("d", at.minusHours(1), File("d"), 42_000, Whereabouts.LIGHT),
             Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
             Video("a", at.minusHours(30), File("a"), 3_700_000),
-            Video("e", at.minusHours(40), File("e"), 9_000_000, unfinished = true),
+            Video("e", at.minusHours(40), File("e"), 9_000_000, unfinished = Unfinished.ROOM),
         )
         VideosScreen(videos, true, VideoActions())
     }

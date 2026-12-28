@@ -15,7 +15,8 @@ La clé est un secret de l'**environnement `publication`**, limité à la branch
 dépôt : une autre branche ne peut ni l'utiliser ni la lire. L'empreinte va dans `empreinte.txt`, à côté de ce fichier : plus aucune autre clé
 n'est alors acceptée. Les majuscules et les deux-points n'ont pas d'importance.
 
-Une version n'est signée et publiée que si on le demande : *Actions › Compilation › Run workflow*, case « publier ». Un simple changement du code ne publie rien.
+Une version n'est signée et publiée que si on le demande : *Actions › Compilation › Run workflow*, en donnant dans « publier »
+les 40 caractères du commit accepté. Un simple changement du code ne publie rien.
 Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**.
 
 | Si… | Alors |
@@ -27,6 +28,10 @@ Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**
 
 Changer de clé après une perte ou un vol : supprimez la page de téléchargement (*Releases › Dernière version de test › Delete*) et
 `empreinte.txt`, puis créez la nouvelle clé. Sans ces deux gestes, la compilation refuse toute autre clé que la première.
+
+`ordinateur-en-ligne.txt` donne la somme SHA-256 du logiciel Windows accepté et déposé sur la page « Version d'essai ». La tâche « Version d'essai à
+installer » ne le reprend que s'il est exactement celui-là. **À mettre à jour après chaque publication où « ordinateur » était coché**, d'après le
+`SHA256SUMS` écrit par la tâche.
 
 Le compte GitHub vaut autant que la clé : activez la double authentification.
 

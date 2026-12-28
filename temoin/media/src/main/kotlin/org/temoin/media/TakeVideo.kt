@@ -11,10 +11,11 @@ import java.io.IOException
  * l'ordinateur. La vidéo ne prend son nom qu'une fois entière.
  */
 object TakeVideo {
-    fun assemble(take: File, pieces: List<Piece>, journal: Journal): File {
+    /** [onPiece] : appelé à chaque morceau ; une exception arrête tout. */
+    fun assemble(take: File, pieces: List<Piece>, journal: Journal, onPiece: () -> Unit = {}): File {
         if (pieces.isEmpty()) throw IOException("aucun morceau à assembler")
         val began = System.nanoTime()
-        val made = Mp4Join.join(pieces.map { Mp4Join.Piece(it.file, it.startUs) }, video(take))
+        val made = Mp4Join.join(pieces.map { Mp4Join.Piece(it.file, it.startUs) }, video(take)) { _, _ -> onPiece() }
         val first = made.first()
         journal.note(
             "assemblage",

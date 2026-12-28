@@ -18,12 +18,6 @@ import org.junit.rules.TemporaryFolder
 import org.temoin.contrat.Names
 import org.temoin.envoi.Bench.Companion.until
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.concurrent.thread
 
 /**
  * Relecture de sécurité du 28/12/2026 : tout ce qui faisait dire « à l'abri » au téléphone alors que l'ordinateur
@@ -40,54 +34,6 @@ class DisappearedTest {
         job?.cancelAndJoin()
         pipe.close()
         bench.close()
-    }
-
-    /** Le réseau entre les deux, plus ou moins lent, que l'on peut couper. */
-    private class Pipe(private val target: Int) : AutoCloseable {
-        private val front = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
-        private val live = Collections.synchronizedList(ArrayList<Socket>())
-        val bytesPerSecond = AtomicLong(0)
-        val passed = AtomicLong(0)
-        val port get() = front.localPort
-
-        init {
-            thread(isDaemon = true) {
-                while (true) {
-                    val a = try { front.accept() } catch (_: java.io.IOException) { break }
-                    val b = Socket("127.0.0.1", target)
-                    live += listOf(a, b)
-                    copy(a, b, up = true)
-                    copy(b, a, up = false)
-                }
-            }
-        }
-
-        private fun copy(a: Socket, b: Socket, up: Boolean) = thread(isDaemon = true) {
-            val buffer = ByteArray(16_384)
-            try {
-                while (true) {
-                    val n = a.getInputStream().read(buffer)
-                    if (n < 0) break
-                    b.getOutputStream().write(buffer, 0, n)
-                    if (!up) continue
-                    passed.addAndGet(n.toLong())
-                    bytesPerSecond.get().let { if (it > 0) Thread.sleep(n * 1000L / it) }
-                }
-            } catch (_: java.io.IOException) { // coupé
-            }
-            a.close()
-            b.close()
-        }
-
-        fun cut() = synchronized(live) {
-            live.forEach(Socket::close)
-            live.clear()
-        }
-
-        override fun close() {
-            front.close()
-            cut()
-        }
     }
 
     private fun start(): Sender {
@@ -183,7 +129,7 @@ class DisappearedTest {
         assertEquals(Answer.Kept, sender.check())
         val away = File(tmp.root, "debranche")
         assertTrue(folder.renameTo(away))
-        assertEquals(Answer.Busy(409), sender.check())
+        assertEquals(Answer.Busy(503), sender.check())
         assertEquals(Link.SILENT, sender.state.value.link)
         val t = bench.take()
         t.piece()
@@ -191,6 +137,7 @@ class DisappearedTest {
         sender.poke()
         delay(1_000)
         assertEquals("rien n'est à l'abri, et c'est dit", Link.SILENT, sender.state.value.link)
+        assertFalse("à redire plus tard", sender.tellGone(t.dir.name))
         assertTrue(away.renameTo(folder))
         until("rebranché : tout repart vite", 20_000) { pieces(t.dir.name).size == 1 }
     }
