@@ -1,5 +1,6 @@
 package org.temoin.desktop
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -21,8 +22,9 @@ class TrashTest {
         val video = File(box, "2026-12-25_10-00-00_abcdefgh.mp4").apply { writeBytes(ByteArray(123_457)) }
         val dir = File(box, "2026-12-25_10-00-00_abcdefgh/morceaux").apply { mkdirs() }.parentFile
         File(dir, "morceaux/seg_000001.mp4").writeBytes(ByteArray(98_765))
-        assertTrue("vidéo acceptée", toTrash(video)); assertFalse(video.exists())
-        assertTrue("dossier accepté", toTrash(dir)); assertFalse(dir.exists())
+        val t = Trash({ box }); val bin = t.binKeeps(listOf(video, dir)); println("corbeille jugée sûre : $bin")
+        assertTrue("vidéo acceptée", t.take(video, bin = true)); assertFalse(video.exists())
+        assertTrue("dossier accepté", t.take(dir, bin = true)); assertFalse(dir.exists())
         val there = bin()
         assertTrue("la vidéo est récupérable", 123_457L in there)
         assertTrue("les morceaux aussi", 98_765L in there)
@@ -33,9 +35,18 @@ class TrashTest {
         val video = File(box, "ouverte.mp4").apply { writeBytes(ByteArray(1000)) }
         RandomAccessFile(video, "r").use {
             it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, 1000)
-            assertFalse(toTrash(video) && !video.exists())
+            for (bin in listOf(true, false)) assertFalse(Trash({ box }).take(video, bin) && !video.exists())
         }
         assertTrue(video.exists())
+    }
+
+    /** Disque sans corbeille, imité par une lettre donnée à un dossier : la vidéo va dans « Supprimees », jamais au néant. */
+    @Test fun aDiskWithoutABinKeepsEverything() {
+        assertEquals(0, ProcessBuilder("cmd", "/c", "subst", "T:", box.path).start().waitFor())
+        try {
+            val video = File("T:\\Videos\\a.mp4").apply { parentFile.mkdirs(); writeBytes(ByteArray(5_000)) }; val t = Trash({ File("T:\\") })
+            assertFalse("aucune corbeille ici", t.binKeeps(listOf(video))); assertTrue(t.take(video, bin = false)); assertFalse(video.exists()); assertEquals(5_000L, File(box, "Supprimees/a.mp4").length())
+        } finally { ProcessBuilder("cmd", "/c", "subst", "T:", "/d").start().waitFor() }
     }
 
     /** Windows fabrique un nom court pour chaque dossier (« 2026-1~1 ») : il ne doit pas ouvrir la prise d'un autre téléphone. */

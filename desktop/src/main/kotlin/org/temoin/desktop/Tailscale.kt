@@ -22,7 +22,14 @@ object Tailscale {
 
     /** Programme de commande de Tailscale : celui du système, ou celui indiqué par TEMOIN_TAILSCALE (installation particulière). */
     private fun commands(): List<List<String>> = System.getenv("TEMOIN_TAILSCALE")?.takeIf { it.isNotBlank() }?.let { listOf(it.split(' ')) }
-        ?: listOf(listOf("tailscale"), listOf("$WIN_DIR\\tailscale.exe"), listOf(MAC_EXE))
+        ?: commands(windows, mac)
+
+    /**
+     * Seulement les endroits propres à ce système. Sous Windows, jamais un nom seul, cherché d'abord dans le dossier courant, ni un chemin de Mac, qui y
+     * désigne la racine du disque : un autre compte de l'ordinateur pourrait y déposer son propre programme.
+     */
+    internal fun commands(windows: Boolean, mac: Boolean) =
+        if (windows) listOf(listOf("$WIN_DIR\\tailscale.exe")) else listOfNotNull(listOf("tailscale"), listOf(MAC_EXE).takeIf { mac })
 
     fun status(): Status {
         var installed = false

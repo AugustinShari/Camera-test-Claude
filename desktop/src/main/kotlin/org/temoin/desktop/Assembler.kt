@@ -147,7 +147,8 @@ class Assembler(
         val r = known[name] ?: return "déjà supprimée"
         if (!deletable(r)) return "elle est encore en train d'arriver"
         val state = File(stateDir, "$name.json")
-        val ours = outputs(videosDir, name).map { it.file } + File(videosDir, "$name - rapport de preuve.html")
+        val left = Saved.read(state)?.pending.orEmpty().filter { File(videosDir, it.name).length() == it.size }.map { File(videosDir, it.name) }
+        val ours = (outputs(videosDir, name).map { it.file } + left).distinct() + File(videosDir, "$name - rapport de preuve.html")
         for (f in ours.filter { it.isFile } + r.dir) if (f.exists() && !(trash(f) && !f.exists())) return "${f.name} est ouverte dans un autre logiciel, ou la corbeille l'a refusée"
         state.delete(); known.remove(name); slowdown.remove(name); tried.remove(name)
         log("$name : mise à la corbeille"); tell(listOf(name))
@@ -225,10 +226,11 @@ class Assembler(
             // Position des morceaux sans repère (manifeste pas encore arrivé, ancienne version de l'app) : à la suite, trous compris.
             val typical = (list.ifEmpty { pieces }).map { it.durationUs }.filter { it > 0 }.sorted().let { if (it.isEmpty()) 0L else it[it.size / 2] }
             list.forEachIndexed { i, p ->
-                if (p.durationUs <= 0) p.durationUs = runCatching { if (p.locked) typical else Mp4Join.probe(p.file).durationMs * 1000 }.getOrDefault(typical)
+                if (p.durationUs <= 0) p.durationUs = runCatching { if (p.locked) typical else Mp4Join.probe(p.file).durationMs.coerceIn(0, MAX_US / 1000) * 1000 }.getOrDefault(typical)
+                val each = if (typical > 0) typical else p.durationUs // aucun n'est annoncé : sans cela, le cinquième passerait pour le tout début
                 val prev = list.getOrNull(i - 1)
                 p.startUs?.let { if (prev != null && it < prev.at) p.startUs = null } // un faux morceau ajouté à la suite ne peut pas se glisser au milieu de la vidéo
-                p.at = p.startUs ?: if (prev == null) (p.index - 1) * typical else prev.end + (p.index - prev.index - 1) * typical
+                p.at = p.startUs ?: if (prev == null) (p.index - 1) * each else prev.end + (p.index - prev.index - 1) * each
             }
         }
         // Fichier complet déjà recollé par le téléphone (dossier copié d'un NAS).
@@ -267,12 +269,13 @@ class Assembler(
         // en jouant sur les majuscules (Windows, Mac) ou sur l'instant où le journal est lu.
         fun whole(t: Track) = t.whole?.takeIf { !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() }) }
         val hdReady = (hd.complete || whole(hd) != null) && (front.expected == 0 && front.pieces.isEmpty() || front.complete || whole(front) != null)
-        val lightReady = light.complete && (hd.finished && light.shows(hd) || hd.expected == 0)
         val wait = maxOf(idleMs, (slowdown[name] ?: 0) * 10)
         val idle = (clock() - last).let { it >= wait || it < -60_000 } // heure du téléphone ou du PC déréglée : ne pas attendre pour toujours
+        // Rien de la haute qualité n'est encore annoncé : sa liste est sans doute en route, et c'est elle qui permettra de remplacer la copie légère.
+        val lightReady = light.complete && (hd.finished && light.shows(hd) || hd.expected == 0 && idle)
 
-        val saved = Saved.read(File(stateDir, "$name.json"))
-        val signature = signature(files, hd, light, front)
+        val note = File(stateDir, "$name.json"); val signature = signature(files, hd, light, front)
+        val saved = Saved.read(note)?.let { s -> if (s.signature == signature) tidy(s, hd, light, front, listOf(contents(hd, "morceaux", journal), contents(light, lightDir, journal), contents(front, "morceaux-avant", journal))).also { if (it !== s) it.rewrite(note) } else s }
         val newKey = saved != null && saved.sealed > 0 && identities.any { it !in tried[name].orEmpty() }
         if (saved != null && saved.signature == signature && !force && !newKey) {
             val outs = saved.outputs.map { File(videosDir, it.name) }
@@ -312,6 +315,25 @@ class Assembler(
             return if (ready?.state == State.COMPLETE) keep(ready) else rec(State.LOCKED, "Vidéo chiffrée : entrez votre clé de secours pour l'assembler.", previous)
         val here = contents(hd, "morceaux", journal) + contents(light, lightDir, journal) + contents(front, "morceaux-avant", journal)
         return assemble(name, Plan(mode, hd, light, front, whole(hd), whole(front), encrypted, journal, held, here), saved, ready, signature, ::rec)
+    }
+
+    /**
+     * Rien n'est arrivé depuis cette fiche : la remettre au propre. Faite par une version d'avant, elle ne dit pas ce que contient chaque vidéo : le noter
+     * tant que ses morceaux sont là, sans quoi rien ne la protégerait. Et ce qui a disparu à côté de la vidéo, ou doit encore partir, n'y a plus sa place.
+     */
+    private fun tidy(s: Saved, hd: Track, light: Track, front: Track, here: List<Set<String>>): Saved {
+        var out = s.outputs; var left = s.pending
+        if (out.any { it.uses == null }) {
+            val lightFirst = s.state == State.LIGHT || hd.pieces.isEmpty() || out.any { it.name.endsWith(HD_ASIDE) }
+            out = out.map { o ->
+                val t = when { o.uses != null || "suite non" in o.name || "contestee" in o.name -> null; "camera avant" in o.name -> front; o.name.endsWith(HD_ASIDE) -> hd; o.name.endsWith(LIGHT_ASIDE) || lightFirst -> light; else -> hd }
+                val uses = when (t) { null -> emptySet(); hd -> here[0]; light -> here[1]; else -> here[2] }
+                if (uses.isEmpty()) o else Saved.Out(o.name, o.size, o.sha, uses, (t!!.pieces.lastOrNull()?.end ?: 0) / 1000, t === light, o.older, hd.announced().takeIf { t === light })
+            }
+        }
+        if (out.any { it.beside && !File(videosDir, it.name).isFile } && File(videosDir, out[0].name).isFile) out = out.filter { !it.beside || File(videosDir, it.name).isFile }
+        if (left.isNotEmpty()) left = left.filter { o -> File(videosDir, o.name).let { it.isFile && it.length() == o.size && !remove(it) } }
+        return if (out === s.outputs && left.size == s.pending.size) s else s.copy(outputs = out, pending = left)
     }
 
     /** Empreintes des morceaux présents, telles qu'annoncées ou notées à l'arrivée. */
@@ -464,15 +486,14 @@ class Assembler(
                 return rec(ready.state, ready.detail, previous, ready.durationMs)
             }
             val made = results.map { o -> contents[o.file].orEmpty().let { c -> Made(o.file, c, o.durationMs, c.isNotEmpty() && small.containsAll(c)) } }
-            // La haute qualité entière prend la place de la copie légère si sa liste, telle qu'elle était avant la coupure, l'annonçait déjà.
-            val better = q == State.COMPLETE && saved?.announced?.let { hd.continues(it) } != false
-            val done = publish(name, made, saved, better, plan.here)
+            // Ce que la liste de la haute qualité annonçait quand cette copie légère a été faite. Prolongée, elle garde l'annonce d'alors : la suite de la liste
+            // peut venir d'un voleur.
+            for (m in made) if (m.light) m.announced = saved?.outputs.orEmpty().filter { it.announced != null && !it.uses.isNullOrEmpty() && m.uses.containsAll(it.uses) }.map { it.announced!! }.minByOrNull { it.count } ?: hd.announced()
+            val done = publish(name, made, saved, if (q == State.COMPLETE) hd else null, plan.here)
             val sure = if (done.later == null) detail(state, notes, hd, light, results, done.beside) else saved!!.detail.substringBefore(LATER_TEXT) + LATER_TEXT + " Leur vidéo est à part, dans « ${done.later} » : à regarder avec prudence."
             val kept = saved?.takeIf { done.later != null }
-            // Ce qui était annoncé avant la coupure reste la référence tant que la copie légère d'alors est la vidéo principale.
-            val reference = saved?.announced?.takeIf { kept != null || made.first().light && saved.outputs.firstOrNull()?.let { it.light && made.first().uses.containsAll(it.uses.orEmpty()) } == true }
             val note = Saved(signature, kept?.state ?: state, sure, kept?.durationMs ?: main, done.outputs, listOf(hd, light, front).map { it.pieces.size }, listOf(hd, light, front).sumOf { it.late.size },
-                announced = reference ?: hd.announced())
+                pending = done.stuck)
             note.write(File(stateDir.apply { mkdirs() }, "$name.json"), notes)
             tried[name] = keys // seulement une fois la vidéo faite : ouverte dans un lecteur, ou disque plein, la même clé doit resservir
             slowdown[name] = (System.nanoTime() - t0) / 1_000_000
@@ -543,56 +564,63 @@ class Assembler(
     }
 
     /** Une vidéo tout juste faite : son contenu ([uses], empreintes des morceaux), sa durée, et si elle vient de la copie légère. */
-    private class Made(val file: File, val uses: Set<String>, val ms: Long, val light: Boolean)
-    /** [later] : nom donné à la nouvelle vidéo quand l'ancienne garde le sien. [beside] : anciennes vidéos gardées à côté de la nouvelle. */
-    private class Published(val outputs: List<Saved.Out>, val later: String?, val beside: List<String>)
+    private class Made(val file: File, val uses: Set<String>, val ms: Long, val light: Boolean) { var announced: Announced? = null }
+    /** [later] : nom donné à la nouvelle vidéo quand l'ancienne garde le sien. [beside] : anciennes vidéos gardées à côté de la nouvelle. [stuck] : à supprimer, mais retenues par un lecteur. */
+    private class Published(val outputs: List<Saved.Out>, val later: String?, val beside: List<String>, val stuck: List<Saved.Out>)
+    /** Supprime une vidéo que nous avons faite. Faux si elle est retenue par un lecteur (Windows). */
+    internal var remove: (File) -> Boolean = File::delete
 
     /**
      * Met les nouvelles vidéos en place, sans jamais toucher à un fichier que l'utilisateur a modifié ou ajouté.
      *
      * Une ancienne vidéo n'est remplacée ou retirée que si les nouvelles contiennent tous ses morceaux, ou, pour une copie légère, si la haute qualité
-     * entière montre ce passage et l'annonçait déjà avant la coupure ([better]). Sinon elle reste : un téléphone saisi, ou un dossier effacé puis
+     * entière ([complete]) montre ce passage et l'annonçait déjà avant la coupure. Sinon elle reste : un téléphone saisi, ou un dossier effacé puis
      * recréé sous le même nom, ne doit pas pouvoir faire disparaître la vraie vidéo. [here] : morceaux présents dans le dossier de la prise.
      *
      * Ce qui va être écrit est d'abord noté : après une coupure, ou si une partie est ouverte dans un lecteur, les fichiers déjà posés sont reconnus et non dupliqués.
      */
-    private fun publish(name: String, made: List<Made>, saved: Saved?, better: Boolean, here: Set<String>): Published {
+    private fun publish(name: String, made: List<Made>, saved: Saved?, complete: Track?, here: Set<String>): Published {
         val out = videosDir
         val ours = (saved?.outputs.orEmpty() + saved?.pending.orEmpty()).filter { File(out, it.name).let { f -> f.isFile && f.length() == it.size } }.distinctBy { it.name }
         val now = made.flatMap { it.uses }.toSet()
-        fun covered(o: Saved.Out) = when {
-            // Fiche d'une version d'avant, sans la liste des morceaux : une vidéo complète n'est remplacée que par elle-même.
-            o.uses == null -> saved?.state != State.COMPLETE || made.any { it.file.length() == o.size && sha256(it.file) == o.sha }
-            now.containsAll(o.uses) -> true
-            else -> better && o.light && (saved?.announced?.ms ?: 0) + SEAM_MS >= o.ms
-        }
+        /** Copie légère que la haute qualité entière prolonge : sa liste, telle qu'elle était alors, s'y retrouve. */
+        fun better(o: Saved.Out) = o.light && complete != null && o.announced?.let(complete::continues) == true
+        // Décidé avant de déplacer quoi que ce soit.
+        val covered = ours.filter { o ->
+            when {
+                made.any { it.file.length() == o.size && sha256(it.file) == o.sha } -> true // la même, octet pour octet
+                o.uses.isNullOrEmpty() -> false // contenu inconnu : rien ne prouve que la nouvelle le montre
+                now.containsAll(o.uses) -> true
+                else -> better(o) && o.announced!!.ms + SEAM_MS >= o.ms
+            }
+        }.toSet()
         val first = saved?.outputs?.firstOrNull()?.let { f -> ours.find { it.name == f.name } }
         val main = made.first()
         /** L'ancienne vidéo principale garde son nom. */
-        val stays = first != null && !covered(first) && !(better && first.light)
+        val stays = first != null && first !in covered && !better(first)
         val taken = HashSet<String>()
         fun place(wanted: String): File {
             var dst = File(out, wanted); var i = 2
-            while (dst.name in taken || dst.exists() && ours.find { it.name == dst.name }?.let { !covered(it) || stays && it === first } != false) { dst = File(out, wanted.removeSuffix(".mp4") + " ($i).mp4"); i++ }
+            while (dst.name in taken || dst.exists() && ours.find { it.name == dst.name }?.let { it !in covered || stays && it === first } != false) { dst = File(out, wanted.removeSuffix(".mp4") + " ($i).mp4"); i++ }
             taken += dst.name; return dst
         }
         // Copie légère d'avant la coupure, que la haute qualité ne prouve pas contenir : elle laisse son nom et passe à côté.
-        val moved = first?.takeIf { !stays && !covered(it) }?.let { it to place("$name$LIGHT_ASIDE") }
+        val moved = first?.takeIf { !stays && it !in covered }?.let { it to place("$name$LIGHT_ASIDE") }
         fun target(m: Made): File = if (m === main && stays) place("$name$LATER")
             else if (m === main && moved != null) File(out, moved.first.name).also { taken += it.name } else place(m.file.name)
         val plan = made.map { it to target(it) }
-        fun kept(o: Saved.Out, name: String = o.name) = Saved.Out(name, o.size, o.sha, o.uses, o.ms, o.light, older = o.uses == null || !here.containsAll(o.uses))
-        val coming = plan.map { (m, dst) -> Saved.Out(dst.name, m.file.length(), null, m.uses, m.ms, m.light) } + listOfNotNull(moved?.let { (o, dst) -> kept(o, dst.name) })
+        fun kept(o: Saved.Out, name: String = o.name) = Saved.Out(name, o.size, o.sha, o.uses, o.ms, o.light, older = o.uses == null || !here.containsAll(o.uses), announced = o.announced)
+        val coming = plan.map { (m, dst) -> Saved.Out(dst.name, m.file.length(), null, m.uses, m.ms, m.light, announced = m.announced) } + listOfNotNull(moved?.let { (o, dst) -> kept(o, dst.name) })
         (saved ?: Saved("", State.PARTIAL, "", 0, emptyList(), emptyList(), 0)).copy(signature = "", pending = ours + coming).write(File(stateDir.apply { mkdirs() }, "$name.json"), Notes())
         moved?.let { (o, dst) -> val f = File(out, o.name); try { Files.move(f.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING) } catch (e: IOException) { throw busy(f) } }
         for ((m, dst) in plan) try { Files.move(m.file.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING) } catch (e: IOException) { throw busy(dst) }
-        val done = plan.map { (m, dst) -> Saved.Out(dst.name, dst.length(), sha256(dst), m.uses, m.ms, m.light) }
+        val done = plan.map { (m, dst) -> Saved.Out(dst.name, dst.length(), sha256(dst), m.uses, m.ms, m.light, announced = m.announced) }
         // Parties devenues inutiles (la haute qualité a tout remplacé) : seulement celles que nous avons créées, inchangées, et dont tout le contenu est ailleurs.
         val others = ours.filter { o -> o !== moved?.first && done.none { it.name == o.name } && File(out, o.name).let { it.isFile && it.length() == o.size } }
-        others.filter { covered(it) && !(stays && it === first) }.forEach { File(out, it.name).delete() }
-        val left = others.filter { !covered(it) && it !== first }.map { kept(it) }
+        val stuck = others.filter { it in covered && !(stays && it === first) }.filter { o -> File(out, o.name).let { !remove(it) && it.exists() } }
+        val left = others.filter { it !in covered && it !== first }.map { kept(it) }
         val beside = listOfNotNull(moved?.let { (o, dst) -> kept(o, dst.name) }) + left
-        return if (stays) Published(listOf(kept(first!!)) + done + left, done.first().name, emptyList()) else Published(done + beside, null, beside.map { it.name })
+        return if (stays) Published(listOf(kept(first!!)) + done + left, done.first().name, emptyList(), stuck) else Published(done + beside, null, beside.map { it.name }, stuck)
     }
 
     private fun busy(f: File) = IOException("${f.name} est ouverte dans un autre logiciel : fermez-la, elle sera mise à jour toute seule")
@@ -610,28 +638,37 @@ class Assembler(
 
     /** Mémoire d'un assemblage : ce qui a été utilisé et produit. */
     private data class Saved(val signature: String, val state: State, val detail: String, val durationMs: Long, val outputs: List<Out>, /** Morceaux présents alors : HD, légers, caméra avant. */ val counts: List<Int>, val late: Int,
-                        /** Fichiers en cours de mise en place dans le dossier Videos. */ val pending: List<Out> = emptyList(), /** Morceaux restés fermés, faute de la bonne clé. */ val sealed: Int = 0,
-                        /** Annonce de la haute qualité au moment où la vidéo principale a été faite. Null : fiche d'une version d'avant. */ val announced: Announced? = null) {
-        /** [uses] : empreintes des morceaux qu'elle contient, null pour une version d'avant. [older] : faite de morceaux qui ne sont plus dans le dossier. */
-        class Out(val name: String, val size: Long, val sha: String? = null, val uses: Set<String>? = null, val ms: Long = 0, val light: Boolean = false, val older: Boolean = false)
+                        /** Fichiers en cours de mise en place dans le dossier Videos, ou qui devront en partir. */ val pending: List<Out> = emptyList(), /** Morceaux restés fermés, faute de la bonne clé. */ val sealed: Int = 0) {
+        /**
+         * [uses] : empreintes des morceaux qu'elle contient, null pour une version d'avant. [older] : faite de morceaux qui ne sont plus dans le dossier.
+         * [announced] : pour une copie légère, ce que la liste de la haute qualité annonçait quand elle a été faite.
+         */
+        class Out(val name: String, val size: Long, val sha: String? = null, val uses: Set<String>? = null, val ms: Long = 0, val light: Boolean = false, val older: Boolean = false, val announced: Announced? = null) {
+            /** Rangée à côté de la vidéo : la supprimer n'est pas supprimer la vidéo. */
+            val beside get() = SIDES.any { it in name }
+        }
         fun write(f: File, n: Notes) {
             val j = JSONObject().put("signature", signature).put("etat", state.name).put("detail", detail).put("dureeMs", durationMs)
                 .put("videos", list(outputs)).also { if (pending.isNotEmpty()) it.put("enCours", list(pending)) }
                 .put("morceaux", JSONArray(counts)).put("suite", late).put("morceauxContredits", n.disputed)
                 .put("morceauxVerifies", n.checked).put("morceauxEcartes", n.bad).put("morceauxAutreCle", n.sealed).put("morceauxSansEmpreinte", n.unsigned).put("passagesLegers", n.fromLight).put("trous", n.gaps)
-                .also { j -> announced?.let { j.put("annonce", JSONObject().put("morceaux", it.count).put("chaine", it.chain).put("dureeMs", it.ms)) } }
                 .put("assembleLe", java.time.OffsetDateTime.now().toString())
-            val tmp = File(f.path + ".tmp"); tmp.writeText(j.toString(2)); Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            save(f, j)
         }
+        /** Seules les vidéos changent ; le bilan déjà écrit reste. */
+        fun rewrite(f: File) = save(f, JSONObject(f.readText()).put("videos", list(outputs)).also { it.remove("enCours"); if (pending.isNotEmpty()) it.put("enCours", list(pending)) })
         companion object {
-            private fun list(l: List<Out>) = JSONArray(l.map { JSONObject().put("fichier", it.name).put("octets", it.size).putOpt("sha256", it.sha).putOpt("contenu", it.uses?.let(::JSONArray)).put("dureeMs", it.ms).put("legere", it.light).put("avant", it.older) })
+            private fun save(f: File, j: JSONObject) { val tmp = File(f.path + ".tmp"); tmp.writeText(j.toString(2)); Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            private fun list(l: List<Out>) = JSONArray(l.map { JSONObject().put("fichier", it.name).put("octets", it.size).putOpt("sha256", it.sha).putOpt("contenu", it.uses?.let(::JSONArray)).put("dureeMs", it.ms).put("legere", it.light).put("avant", it.older)
+                .putOpt("annonce", it.announced?.let { a -> JSONObject().put("morceaux", a.count).put("chaine", a.chain).put("dureeMs", a.ms) }) })
             private fun list(a: JSONArray) = (0 until a.length()).map { a.getJSONObject(it) }.map { Out(it.getString("fichier"), it.getLong("octets"), it.optString("sha256").ifEmpty { null },
-                it.optJSONArray("contenu")?.let { c -> (0 until c.length()).map { i -> c.getString(i) }.toSet() }, it.optLong("dureeMs"), it.optBoolean("legere"), it.optBoolean("avant")) }
+                it.optJSONArray("contenu")?.let { c -> (0 until c.length()).map { i -> c.getString(i) }.toSet() }, it.optLong("dureeMs"), it.optBoolean("legere"), it.optBoolean("avant"),
+                it.optJSONObject("annonce")?.let { a -> Announced(a.getInt("morceaux"), a.getString("chaine"), a.getLong("dureeMs")) }) }
             fun read(f: File): Saved? = runCatching {
                 val j = JSONObject(f.readText())
                 Saved(j.getString("signature"), State.valueOf(j.getString("etat")), j.getString("detail"), j.getLong("dureeMs"),
                     list(j.getJSONArray("videos")), j.optJSONArray("morceaux")?.let { c -> (0 until c.length()).map { c.getInt(it) } }.orEmpty(), j.optInt("suite"),
-                    j.optJSONArray("enCours")?.let { list(it) }.orEmpty(), j.optInt("morceauxAutreCle"), j.optJSONObject("annonce")?.let { Announced(it.getInt("morceaux"), it.getString("chaine"), it.getLong("dureeMs")) })
+                    j.optJSONArray("enCours")?.let { list(it) }.orEmpty(), j.optInt("morceauxAutreCle"))
             }.getOrNull()
         }
     }
@@ -658,6 +695,7 @@ class Assembler(
         /** Arrivé sous le nom d'une prise dont la vidéo était déjà faite, sans la contenir. */
         const val LATER = " - arrivee ensuite.mp4"
         private const val LATER_TEXT = " Attention : d'autres morceaux sont arrivés ensuite sous le nom de cette prise, sans contenir cette vidéo ; elle est gardée telle quelle."
+        private val SIDES = listOf(HD_ASIDE, LIGHT_ASIDE, CONTESTED, LATER, " - suite non verifiee.mp4").map { it.removeSuffix(".mp4") }
         /** Les deux versions d'une prise ne s'arrêtent pas à l'image près. */
         private const val SEAM_MS = 1_500L
         private const val FRAME_US = 33_333L

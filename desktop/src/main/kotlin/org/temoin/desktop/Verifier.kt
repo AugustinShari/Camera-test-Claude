@@ -207,7 +207,8 @@ class Verifier(private val identities: List<Age.Identity>) {
             if (said.isNotEmpty() && said != session.name) { lines += Line(null, path, "ce manifeste est celui de la prise « $said », mais le dossier s'appelle « ${session.name} »"); reasons += "le nom du dossier n'est pas celui de la prise" }
             val (line, date) = stamp(m, noted.isNotEmpty() && !unnoted && t.bad == 0); lines += line; t.stamp = date; t.recognised = date != null && line.ok == true
             val end = j.optLong("finishedAtMs").takeIf { it > 0 }
-            if (date != null && end != null && Math.abs(date.time - end) > DAY) t.doubt = "$label : fin annoncée le ${fmt(Date(end))}, mais horodatée le ${fmt(date)} seulement ; la date de la prise n'est donc pas prouvée"
+            // Un horodatage d'une autorité inconnue ne prouve rien : ni pour, ni contre. N'importe qui peut en envoyer un après coup.
+            if (t.recognised && date != null && end != null && Math.abs(date.time - end) > DAY) t.doubt = "$label : fin annoncée le ${fmt(Date(end))}, mais horodatée le ${fmt(date)} seulement ; la date de la prise n'est donc pas prouvée"
         }
         return t
     }
@@ -268,7 +269,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             val date = fmt(token.timeStampInfo.genTime)
             if (trustedChain(cert, certs, token.timeStampInfo.genTime)) Line(true, tsr.name, "daté du $date par « ${cert.subject} », autorité reconnue") to token.timeStampInfo.genTime
             else Line(null, tsr.name, "daté du $date par « ${cert.subject} », autorité inconnue de cet ordinateur : date non prouvée, car n'importe qui peut fabriquer un tel horodatage. " +
-                "Ajoutez son certificat racine (fichier .pem, par ex. cacert.pem de freetsa.org) dans ${tsaDir().path} pour la reconnaître.") to token.timeStampInfo.genTime
+                "Ajoutez son certificat racine (fichier .pem, par ex. cacert.pem de freetsa.org) dans le dossier « .temoin/autorites » de votre compte pour la reconnaître.") to token.timeStampInfo.genTime
         }.getOrElse { Line(false, tsr.name, "horodatage invalide : ${it.message}") to null }
     }
 

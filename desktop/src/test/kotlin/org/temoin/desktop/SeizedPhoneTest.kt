@@ -609,14 +609,108 @@ class SeizedPhoneTest {
         assertEquals(File("/Temoin/$s/morceaux/${name(1)}"), other.resolve("/Temoin/$s/morceaux/${name(1)}")); assertEquals(null, other.resolve("/Temoin/../etc"))
     }
 
-    /** Deux envois en même temps, chacun plus gros que la moitié du disque : le second attend, au lieu de remplir le disque jusqu'au bout. */
-    @Test fun roomPromisedToAnUploadIsNotPromisedTwice() {
-        fun open(i: Int, bytes: Long) = http.sslSocketFactory.createSocket("127.0.0.1", r.port).also { c ->
-            c.soTimeout = 15_000; c.getOutputStream().apply { write("PUT /Temoin/$s/morceaux/${name(i)} HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: $bytes\r\nConnection: close\r\n\r\n".toByteArray()); write(ByteArray(1000)); flush() }
-        }
-        val half = r.folder.usableSpace * 6 / 10; val first = open(1, half); Thread.sleep(500)
-        open(2, half).use { c -> runCatching { repeat(33) { c.getOutputStream().write(ByteArray(1 shl 20)) } }; assertTrue(" 507 " in c.getInputStream().bufferedReader().readLine() + " ") }
-        first.close(); Thread.sleep(1_000); send("vrai", 3..3) // place rendue
-        open(4, half).use { Thread.sleep(500); assertTrue("accepté : l'envoi est en cours", File(dir, "morceaux").list()!!.any { name(4) in it }) }
+    /** Envoi laissé ouvert : il annonce [bytes] octets et n'en envoie que mille. */
+    private fun open(i: Int, bytes: Long) = http.sslSocketFactory.createSocket("127.0.0.1", r.port).also { c ->
+        c.soTimeout = 15_000; c.getOutputStream().apply { write("PUT /Temoin/$s/morceaux/${name(i)} HTTP/1.1\r\nHost: x\r\nAuthorization: $auth\r\nContent-Length: $bytes\r\nConnection: close\r\n\r\n".toByteArray()); write(ByteArray(1000)); flush() }
+        Thread.sleep(500)
+    }
+    private fun java.net.Socket.answer() = getInputStream().bufferedReader().readLine()
+
+    /** Une taille seulement annoncée ne prend la place de personne : un téléphone volé bloquait ainsi tous les autres, avec quelques octets. */
+    @Test fun anAnnouncedSizeTakesNobodysPlace() {
+        open(1, r.folder.usableSpace * 9 / 10).use { send("vrai", 3..3); assertTrue("il continue", File(dir, "morceaux").list()!!.any { name(1) in it }) }
+        assertTrue("plus gros que le disque : refusé d'emblée", open(2, r.folder.usableSpace * 2).use { c -> runCatching { repeat(33) { c.getOutputStream().write(ByteArray(1 shl 20)) } }; " 507 " in c.answer() })
+        assertFalse(logs.toString(), logs.drop(1).any { "Disque presque plein" in it } && logs.count { "Disque presque plein" in it } > 1)
+    }
+
+    /** « Changer le mot de passe (téléphone perdu ou volé) » arrête aussi l'envoi que ce téléphone a déjà commencé. */
+    @Test fun aNewPasswordStopsWhatIsAlreadyArriving() {
+        open(1, 5_000_000).use { c -> r.newPassword(); runCatching { repeat(6) { c.getOutputStream().write(ByteArray(1 shl 20)) } }; val a = c.answer(); assertTrue(a, " 401 " in a) }
+        assertEquals(emptyList<String>(), File(dir, "morceaux").list()!!.toList())
+    }
+
+    /** Disque des vidéos débranché : dit à la première question du téléphone, donc avant de filmer. */
+    @Test fun aMissingFolderIsSaidBeforeFilming() {
+        assertEquals(200, call("HEAD", "/")); val away = File(cfg, "debranche"); assertTrue(r.folder.renameTo(away)); assertEquals(503, call("HEAD", "/")); assertTrue(logs.any { "introuvable" in it })
+        away.renameTo(r.folder); assertEquals(200, call("HEAD", "/"))
+    }
+
+    // ------------------------------------------------------------------ deuxième relecture de sécurité
+
+    private fun small(r: IntRange, end: Boolean = false) = assertTrue(put(light("leger", r, end), "version-legere/manifest.json") in 201..204)
+    private fun announce(real: IntRange, fake: IntRange = IntRange.EMPTY, end: Boolean = false) = assertTrue(put(extend(real, fake, end)) in 201..204)
+    private fun fakes(r: IntRange, sub: String = "morceaux") = r.forEach { assertEquals(201, call("PUT", "/Temoin/$s/$sub/${name(it)}", seg("faux", (it - 1) % 6 + 1))) }
+    /** Fiche telle que l'écrivait la version 1.5.0 : rien n'y dit ce que contient chaque vidéo. */
+    private fun oldRecord() = File(r.folder, "Videos/.temoin/$s.json").let { f -> val j = JSONObject(f.readText()); j.remove("annonce"); j.getJSONArray("videos").forEach { v -> (v as JSONObject).let { o -> listOf("contenu", "annonce", "dureeMs", "legere", "avant").forEach(o::remove) } }; f.writeText(j.toString()) }
+    private fun shown() = File(r.folder, "Videos").listFiles { f -> f.name.endsWith(".mp4") }!!.associate { it.name.removePrefix(s) to from(it) }
+
+    /** Filmée sans réseau, envoyée au retour : la haute qualité s'annonce avant la copie légère, et la remplace. Même coupée plus de deux minutes. */
+    @Test fun aTakeSentAfterwardsEndsAsOneVideo() {
+        announce(1..5); small(1..5); send("leger", 1..3); assertEquals("coupure", Assembler.State.PARTIAL, look().state)
+        send("leger", 4..5); small(1..5, end = true); announce(1..5, end = true); assertEquals(Assembler.State.LIGHT, asm.process(s)!!.state)
+        send("vrai", 1..5); val x = look(); assertEquals(Assembler.State.COMPLETE, x.state); assertEquals(mapOf(".mp4" to genuine(1..5)), shown())
+    }
+
+    /** Téléphone d'avant : sa liste de la haute qualité n'arrive qu'après la copie légère. Attendre un instant, au lieu d'assembler sans savoir. */
+    @Test fun aLightCopyAloneWaitsForTheListOfTheVideo() {
+        small(1..5, end = true); send("leger", 1..5); assertEquals(Assembler.State.RECEIVING, asm.process(s)!!.state)
+        announce(1..5, end = true); assertEquals(Assembler.State.LIGHT, asm.process(s)!!.state)
+        send("vrai", 1..5); look(); assertEquals(mapOf(".mp4" to genuine(1..5)), shown())
+    }
+
+    /** Vidéo interrompue faite par la version 1.5.0, dossier d'origine effacé pour faire de la place : un téléphone pris le recrée, et la vraie disparaissait. */
+    @Test fun aVideoMadeByTheVersionBeforeIsProtectedToo() {
+        send("vrai", 1..4); announce(1..4); look(); oldRecord(); asm.process(s); dir.deleteRecursively(); asm.process(s)
+        for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/")); fakes(1..6); announce(IntRange.EMPTY, 1..6); look()
+        assertEquals(mapOf(".mp4" to genuine(1..4), " - arrivee ensuite.mp4" to (1..6).map { "faux$it" }), shown())
+    }
+
+    /** La même, sans même un premier passage de la nouvelle version avant l'attaque. */
+    @Test fun aVideoOfUnknownContentIsNeverReplaced() {
+        send("vrai", 1..4); announce(1..4); look(); oldRecord(); announce(1..4, 5..9); fakes(5..9); look()
+        assertTrue(shown().toString(), shown().values.any { it == genuine(1..4) })
+    }
+
+    /** Prise faite dans la rue par la version 1.5.0 ; sa haute qualité arrive après la mise à jour : une seule vidéo. */
+    @Test fun aLightCopyMadeByTheVersionBeforeIsStillReplaced() {
+        announce(1..5); small(1..5, end = true); send("leger", 1..5); announce(1..5, end = true); assertEquals(Assembler.State.LIGHT, look().state); oldRecord()
+        assertEquals(Assembler.State.LIGHT, asm.process(s)!!.state); send("vrai", 1..5); look(); assertEquals(mapOf(".mp4" to genuine(1..5)), shown())
+    }
+
+    /** Copie légère rangée à côté : la liste prolongée par le voleur ne devient pas « ce qui était annoncé avant ». */
+    @Test fun aLightCopyKeptBesideRemembersWhatWasAnnounced() {
+        send("vrai", 1..3); announce(1..4); look(); small(1..6); send("leger", 1..6); look()
+        assertEquals(mapOf(".mp4" to genuine(1..3), " - version legere.mp4" to (1..6).map { "leger$it" }), shown())
+        announce(1..4, 5..12); fakes(7..7, "version-legere"); look(); send("vrai", 4..4); fakes(5..12); announce(1..4, 5..12, end = true); look()
+        assertTrue(shown().toString(), shown().any { (n, l) -> "version legere" in n && l.containsAll((1..6).map { "leger$it" }) })
+    }
+
+    /** De faux morceaux de haute qualité, numérotés plus loin et jamais annoncés, cachaient la vraie copie légère. */
+    @Test fun unannouncedPiecesDoNotHideTheLightCopy() {
+        send("leger", 1..3); small(1..3); fakes(5..9); look()
+        assertTrue(shown().toString(), shown().values.any { l -> l == (1..3).map { "leger$it" } })
+    }
+
+    /** Dossier d'origine effacé pour faire de la place, puis « Renvoyer » depuis le téléphone : c'est la même vidéo, pas une seconde. */
+    @Test fun theSameVideoSentAgainIsNotADouble() {
+        send("vrai", 1..5); announce(1..5, end = true); val whole = look().videos.single().readBytes(); dir.deleteRecursively(); asm.process(s); assertEquals(201, call("MKCOL", "/Temoin/$s/"))
+        assertEquals(201, put(extend(1..5, IntRange.EMPTY, end = true).put("complete", JSONArray().put(JSONObject().put("file", "$s.mp4").put("bytes", whole.size).put("sha256", hex(sha(whole)))))))
+        assertEquals(201, call("PUT", "/Temoin/$s/$s.mp4", whole)); val x = look(); assertEquals(mapOf(".mp4" to genuine(1..5)), shown()); assertFalse(x.detail, "Attention" in x.detail)
+    }
+
+    /** La copie légère restée à côté est supprimée à la main : la vidéo, elle, est toujours là. */
+    @Test fun removingTheVideoBesideIsNotRemovingTheVideo() {
+        send("vrai", 1..3); announce(1..4); look(); small(1..6); send("leger", 1..6); assertEquals(Assembler.State.PARTIAL, look().state)
+        File(r.folder, "Videos/$s - version legere.mp4").delete(); val x = look(); assertEquals(Assembler.State.PARTIAL, x.state); assertEquals(listOf("$s.mp4"), x.videos.map { it.name })
+        File(r.folder, "Videos/$s.mp4").delete(); assertEquals(Assembler.State.REMOVED, look().state)
+    }
+
+    /** Vidéo à côté, devenue inutile, mais retenue par un lecteur : elle part au passage suivant, et jamais « Supprimer » ne l'oublie. */
+    @Test fun aVideoHeldOpenIsRemovedLater() {
+        fun start() { send("vrai", 1..3); announce(1..5); small(1..5, end = true); send("leger", 1..5); announce(1..5, end = true); look(); assertTrue(" - haute qualite, incomplete.mp4" in shown()) }
+        start(); asm.remove = { false }; send("vrai", 4..5); assertEquals(listOf("$s.mp4"), look().videos.map { it.name }); assertEquals(2, videos.size)
+        val bin = ArrayList<String>(); assertEquals(null, asm.delete(s) { bin += it.name; it.deleteRecursively() }); assertEquals(emptyList<String>(), videos); assertEquals(3, bin.size)
+        for (d in listOf("/$s", "/$s/morceaux", "/$s/version-legere")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
+        start(); send("vrai", 4..5); look(); assertEquals(2, videos.size); asm.remove = { it.delete() }; look(); assertEquals(listOf("$s.mp4"), videos)
     }
 }

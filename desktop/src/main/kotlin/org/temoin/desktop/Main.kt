@@ -37,12 +37,18 @@ private val Warn = Color(0xFFFFB454)
 
 fun main(args: Array<String>) {
     if ("--sans-fenetre" in args) return Headless.run(args.toList())
+    val only = OnlyOne(CONFIG)
+    if (!only.first()) {
+        if (!only.callFirst()) javax.swing.JOptionPane.showMessageDialog(null, "Témoin est déjà ouvert sur cet ordinateur : cherchez le point rouge près de l'horloge.", "Témoin", javax.swing.JOptionPane.INFORMATION_MESSAGE)
+        return
+    }
     application {
         // Récepteur et assembleur vivent au niveau du programme : fermer la fenêtre n'interrompt pas la réception.
         val app = remember { AppState() }
         var visible by remember { mutableStateOf(true) }
         val tray = androidx.compose.ui.window.rememberTrayState()
         LaunchedEffect(Unit) { app.start() }
+        LaunchedEffect(Unit) { while (true) { if (withContext(Dispatchers.IO) { only.called() }) visible = true; kotlinx.coroutines.delay(1000) } }
         val quit = { app.stop(); exitApplication() }
         val canHide = androidx.compose.ui.window.isTraySupported
         if (canHide) Tray(icon = Dot, state = tray, tooltip = "Témoin", onAction = { visible = true }, menu = {
@@ -67,7 +73,9 @@ private object Dot : androidx.compose.ui.graphics.painter.Painter() {
     override fun androidx.compose.ui.graphics.drawscope.DrawScope.onDraw() { drawCircle(Color.White, size.minDimension / 2); drawCircle(Rec, size.minDimension * 0.38f) }
 }
 
-internal class AppState(config: File = File(System.getProperty("user.home"), ".temoin")) {
+private val CONFIG = File(System.getProperty("user.home"), ".temoin")
+
+internal class AppState(config: File = CONFIG) {
     val logs = mutableStateListOf<String>()
     fun log(m: String) = synchronized(logs) { logs.add(0, "${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m"); if (logs.size > 300) logs.removeRange(300, logs.size) }
     val receiver: Receiver = Receiver(config, { assembler.onReceived(it) }, ::log)

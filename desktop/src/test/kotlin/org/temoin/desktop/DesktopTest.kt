@@ -327,4 +327,42 @@ class VerifierTest {
         val s = session(Age.generate())
         assertFalse(Verifier(null).verify(s).ok)
     }
+
+    // ------------------------------------------------------------------ deuxième relecture de sécurité
+
+    /** Rouvert par son raccourci, un second Témoin croyait changer le mot de passe d'un téléphone volé : le premier, qui reçoit, gardait l'ancien. */
+    @Test fun onlyOneRunsAtATime() {
+        val cfg = createTempDirectory().toFile(); val first = OnlyOne(cfg); assertTrue(first.first()); val second = OnlyOne(cfg); assertFalse(second.first())
+        assertFalse("le premier ne répond pas", second.callFirst(300)); assertFalse(first.called())
+        val shown = java.util.concurrent.CompletableFuture.supplyAsync { (1..50).any { Thread.sleep(50); first.called() } }
+        assertTrue(second.callFirst()); assertTrue(shown.get()); first.release(); assertTrue("la place est libre", second.first()); second.release()
+    }
+
+    /** Sous Windows, « /Applications/… » désigne la racine du disque, où un autre compte peut déposer un programme. */
+    @Test fun tailscaleIsOnlyStartedFromItsOwnPlace() {
+        assertEquals(listOf(listOf("C:\\Program Files\\Tailscale\\tailscale.exe")), Tailscale.commands(windows = true, mac = false))
+        assertEquals(listOf(listOf("tailscale")), Tailscale.commands(windows = false, mac = false))
+    }
+
+    /** Un horodatage fabriqué, envoyé après coup, ne jette pas de doute sur la date d'une vraie prise, et le rapport ne dit pas le nom du compte. */
+    @Test fun anUnknownAuthorityCastsNoDoubt() {
+        val id = Age.generate(); val s = session(id); val m = File(s, "manifest.json")
+        m.writeText(org.json.JSONObject(m.readText()).put("finishedAtMs", System.currentTimeMillis() - 400L * 86_400_000).toString()); File(s, "manifest.tsr").writeBytes(stamp(m))
+        val html = Verifier.html(Verifier(id).verify(s)); assertTrue("autorité inconnue" in html); assertFalse("la date de la prise n'est donc pas prouvée" in html.replace("&#39;", "'"))
+        assertFalse(System.getProperty("user.home") + "/.temoin" in html)
+    }
+
+    /** Corbeille désactivée, trop petite ou réglages illisibles : Windows effacerait pour de bon, sans le dire. */
+    @Test fun aBinThatWouldEraseIsNotTrusted() {
+        val go = 1L shl 30; fun reg(nuke: Int, max: Int) = "HKEY_CURRENT_USER\\...\\Volume\\{1b2c}\r\n    MaxCapacity    REG_DWORD    0x${max.toString(16)}\r\n    NukeOnDelete    REG_DWORD    0x$nuke\r\n"
+        assertEquals(0, Trash.limit(reg(0, 9000) + reg(1, 9000), 500 * go)); assertEquals(500 * (1L shl 20), Trash.limit(reg(0, 9000) + reg(0, 1000), 500 * go))
+        assertEquals("ERREUR : clé absente", 27 * go / 2, Trash.limit("ERREUR", 500 * go)); assertEquals(0, Trash.limit("    NoRecycleFiles    REG_DWORD    0x1", 500 * go))
+    }
+
+    /** Sans corbeille sûre : un dossier ordinaire du même disque. Rien n'est effacé, et deux du même nom ne se remplacent pas. */
+    @Test fun withoutABinNothingIsErased() {
+        val box = createTempDirectory().toFile(); val t = Trash({ box }) { null }
+        for (i in 1..2) { val f = File(box, "Videos/a.mp4").apply { parentFile.mkdirs(); writeText("$i") }; if (System.getProperty("os.name") == "Linux") assertFalse(t.binKeeps(listOf(f))); assertTrue(t.take(f, bin = false)); assertFalse(f.exists()) }
+        assertEquals(listOf("1", "2"), listOf("a.mp4", "a (2).mp4").map { File(box, "Supprimees/$it").readText() }); assertFalse("déjà partie", t.take(File(box, "Videos/a.mp4"), bin = false))
+    }
 }

@@ -19,9 +19,11 @@ object Headless {
             val code = runCatching { WebPush.send(byteArrayOf(1), nobody, keys) }.getOrElse { say("$it"); 0 }
             say("Réponse du service d'avis : $code"); kotlin.system.exitProcess(if (code in 400..499) 0 else 1)
         }
+        val config = File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path); val only = OnlyOne(config)
+        if (!only.first()) { say("Témoin est déjà ouvert avec ces réglages."); kotlin.system.exitProcess(2) }
         lateinit var assembler: Assembler
-        val receiver = Receiver(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), { assembler.onReceived(it) }, ::say)
-        val notices = Notices(File(opt("--reglages") ?: File(System.getProperty("user.home"), ".temoin").path), ::say, { receiver.takesHere() }).also { receiver.notices = it }
+        val receiver = Receiver(config, { assembler.onReceived(it) }, ::say)
+        val notices = Notices(config, ::say, { receiver.takesHere() }).also { receiver.notices = it }
         opt("--dossier")?.let { receiver.folder = File(it).absoluteFile }
         opt("--port")?.toIntOrNull()?.let { receiver.port = it }
         assembler = Assembler({ receiver.folder }, ::say, idleMs = (opt("--attente")?.toLongOrNull() ?: 120) * 1000, onGone = { notices.gone(it) })
@@ -33,7 +35,7 @@ object Headless {
         val a = receiver.addresses()
         say(if (a.isEmpty()) "Aucun réseau trouvé." else "Adresses : " + a.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" })
         if ("--code" in args) receiver.pairingCode(a).let { println(it); say("Numéro de contrôle : ${org.temoin.PairingCode.parse(it)?.control} (le téléphone doit afficher le même)") } else say("Ajoutez --code pour afficher le code d'appairage à coller dans l'app.")
-        Runtime.getRuntime().addShutdownHook(Thread { receiver.stop(); assembler.stop() })
+        Runtime.getRuntime().addShutdownHook(Thread { receiver.stop(); assembler.stop(); only.release() })
         Thread.currentThread().join()
     }
 }

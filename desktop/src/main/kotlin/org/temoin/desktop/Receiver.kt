@@ -175,6 +175,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         /** Assez long pour une 4G très lente : tant que quelque chose arrive, même peu, la connexion est gardée. */
         private const val SILENCE_S = 45L
         private const val SPACE_RESERVE = 500L * 1024 * 1024
+        private const val LOOK_EVERY = 1L shl 20
         private val NAME = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*")
         private val FILE = Regex("(?!manifest).+\\.mp4(\\.age)?|manifest(-avant)?\\.(json|tsr)")
         /** Sous-dossiers et noms exacts employés par l'app : un nom approchant pourrait se faire passer pour un vrai morceau. */
@@ -376,8 +377,10 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val rel = f.relativeTo(folder.canonicalFile).invariantSeparatorsPath.split('/').filter { it.isNotEmpty() }
         when (ex.requestMethod.uppercase()) {
             "HEAD", "OPTIONS" -> {
+                // Disque débranché, dossier renommé : rien ne serait gardé. À dire avant de filmer, pas après.
+                if (!folder.isDirectory) { warn("Dossier de réception introuvable : ${folder.path}. Rien ne peut arriver. Rebranchez le disque, ou choisissez un autre dossier."); ex.sendResponseHeaders(503, -1); return }
                 // Le téléphone demande des nouvelles : lui dire si c'est la peine d'envoyer.
-                if (generateSequence(folder) { it.parentFile }.firstOrNull { it.exists() }.let { it != null && it.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024 }) ex.responseHeaders.add("X-Temoin-Disque", "plein")
+                if (folder.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024) ex.responseHeaders.add("X-Temoin-Disque", "plein")
                 // « Cette prise est-elle toujours là ? » Son nom se termine par un tirage au sort : qui ne l'a pas filmée ne peut pas le demander.
                 if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION) && File(folder, ROOT).isDirectory) ex.responseHeaders.add("X-Temoin-Prise", if (f.isDirectory) "gardee" else "absente")
                 notices?.let { ex.responseHeaders.add("X-Temoin-Avis", it.key) }
@@ -430,29 +433,32 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         val shape = if (f.name.endsWith(".json")) Manifests() else null
         if (f.name == GONE && length > 1000) return 413
         if (length > (if (shape != null) Manifests.MAX_BYTES else if (f.name.endsWith(".tsr")) 1L shl 20 else Long.MAX_VALUE)) return 413
-        // La place promise aux autres envois en cours compte aussi : sinon, plusieurs ensemble rempliraient le disque jusqu'au bout.
-        val room = synchronized(coming) { (f.parentFile.usableSpace - coming.get() - length >= SPACE_RESERVE).also { if (it) coming.addAndGet(length) } }
-        if (!room) {
-            if (System.nanoTime() - fullWarned > 60_000_000_000L) { fullWarned = System.nanoTime(); log("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.") }
-            return 507
+        // La vraie place, regardée au départ puis à chaque mégaoctet : une taille seulement annoncée ne prend la place de personne, et plusieurs envois à la
+        // fois ne remplissent pas le disque jusqu'au bout.
+        fun full(more: Long) = (f.parentFile.usableSpace - more < SPACE_RESERVE).also {
+            if (it) warn("Disque presque plein : les vidéos attendent sur le téléphone. Faites de la place sur ${folder.path}.")
         }
+        if (full(length)) return 507
+        val known = password
         // Nom provisoire unique : après une coupure, l'ancien envoi et le nouveau peuvent se chevaucher sans se mélanger.
         val tmp = File(f.parentFile, ".${f.name}.${java.lang.Long.toHexString(rng.nextLong())}$TMP")
-        var n = 0L
+        var n = 0L; var looked = 0L
         try {
             val md = MessageDigest.getInstance("SHA-256")
             java.io.FileOutputStream(tmp).use { out ->
                 val b = ByteArray(1 shl 16); val input = ex.requestBody
-                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (k < 0) break; if (n + k > length) return 400; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k; coming.addAndGet(-k.toLong()) }
+                while (true) { w?.waitingSince = System.nanoTime(); val k = input.read(b); w?.waitingSince = 0; if (password != known) return 401 // changé pendant cet envoi : le téléphone volé s'arrête tout de suite
+                    if (k < 0) break; if (n + k > length) return 400; if (shape?.accept(b, k) == false) return 413; try { out.write(b, 0, k) } catch (e: IOException) { throw DiskError(e) }; md.update(b, 0, k); n += k
+                    if (n - looked >= LOOK_EVERY) { looked = n; if (full(0)) return 507 } }
                 try { out.fd.sync() } catch (e: IOException) { throw DiskError(e) } // sur le disque avant de confirmer au téléphone (qui peut alors l'effacer)
             }
             // Manifeste coupé en route ou mal formé : inutilisable, et le garder ferait croire à une falsification. Le téléphone le renverra.
             if (n != length || shape != null && Manifests.read(tmp) == null) return 400
             return synchronized(publishLock) { publish(f, tmp, md.digest(), n, from(ex)) }
-        } finally { coming.addAndGet(n - length); tmp.delete() }
+        } finally { tmp.delete() }
     }
-    /** Octets annoncés par les envois en cours, et pas encore écrits. */
-    private val coming = java.util.concurrent.atomic.AtomicLong()
+    /** Ce qui empêche de recevoir se dit une fois par minute, pas à chaque demande. */
+    @Synchronized private fun warn(m: String) { if (m != warning || System.nanoTime() - warned > 60_000_000_000L) { warned = System.nanoTime(); warning = m; log(m) } }
 
     /**
      * Publie un fichier reçu en entier. Règle : ce qui est arrivé en premier n'est jamais remplacé. Seule exception, le manifeste
@@ -524,7 +530,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
 
     private val publishLock = Any()
     private val rng = SecureRandom()
-    @Volatile private var fullWarned = System.nanoTime() - 120_000_000_000L
+    private var warned = 0L; private var warning = ""
 
     private fun sha256(f: File): ByteArray {
         val md = MessageDigest.getInstance("SHA-256")
