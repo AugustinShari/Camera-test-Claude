@@ -20,7 +20,10 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 - [ ] **Demande de la personne, 28/12/2026, avant tout accord : corriger la faille connue et faire relire tout le code plusieurs fois par cinq agents, la sécurité d'abord.**
   - [x] Faux écran dessiné par une autre application par-dessus Témoin (présent depuis l'étape 1) : effacé, `CameraWindow.alone`, essai `AnotherAppTest.aFakeScreenOverTemoinIsErased`, bon sur Android 17 virtuel.
   - [x] Relecture 1, cinq agents, un domaine chacun, tout le code (`dd0f1e2`) : 33 défauts, dont 6 importants, sans que l'un d'eux ait été vu en vrai. Tous corrigés le jour même (`397bd45` à `373636c`), presque tous avec un essai. Décisions D19 à D21, pièges dans `REPRISE.md`. Le logiciel Windows change : 1.5.1.
-  - [ ] Relecture 2, cinq agents, sur les corrections et ce que la première a manqué. Puis encore, jusqu'à ne plus rien trouver de sérieux.
+  - [ ] **EN PAUSE le 28/12/2026, à la demande de la personne (quota). Reprendre seulement quand elle le dit.** Dans l'ordre :
+    1. Lire les deux tâches GitHub lancées sur `373636c`, qui finissent seules : « Nouvelle application » n° 52284743466 (Android 11 et 17 virtuels) et « Compilation » n° 52284743505 (vrai Windows : `TrashTest.aShortNameIsRefused`, installateur 1.5.1, `outils/wix.sh`). Ces corrections n'ont encore tourné sur aucun téléphone, même virtuel. À surveiller : l'avis de taille fixe (`Notice.encode`) doit encore passer par Google (`prevenir` dans `envoi.py`).
+    2. Relancer la relecture 2, arrêtée avant sa fin : cinq agents, lecture seule, qui attaquent les corrections (`git diff dd0f1e2..373636c`) et cherchent ce que la première a manqué. Cinq regards : règle des vidéos sur l'ordinateur et `Mp4Join` ; envoi et récepteur ; écrans et changement d'ordinateur ; prise, place disque et assemblage ; fabrication, secrets et rapport HTML.
+    3. Vérifier chaque trouvaille dans le code, corriger avec un essai, puis relire encore jusqu'à ne plus rien trouver de sérieux. Essais longs ensuite.
   - [ ] **À faire par la personne, sur GitHub** : « Required reviewers » dans *Settings › Environments › publication* (`outils/signature/LISEZMOI.md`). Sans cela, qui peut écrire dans le dépôt peut faire signer n'importe quoi.
 - [ ] Version « étape 5, essai 1 » (`versionCode` 9), **redemander l'accord après ces relectures**, puis publier par « Version d'essai à installer » : `accord` = les 40 caractères du commit accepté, `ordinateur` coché (1.5.1).
 
@@ -70,7 +73,7 @@ Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 Aucune.
 
 ## Travail non terminé
-Étape 5, voir les cases ci-dessus.
+Étape 5 : relecture de sécurité en pause, voir ci-dessus. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).
