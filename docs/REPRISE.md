@@ -52,6 +52,7 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Ce qu'une autre application joint à sa demande n'est jamais lu : piégé, il ferait tomber Témoin en pleine prise. La demande est remplacée par une vide (`CameraWindow.demand`).
 - À son ouverture, une fenêtre n'est pas encore visible : « je ne suis pas visible, je me ferme » la fermait avant de filmer. Essai : `QuickActivityTest.theWindowStaysAndFilms`.
 - La fenêtre rapide fermée, celle du dessous ne réannonce pas son image : sans mémoire, l'écran resterait noir. Essai : `ScreenSlotTest`.
+- Android (16 et 17 au moins, pas 11) ne nomme l'application qui ouvre l'icône que si elle est du système, ou déclarée dans `<queries>` (l'écran d'accueil). Sans nom : refusée. Une touche confiée à une application ajoutée par la personne ne filmera donc pas, elle demandera le code. Vu sur téléphone virtuel, 28/12/2026.
 - Écran éteint juste après l'appui : ne pas attendre son retour, sinon la prise partirait à l'allumage suivant.
 
 **Envoi**
