@@ -41,7 +41,11 @@ fun QuickScreen(quick: Quick, actions: QuickActions, onBack: () -> Unit) = Colum
     Panel {
         Title(R.string.quick_tile)
         if (quick.tile) Ready(R.string.quick_tile_ready)
-        val text = if (quick.tile || actions.tile != null) R.string.quick_tile_text else R.string.quick_tile_by_hand
+        val text = when {
+            quick.tile -> R.string.quick_tile_first // Android l'ajoute en dernier
+            actions.tile != null -> R.string.quick_tile_text
+            else -> R.string.quick_tile_by_hand
+        }
         Text(stringResource(text), fontSize = 16.sp)
         if (!quick.tile) actions.tile?.let { SecondButton(stringResource(R.string.quick_tile_add), wide, it) }
     }

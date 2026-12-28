@@ -148,6 +148,7 @@
     <string name="quick_open">Choisir mon bouton</string>
     <string name="quick_tile">Volet rapide</string>
     <string name="quick_tile_text">Glissez du haut de l\'écran vers le bas, puis touchez «\u00A0Filmer\u00A0».</string>
+    <string name="quick_tile_first">Glissez du haut de l\'écran vers le bas, puis touchez «\u00A0Filmer\u00A0». Le crayon permet de le mettre en premier.</string>
     <string name="quick_tile_by_hand">Ouvrez le volet rapide, touchez le crayon, puis déplacez-y «\u00A0Filmer\u00A0».</string>
     <string name="quick_tile_add">Ajouter au volet rapide</string>
     <string name="quick_tile_ready">«\u00A0Filmer\u00A0» est dans le volet</string>

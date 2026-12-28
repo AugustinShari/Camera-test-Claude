@@ -48,6 +48,10 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 **Départ en un geste (étape 5)**
 - Ouvrir une icône ne prouve pas que c'est la personne : toute application le peut, et même téléphone verrouillé si elle a le droit de s'afficher par-dessus les autres. Seule l'origine donnée par Android compte. Essais : `OpeningTest`, `AnotherAppTest`.
 - « Ouvrir », touché après une mise à jour, prend la première icône de l'application : « Filmer » a une priorité plus basse, sinon une mise à jour ferait filmer. Essai : `StageFiveTest.makeIcon`.
+- La tuile ne doit pas servir à arrêter, téléphone verrouillé, une prise lancée dans Témoin (relecture du 28/12/2026). Essais : `QuickActivityTest`, `StageFiveTest.aTakeStartedInTemoinKeepsItsLock`.
+- Ce qu'une autre application joint à sa demande n'est jamais lu : piégé, il ferait tomber Témoin en pleine prise. La demande est remplacée par une vide (`CameraWindow.demand`).
+- À son ouverture, une fenêtre n'est pas encore visible : « je ne suis pas visible, je me ferme » la fermait avant de filmer. Essai : `QuickActivityTest.theWindowStaysAndFilms`.
+- La fenêtre rapide fermée, celle du dessous ne réannonce pas son image : sans mémoire, l'écran resterait noir. Essai : `ScreenSlotTest`.
 - Écran éteint juste après l'appui : ne pas attendre son retour, sinon la prise partirait à l'allumage suivant.
 
 **Envoi**
