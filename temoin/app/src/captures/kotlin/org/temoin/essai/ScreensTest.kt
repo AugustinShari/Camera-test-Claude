@@ -42,6 +42,7 @@ import org.temoin.essai.ui.MobileScreen
 import org.temoin.essai.ui.QuickActions
 import org.temoin.essai.ui.QuickScreen
 import org.temoin.essai.ui.SettingsScreen
+import org.temoin.essai.ui.StrangerScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
 import org.temoin.essai.ui.VideosScreen
@@ -72,6 +73,7 @@ class ScreensTest(private val sense: String, private val size: String) {
 
     @Test fun ready() = film("1-pret", TakeState.Ready)
     @Test fun starting() = film("2-demarrage", TakeState.Starting())
+    @Test fun anotherComputer() = show("9-autre-ordinateur") { StrangerScreen {} }
     @Test fun recording() = film("3-en-cours", TakeState.Recording(0))
     @Test fun safe() = film("3-a-l-abri", TakeState.Recording(0), Shelter(Link.GOOD, safeUntilMs = 72_000))
     @Test fun late() = film("3-en-retard", TakeState.Recording(-90_000), Shelter(Link.GOOD, safeUntilMs = 12_000))
@@ -80,7 +82,7 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun readySilent() = film("1-pret-muet", TakeState.Ready, Shelter(Link.SILENT))
     @Test fun sending() = film("6-envoi", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", safeUntilMs = 9))
     @Test fun arrived() = film("6-a-l-abri", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", arrived = setOf("a")))
-    @Test fun trouble() = film("4-incident", TakeState.Recording(0, Problem.CAMERA_LOST))
+    @Test fun trouble() = film("4-incident", TakeState.Recording(0, setOf(Problem.CAMERA_LOST)))
     @Test fun finishing() = film("5-fin", TakeState.Finishing())
     @Test fun done() = film("6-terminee", TakeState.Done("a"))
     @Test fun failed() = film("7-echec", TakeState.Failed(Failure.CAMERA))
@@ -91,6 +93,7 @@ class ScreensTest(private val sense: String, private val size: String) {
             Video("d", at.minusHours(1), File("d"), 42_000, Whereabouts.LIGHT),
             Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
             Video("a", at.minusHours(30), File("a"), 3_700_000),
+            Video("e", at.minusHours(40), File("e"), 9_000_000, unfinished = true),
         )
         VideosScreen(videos, true, VideoActions())
     }

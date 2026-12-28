@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
@@ -23,6 +24,7 @@ import org.temoin.capture.Facing
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
 import org.temoin.essai.take.TakeState
+import org.temoin.essai.ui.Alone
 import org.temoin.essai.ui.Film
 import org.temoin.essai.ui.Place
 import org.temoin.essai.ui.TemoinTheme
@@ -49,7 +51,9 @@ class QuickActivity : CameraWindow() {
         val asked = demand()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { follow() }
-        setContent { TemoinTheme { Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) } }
+        setContent {
+            TemoinTheme { Alone(this) { Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) } }
+        }
         onBackPressedDispatcher.addCallback(this) { // fermée en pleine prise, elle ne vibrerait plus
             if (pending || app.takes.state.value.busy) moveTaskToBack(true) else finish()
         }
@@ -177,7 +181,8 @@ class QuickActivity : CameraWindow() {
         if (caller == null) return false
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val screen = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        if (caller == "android" || caller == screen) return true
+        if (caller == "android") return !Opening.anyoneCanBeAndroid(Build.VERSION.SDK_INT, Build.VERSION.SECURITY_PATCH)
+        if (caller == screen) return true
         return try {
             packageManager.getApplicationInfo(caller, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
         } catch (e: PackageManager.NameNotFoundException) { // Android ne nous laisse pas la voir : ce n'est pas lui

@@ -105,6 +105,9 @@ class Sending(
         job = sender.value?.let { s -> scope.launch { s.run() } }
     }
 
+    /** Ce code est-il celui d'un autre ordinateur que celui qui est relié ? */
+    fun isAnother(code: PairingCode) = store.read()?.let { Computer.id(it) != Computer.id(code) } ?: false
+
     /** Relie l'ordinateur dont le code vient d'être lu, à la place du précédent s'il y en avait un. */
     fun link(code: PairingCode) {
         store.save(code)

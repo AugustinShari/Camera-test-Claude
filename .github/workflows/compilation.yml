@@ -116,12 +116,15 @@ jobs:
         shell: bash
         run: |
           ./gradlew --no-daemon :desktop:test --tests '*TrashTest*'
-          # Preuve qu'il a eu lieu : deux essais, aucun sauté.
+          # Preuve qu'ils ont eu lieu ; le nom court peut manquer, selon le disque.
           r=$(grep -h "<testsuite " desktop/build/test-results/test/*TrashTest.xml); echo "CORBEILLE $r"
-          grep -q 'tests="2" skipped="0" failures="0" errors="0"' <<< "$r"
+          grep -qE 'tests="3" skipped="[01]" failures="0" errors="0"' <<< "$r"
+          outils/wix.sh
       - name: Installateur
         shell: bash
-        run: ./gradlew --no-daemon :desktop:packageDistributionForCurrentOS
+        run: |
+          [ ! -f wix-ici ] || export WIX_PATH=$(cat wix-ici)
+          ./gradlew --no-daemon :desktop:packageDistributionForCurrentOS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ordinateur-${{ runner.os }}
@@ -182,7 +185,7 @@ jobs:
             f=$(find "recu/ordinateur-${s%%:*}" -type f -name "*.${s##*:}" 2>/dev/null | head -1)
             n="Temoin-ordinateur-${s%%:*}.${s##*:}"
             if [ -n "$f" ]; then cp "$f" "publie/$n"
-            elif [ -f "enligne/$n" ] && gh attestation verify "enligne/$n" -R "$GH_REPO"; then cp "enligne/$n" repris/; echo "- $n : version précédente, la nouvelle n'a pas pu être préparée." >> repris.txt; echo "::warning::$n repris de la version précédente"
+            elif [ -f "enligne/$n" ] && gh attestation verify "enligne/$n" -R "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/compilation.yml"; then cp "enligne/$n" repris/; echo "- $n : version précédente, la nouvelle n'a pas pu être préparée." >> repris.txt; echo "::warning::$n repris de la version précédente"
             else echo "::warning::$n absent"; fi
           done
           sha256sum publie/* $(find repris -type f) | sed 's# [a-z]*/# #' > SHA256SUMS; mv SHA256SUMS publie/; cat publie/SHA256SUMS

@@ -10,6 +10,7 @@ import org.temoin.media.Origin
 import org.temoin.media.Piece
 import org.temoin.media.SegmentMuxer
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -25,8 +26,9 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     interface Listener {
         /** La première image est enregistrée : c'est seulement là que l'on filme. */
         fun onFirstImage()
-        /** Incident, ou null quand il est réparé. */
-        fun onProblem(problem: Problem?)
+        fun onProblem(problem: Problem)
+        /** Cet incident-là est réparé ; un autre peut durer encore. */
+        fun onRepaired(problem: Problem)
     }
 
     private class Take(
@@ -85,11 +87,12 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
     /**
      * Commence la prise. [device] : façon dont le téléphone est tenu, en degrés ; la vidéo garde ce sens jusqu'au bout.
+     * [keepRoom] : s'arrêter tant qu'il reste assez de place pour la vidéo unique, faite à la fin.
      * Ne pas appeler sur le fil de l'écran. En cas d'échec, tout est libéré avant de lever l'erreur.
      */
     @Synchronized
     fun start(
-        camera: CameraInfo, device: Int, pieces: File, withSound: Boolean, light: LightOutput?,
+        camera: CameraInfo, device: Int, pieces: File, withSound: Boolean, light: LightOutput?, keepRoom: Boolean,
         onPiece: (Piece) -> Unit,
     ) {
         check(take == null) { "une prise est déjà en cours" }
@@ -97,13 +100,16 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         journal.note("prise", "caméra $camera, téléphone tenu à $device°, " +
             "rotation de la vidéo $rotation°, son $withSound")
         val origin = Origin()
-        val muxer = SegmentMuxer(pieces, PIECE_US, rotation, withSound, journal, ::onMuxProblem, origin, onPiece)
+        val muxer = SegmentMuxer(
+            pieces, PIECE_US, rotation, withSound, journal, ::onMuxProblem, origin, keepRoom, onPiece,
+        )
         val t = Take(camera, muxer, CameraClock(journal), FrameCount())
         take = t
         try {
-            t.encoder = encoder(t)
+            t.encoder = newEncoder(t)
             val small = light?.let {
-                SegmentMuxer(it.folder, PIECE_US, rotation, withSound, LightJournal(journal), {}, origin) { piece ->
+                val told = LightJournal(journal)
+                SegmentMuxer(it.folder, PIECE_US, rotation, withSound, told, {}, origin, keepRoom = false) { piece ->
                     t.light?.advanced()
                     it.onPiece(piece)
                 }
@@ -120,14 +126,13 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     }
 
     /** Sans copie légère, la prise se fait quand même : tout partira en haute qualité. */
-    private fun startLight(t: Take, width: Int, muxer: SegmentMuxer, onEnd: () -> Unit) = try {
-        t.light = LightCopy(t.camera.size, width, muxer, LightJournal(journal), onEnd) {
-            handler.post { dropLight(t, "perdue en route") }
-        }
+    private fun startLight(t: Take, width: Int, muxer: SegmentMuxer, onEnd: () -> Unit) {
+        t.light = opened(journal, "copie légère", OPEN_MS, LightCopy::abandon) {
+            LightCopy(t.camera.size, width, muxer, LightJournal(journal), onEnd) {
+                handler.post { dropLight(t, "perdue en route") }
+            }
+        } ?: return onEnd()
         handler.post { if (t.light?.dead == true) dropLight(t, "perdue au départ") } // avant d'être connue ici
-    } catch (e: Exception) {
-        journal.note("copie légère", "impossible", e)
-        onEnd()
     }
 
     private fun dropLight(t: Take, why: String) {
@@ -140,7 +145,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
     private fun startSound(t: Take, light: SegmentMuxer?) {
         val s = Sound(listOfNotNull(t.muxer, light), journal) { trouble ->
-            listener.onProblem(if (trouble) Problem.SOUND_LOST else null)
+            if (trouble) listener.onProblem(Problem.SOUND_LOST) else listener.onRepaired(Problem.SOUND_LOST)
         }
         if (s.start()) t.sound = s else {
             t.muxer.disableAudio()
@@ -149,10 +154,13 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         }
     }
 
+    private fun newEncoder(t: Take): VideoEncoder =
+        opened(journal, "encodeur", OPEN_MS, VideoEncoder::abandon) { encoder(t) } ?: throw IOException("sans encodeur")
+
     private fun encoder(t: Take): VideoEncoder {
         var first = true
         return VideoEncoder(t.camera.size, t.muxer, t.clock, t.frames, journal, onImage = {
-            if (first && t.filmed) listener.onProblem(null) // un encodeur neuf a pris la suite : incident réparé
+            if (first && t.filmed) listener.onRepaired(Problem.ENCODER_LOST) // un encodeur neuf a pris la suite
             if (!t.filmed) {
                 t.filmed = true
                 listener.onFirstImage()
@@ -216,7 +224,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     private fun renew(t: Take) {
         if (!t.running || t.encoder != null) return
         try {
-            val fresh = encoder(t)
+            val fresh = newEncoder(t)
             t.encoder = fresh
             if (!t.running) fresh.abandon() else aim()
         } catch (e: Exception) {
@@ -231,11 +239,12 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
         override fun run() {
             val t = take?.takeIf { it.running } ?: return
-            val silent = t.sound?.silent() == true
+            val muted = t.sound?.muted == true
+            val silent = muted || t.sound?.silent() == true
             if (silent && !mute) {
-                journal.note("son", "plus rien du micro")
+                journal.note("son", if (muted) "rendu muet par Android (appel ?)" else "plus rien du micro")
                 listener.onProblem(Problem.SOUND_LOST)
-            }
+            } else if (mute && !silent) listener.onRepaired(Problem.SOUND_LOST)
             mute = silent
             // La caméra travaille mais rien ne sort de l'encodeur : il est bloqué sans l'avoir dit.
             val e = t.encoder
@@ -253,7 +262,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
     private inner class LinkEvents : CameraLink.Listener {
         override fun onLost() { if (take?.running == true) listener.onProblem(Problem.CAMERA_LOST) }
-        override fun onBack() { if (take?.running == true) listener.onProblem(null) }
+        override fun onBack() { if (take?.running == true) listener.onRepaired(Problem.CAMERA_LOST) }
         override fun onLinked() {
             linkedNs = System.nanoTime()
             take?.encoder?.requestKeyFrame()
@@ -268,5 +277,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
         /** Au-delà, la caméra ou l'encodeur ne répond plus : ne pas retenir la fin de la prise. */
         const val CATCH_UP_US = 2_000_000L
         const val BLOCKED_NS = 8_000_000_000L
+        /** Android peut ne jamais ouvrir un encodeur : ne pas rester bloqué au départ. */
+        const val OPEN_MS = 5_000L
     }
 }

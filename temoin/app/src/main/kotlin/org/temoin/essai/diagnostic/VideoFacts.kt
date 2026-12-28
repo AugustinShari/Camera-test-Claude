@@ -7,7 +7,14 @@ import java.io.File
 
 /** Relit la vidéo terminée comme le ferait un lecteur : sens, durée, décalage entre l'image et le son. */
 object VideoFacts {
-    fun describe(video: File): String {
+    /** Pour le diagnostic seulement : si Android ne la relit pas, la vidéo est faite quand même. */
+    fun describe(video: File): String = try {
+        read(video)
+    } catch (e: Exception) {
+        "vidéo faite, mais Android ne la relit pas : $e"
+    }
+
+    private fun read(video: File): String {
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(video.path)

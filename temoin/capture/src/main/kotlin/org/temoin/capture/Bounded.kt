@@ -1,6 +1,9 @@
 package org.temoin.capture
 
 import org.temoin.contrat.Journal
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 
 /**
@@ -17,6 +20,30 @@ internal fun bounded(journal: Journal, what: String, ms: Long = 2_000, block: ()
     }
     t.join(ms)
     if (t.isAlive) journal.note("fermeture", "$what : Android ne répond plus, on continue sans l'attendre")
+}
+
+/**
+ * Ce qu'Android ouvre, micro ou encodeur, peut aussi ne jamais revenir : null au-delà de [ms], ou en cas de refus.
+ * Ouvert trop tard, il est refermé par [late], sinon le micro resterait pris.
+ */
+internal fun <T : Any> opened(journal: Journal, what: String, ms: Long, late: (T) -> Unit, open: () -> T?): T? {
+    val answer = CompletableFuture<T?>()
+    thread(isDaemon = true, name = "ouverture") {
+        val made = try {
+            open()
+        } catch (e: Exception) {
+            journal.note("ouverture", "$what refusé", e)
+            null
+        }
+        if (!answer.complete(made) && made != null) bounded(journal, "$what, ouvert trop tard") { late(made) }
+    }
+    try {
+        return answer.get(ms, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        journal.note("ouverture", "$what : Android ne répond pas, on continue sans lui")
+        // Arrivé à l'instant même : le garder. Sinon, plus personne n'en veut.
+        return if (answer.complete(null)) null else answer.get()
+    }
 }
 
 /**

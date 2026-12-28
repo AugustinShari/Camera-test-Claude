@@ -29,6 +29,7 @@ fun phrase(state: TakeState, shelter: Shelter, filmedMs: Long = 0): Phrase? = wh
             Failure.CAMERA -> R.string.failed_camera
             Failure.STORAGE_FULL -> R.string.failed_full
             Failure.FILE -> R.string.failed_file
+            Failure.ROOM -> R.string.failed_room
         },
     )
 }

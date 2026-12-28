@@ -40,14 +40,23 @@ fun TemoinScreens(window: MainActivity) {
         window.wanted?.let { place = it }
         window.wanted = null
     }
-    val video = playing
+    // Une prise peut commencer ailleurs, par la tuile : ici aussi, c'est elle que l'on voit, avec de quoi l'arrêter. Le
+    // lecteur de carré, lui, prendrait la caméra à la prise.
+    val state by window.app.takes.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.filming) {
+        if (!state.filming) return@LaunchedEffect
+        place = Place.FILM
+        playing = null
+    }
+    val video = playing.takeIf { !state.filming }
+    val here = if (state.filming) Place.FILM else place
     when {
         !window.cameraAllowed -> PermissionScreen(window.cameraRefused, window::askPermissions, window::openSettings)
         video != null -> PlayerScreen(video, ::back) { why ->
             window.playFailed(video, why)
             back()
         }
-        place == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
+        here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
         place == Place.MOBILE -> {
@@ -61,9 +70,16 @@ fun TemoinScreens(window: MainActivity) {
             val quick by window.app.quick.state.collectAsStateWithLifecycle()
             QuickScreen(quick, window.quickActions, ::back)
         }
+        window.stranger != null -> {
+            BackHandler { window.replace(false) }
+            StrangerScreen { yes ->
+                window.replace(yes)
+                back()
+            }
+        }
         place == Place.SCAN -> ScanScreen(::back, { code ->
             window.link(code)
-            back()
+            if (window.stranger == null) back()
         }) { seen -> ScanCamera(window.app.diagnostics, seen) }
         else -> {
             val lines by produceState(emptyList<String>()) { value = window.readDiagnostic() }
@@ -105,7 +121,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         back = onBack,
         link = { onPlace(Place.SCAN) },
         check = window::checkComputer,
-        unlink = window.app.sending::unlink,
+        unlink = window::unlink,
         tailscale = window::openTailscale,
         mobile = { onPlace(Place.MOBILE) },
         quick = { onPlace(Place.QUICK) },
@@ -132,7 +148,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
     val videos by produceState<List<Video>?>(
         null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes,
     ) {
-        value = withContext(Dispatchers.IO) { library.videos() }
+        value = withContext(Dispatchers.IO) { window.app.takes.videos() }
     }
     DisposableEffect(Unit) {
         MissingNotice.clear(window)

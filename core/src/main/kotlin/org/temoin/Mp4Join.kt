@@ -1,7 +1,6 @@
 package org.temoin
 
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -48,12 +47,13 @@ object Mp4Join {
      */
     fun join(pieces: List<Piece>, target: File, onProgress: (Int, Int) -> Unit = { _, _ -> }): List<Output> {
         require(pieces.isNotEmpty()) { "aucun morceau à assembler" }
-        val sources = pieces.map { Source.read(it.file) to it.startUs }
-        // Groupes de même format et même rotation.
-        val groups = ArrayList<MutableList<Pair<Source, Long?>>>()
-        for (s in sources) {
-            val g = groups.lastOrNull()
-            if (g == null || !g.first().first.sameFormat(s.first)) groups.add(mutableListOf(s)) else g.add(s)
+        // Groupes de même format et même rotation. Un seul index en mémoire à la fois : ceux d'une prise de plusieurs heures, tous ensemble,
+        // rempliraient celle d'un téléphone. Ils sont relus un par un pendant l'assemblage.
+        val groups = ArrayList<MutableList<Pair<File, Long?>>>(); var format: Format? = null
+        for (p in pieces) {
+            val f = Source.read(p.file).format()
+            if (groups.isEmpty() || !f.same(format!!)) { groups.add(mutableListOf()); format = f }
+            groups.last() += p.file to p.startUs
         }
         target.parentFile?.mkdirs()
         val outs = ArrayList<Output>()
@@ -124,16 +124,16 @@ object Mp4Join {
         return d
     }
 
+    /** Une piste MP4 n'a qu'une rotation et qu'une taille. Le reste (débit annoncé, réglages du codec, micro absent) peut varier. */
+    private class Format(val matrix: ByteArray, val width: Int, val height: Int, val codec: String) {
+        fun same(o: Format) = matrix.contentEquals(o.matrix) && width == o.width && height == o.height && codec == o.codec
+    }
+
     private class Source(val file: File, val tracks: List<Track>) {
         fun startUs() = tracks.minOfOrNull { it.shiftUs + it.shownFrom * 1_000_000 / it.timescale } ?: 0L
         fun endUs() = tracks.maxOfOrNull { it.shiftUs + it.shownTo * 1_000_000 / it.timescale } ?: 0L
 
-        fun sameFormat(o: Source): Boolean {
-            val a = tracks.firstOrNull { it.type == "vide" }; val b = o.tracks.firstOrNull { it.type == "vide" }
-            if ((a == null) != (b == null)) return false
-            // Une piste MP4 n'a qu'une rotation et qu'une taille. Le reste (débit annoncé, réglages du codec, micro absent) peut varier.
-            return a == null || b == null || (a.matrix.contentEquals(b.matrix) && a.width == b.width && a.height == b.height && a.codec == b.codec)
-        }
+        fun format() = tracks.first { it.type == "vide" }.let { Format(it.matrix, it.width, it.height, it.codec) }
 
         companion object {
             fun read(f: File): Source = RandomAccessFile(f, "r").use { raf ->
@@ -262,7 +262,7 @@ object Mp4Join {
     private const val MOVIE_TS = 90_000L
 
     private class OutTrack(val model: Track, val id: Int) {
-        val sizes = IntList(); val cts = IntList(); val sync = ArrayList<Boolean>()
+        val sizes = IntList(); val cts = IntList(); val sync = java.util.BitSet()
         val dts = LongList()
         var lastDuration = 0
         /** Position de chaque bloc continu (relative au début des données) et nombre d'images/sons par bloc. */
@@ -277,10 +277,26 @@ object Mp4Join {
         fun shownTo(): Long { var m = Long.MIN_VALUE; for (i in 0 until dts.size) m = maxOf(m, dts[i] + cts[i] + if (i + 1 < dts.size) dts[i + 1] - dts[i] else lastDuration.toLong()); return m }
     }
 
-    private class Writer(val group: List<Pair<Source, Long?>>, val target: File, val onProgress: (Int, Int) -> Unit) {
+    private class Writer(val group: List<Pair<File, Long?>>, val target: File, val onProgress: (Int, Int) -> Unit) {
+        private class Written(val counts: Map<String, Int>, val width: Int, val height: Int, val gaps: Int, val gapUs: Long)
+
         fun write(): Output {
-            val first = group.first().first
-            val outs = listOfNotNull(first.tracks.firstOrNull { it.type == "vide" }, group.firstNotNullOfOrNull { g -> g.first.tracks.firstOrNull { it.type == "soun" } })
+            val part = File(target.path + ".part")
+            val w = compose(part) // à part : ses tables, grandes comme l'index d'une prise de plusieurs heures, sont libérées avant la relecture
+            // 3. Relecture de contrôle : le fichier produit doit être lisible et complet avant d'être publié.
+            val check = Source.read(part)
+            for ((type, n) in w.counts) {
+                val t = check.tracks.first { it.type == type }
+                if (t.sizes.size != n || t.dts.size != n) { part.delete(); throw IOException("assemblage incohérent") }
+            }
+            if (target.exists()) target.delete()
+            if (!part.renameTo(target)) throw IOException("impossible d'écrire ${target.path}")
+            return Output(target, check.endUs() / 1000, group.size, w.gaps, w.width ushr 16, w.height ushr 16, w.gapUs / 1000)
+        }
+
+        private fun compose(part: File): Written {
+            val first = Source.read(group.first().first)
+            val outs = listOfNotNull(first.tracks.firstOrNull { it.type == "vide" }, group.firstNotNullOfOrNull { g -> Source.read(g.first).tracks.firstOrNull { it.type == "soun" } })
                 .mapIndexed { i, t -> OutTrack(t, i + 1) }
             // 1. Plan de copie et tables, morceau par morceau.
             val copies = ArrayList<LongArray>() // [source, position, longueur]
@@ -288,7 +304,8 @@ object Mp4Join {
             var cursorUs = 0L           // fin de l'IMAGE déjà placée (c'est elle qui commence et finit chaque morceau)
             var originUs: Long? = null  // position (manifeste) du premier morceau
             var shiftUs = 0L            // passages manquants supprimés
-            group.forEachIndexed { gi, (src, start) ->
+            group.forEachIndexed { gi, (file, start) ->
+                val src = Source.read(file)
                 val video = src.tracks.first { it.type == "vide" }
                 val at = if (start == null) cursorUs else {
                     if (originUs == null) originUs = start
@@ -317,37 +334,25 @@ object Mp4Join {
                 cursorUs = maxOf(cursorUs, at + (video.shownTo - video.shownFrom) * 1_000_000 / video.timescale)
             }
             // 2. Index (moov) placé en tête : lecture immédiate, même à travers le réseau.
-            val ftyp = box("ftyp") { ascii("isom"); u32(0x200); ascii("isom"); ascii("iso2"); ascii("mp42") }
-            val size0 = moov(outs, 0).size
-            val dataStart = ftyp.size.toLong() + size0 + 16
-            val moov = moov(outs, dataStart)
-            check(moov.size == size0)
-            val part = File(target.path + ".part")
+            val ftyp = Out().apply { box("ftyp") { ascii("isom"); u32(0x200); ascii("isom"); ascii("iso2"); ascii("mp42") } }
+            val moov = moov(outs).also { it.shift(ftyp.size.toLong() + it.size + 16) }
             FileOutputStream(part).use { fos ->
                 val out = BufferedOutputStream(fos, 1 shl 20)
-                out.write(ftyp); out.write(moov)
+                ftyp.writeTo(out); moov.writeTo(out)
                 DataOutputStream(out).apply { writeInt(1); writeBytes("mdat"); writeLong(16 + rel) }
                 val buf = ByteArray(1 shl 20)
                 var opened = -1; var raf: RandomAccessFile? = null
                 try {
                     for ((s, pos, len) in copies.map { Triple(it[0].toInt(), it[1], it[2]) }) {
-                        if (s != opened) { raf?.close(); raf = RandomAccessFile(group[s].first.file, "r"); opened = s; onProgress(s + 1, group.size) }
+                        if (s != opened) { raf?.close(); raf = RandomAccessFile(group[s].first, "r"); opened = s; onProgress(s + 1, group.size) }
                         raf!!.seek(pos); var left = len
                         while (left > 0) { val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt()); if (n < 0) throw IOException("morceau raccourci pendant l'assemblage"); out.write(buf, 0, n); left -= n }
                     }
                 } finally { raf?.close() }
                 out.flush(); fos.fd.sync()
             }
-            // 3. Relecture de contrôle : le fichier produit doit être lisible et complet avant d'être publié.
-            val check = Source.read(part)
-            for (o in outs) {
-                val t = check.tracks.first { it.type == o.model.type }
-                if (t.sizes.size != o.sizes.size || t.dts.size != o.dts.size) { part.delete(); throw IOException("assemblage incohérent") }
-            }
-            if (target.exists()) target.delete()
-            if (!part.renameTo(target)) throw IOException("impossible d'écrire ${target.path}")
             val v = first.tracks.first { it.type == "vide" }
-            return Output(target, check.endUs() / 1000, group.size, gaps, v.width ushr 16, v.height ushr 16, gapUs / 1000)
+            return Written(outs.associate { it.model.type to it.sizes.size }, v.width, v.height, gaps, gapUs)
         }
 
         /** Place les images/sons d'un morceau à leur position dans la prise. */
@@ -365,21 +370,22 @@ object Mp4Join {
             if (t.cts != null) o.hasCts = true
             if (t.sync != null) o.allSync = false
             for (k in t.sizes.indices) {
-                o.sizes.add(t.sizes[k]); o.cts.add(conv((t.cts?.get(k) ?: 0).toLong()).toInt()); o.sync.add(t.sync?.get(k) ?: true)
+                o.sizes.add(t.sizes[k]); o.cts.add(conv((t.cts?.get(k) ?: 0).toLong()).toInt()); if (t.sync?.get(k) != false) o.sync.set(o.sizes.size - 1)
                 o.dts.add(start + conv(t.dts[k]))
             }
             o.lastDuration = conv(t.durations.last().toLong()).toInt().coerceAtLeast(1)
         }
 
-        private fun moov(outs: List<OutTrack>, dataStart: Long): ByteArray {
+        /** L'index du film, écrit d'une traite. Sa taille ne dépend pas de la place des données, connue ensuite : [Out.shift]. */
+        private fun moov(outs: List<OutTrack>): Out {
             // Origine du film : la piste qui commence en premier.
             val zeroUs = outs.filter { it.dts.size > 0 }.minOf { it.shownFrom() * 1_000_000 / it.model.timescale }
             val lens = outs.map { o -> movieTicks(o, zeroUs) }
-            return box("moov") {
-                raw(box("mvhd") { full(1, 0); u64(0); u64(0); u32(MOVIE_TS); u64(lens.maxOf { it.first + it.second }); u32(0x00010000); u16(0x0100); u16(0); u64(0)
-                    intArrayOf(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000).forEach { u32(it.toLong() and 0xFFFFFFFFL) }; repeat(6) { u32(0) }; u32(outs.size + 1L) })
-                outs.forEachIndexed { i, o -> raw(trak(o, lens[i].first, lens[i].second, dataStart)) }
-            }
+            return Out(outs.sumOf { it.sizes.size } * 8 + 65_536).apply { box("moov") {
+                box("mvhd") { full(1, 0); u64(0); u64(0); u32(MOVIE_TS); u64(lens.maxOf { it.first + it.second }); u32(0x00010000); u16(0x0100); u16(0); u64(0)
+                    intArrayOf(0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000).forEach { u32(it.toLong() and 0xFFFFFFFFL) }; repeat(6) { u32(0) }; u32(outs.size + 1L) }
+                outs.forEachIndexed { i, o -> trak(o, lens[i].first, lens[i].second) }
+            } }
         }
 
         /** Retard de départ et durée d'une piste, en unités du film. */
@@ -388,36 +394,36 @@ object Mp4Join {
             return (from * 1_000_000 / o.model.timescale - zeroUs) * MOVIE_TS / 1_000_000 to (o.shownTo() - from) * MOVIE_TS / o.model.timescale
         }
 
-        private fun trak(o: OutTrack, delay: Long, length: Long, dataStart: Long): ByteArray {
+        private fun Out.trak(o: OutTrack, delay: Long, length: Long) {
             val t = o.model; val n = o.sizes.size; val base = o.dts[0]
-            return box("trak") {
-                raw(box("tkhd") { full(1, 7); u64(0); u64(0); u32(o.id.toLong()); u32(0); u64(delay + length); u64(0); u16(0); u16(if (t.type == "soun") 1 else 0)
-                    u16(if (t.type == "soun") 0x0100 else 0); u16(0); bytes(t.matrix); u32(t.width.toLong() and 0xFFFFFFFFL); u32(t.height.toLong() and 0xFFFFFFFFL) })
-                raw(box("edts") { raw(box("elst") {
+            box("trak") {
+                box("tkhd") { full(1, 7); u64(0); u64(0); u32(o.id.toLong()); u32(0); u64(delay + length); u64(0); u16(0); u16(if (t.type == "soun") 1 else 0)
+                    u16(if (t.type == "soun") 0x0100 else 0); u16(0); bytes(t.matrix); u32(t.width.toLong() and 0xFFFFFFFFL); u32(t.height.toLong() and 0xFFFFFFFFL) }
+                box("edts") { box("elst") {
                     full(1, 0); u32(if (delay > 0) 2 else 1)
                     if (delay > 0) { u64(delay); u64(-1); u16(1); u16(0) }
                     u64(length); u64(o.shownFrom() - base); u16(1); u16(0)
-                }) })
-                raw(box("mdia") {
-                    raw(box("mdhd") { full(1, 0); u64(0); u64(0); u32(t.timescale); u64(o.end - base); u16(t.language); u16(0) })
+                } }
+                box("mdia") {
+                    box("mdhd") { full(1, 0); u64(0); u64(0); u32(t.timescale); u64(o.end - base); u16(t.language); u16(0) }
                     raw(t.hdlr)
-                    raw(box("minf") {
+                    box("minf") {
                         raw(t.mediaHeader); raw(t.dinf)
-                        raw(box("stbl") {
-                            raw(box("stsd") { full(0, 0); u32(o.entries.size.toLong()); o.entries.forEach { raw(it) } })
-                            raw(box("stts") { full(0, 0)
-                                runs(n) { i -> if (i + 1 < n) o.dts[i + 1] - o.dts[i] else o.lastDuration.toLong() } })
-                            if (o.hasCts) raw(box("ctts") { full(if (t.ctsSigned) 1 else 0, 0); runs(n) { i -> o.cts[i].toLong() and 0xFFFFFFFFL } })
-                            if (!o.allSync) raw(box("stss") { full(0, 0); val s = o.sync.indices.filter { o.sync[it] }; u32(s.size.toLong()); s.forEach { u32(it + 1L) } })
-                            raw(box("stsc") { full(0, 0)
+                        box("stbl") {
+                            box("stsd") { full(0, 0); u32(o.entries.size.toLong()); o.entries.forEach { raw(it) } }
+                            box("stts") { full(0, 0)
+                                runs(n) { i -> if (i + 1 < n) o.dts[i + 1] - o.dts[i] else o.lastDuration.toLong() } }
+                            if (o.hasCts) box("ctts") { full(if (t.ctsSigned) 1 else 0, 0); runs(n) { i -> o.cts[i].toLong() and 0xFFFFFFFFL } }
+                            if (!o.allSync) box("stss") { full(0, 0); u32(o.sync.cardinality().toLong()); o.sync.stream().forEach { u32(it + 1L) } }
+                            box("stsc") { full(0, 0)
                                 val r = ArrayList<IntArray>()
                                 for (c in 0 until o.chunkCounts.size) if (r.isEmpty() || r.last()[1] != o.chunkCounts[c] || r.last()[2] != o.chunkDesc[c]) r += intArrayOf(c + 1, o.chunkCounts[c], o.chunkDesc[c])
-                                u32(r.size.toLong()); r.forEach { u32(it[0].toLong()); u32(it[1].toLong()); u32(it[2] + 1L) } })
-                            raw(box("stsz") { full(0, 0); u32(0); u32(n.toLong()); for (i in 0 until n) u32(o.sizes[i].toLong()) })
-                            raw(box("co64") { full(0, 0); u32(o.chunkOffsets.size.toLong()); for (i in 0 until o.chunkOffsets.size) u64(dataStart + o.chunkOffsets[i]) })
-                        })
-                    })
-                })
+                                u32(r.size.toLong()); r.forEach { u32(it[0].toLong()); u32(it[1].toLong()); u32(it[2] + 1L) } }
+                            box("stsz") { full(0, 0); u32(0); u32(n.toLong()); for (i in 0 until n) u32(o.sizes[i].toLong()) }
+                            box("co64") { full(0, 0); u32(o.chunkOffsets.size.toLong()); places(o.chunkOffsets) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -429,28 +435,31 @@ object Mp4Join {
 
     // ------------------------------------------------------------------ petits outils
 
-    private class Out(private val o: DataOutputStream) {
-        fun u16(v: Int) = o.writeShort(v)
-        fun u32(v: Long) = o.writeInt(v.toInt())
-        fun u64(v: Long) = o.writeLong(v)
-        fun ascii(s: String) = o.writeBytes(s)
-        fun bytes(b: ByteArray) = o.write(b)
-        fun raw(b: ByteArray) = o.write(b)
-        fun full(version: Int, flags: Int) = o.writeInt((version shl 24) or flags)
+    /** Boîtes MP4 écrites les unes dans les autres, sans copie : la longueur de chacune est notée quand elle se referme. */
+    private class Out(room: Int = 256) {
+        private var a = ByteArray(room); var size = 0; private set
+        private val moving = ArrayList<IntArray>() // positions de données : où, et combien
+        private fun room(n: Int) { if (size + n > a.size) a = a.copyOf(maxOf(size + n, a.size + a.size / 2)) }
+        private fun put(v: Long, n: Int, at: Int) { for (k in 0 until n) a[at + k] = (v ushr 8 * (n - 1 - k)).toByte() }
+        private fun add(v: Long, n: Int) { room(n); put(v, n, size); size += n }
+        fun u16(v: Int) = add(v.toLong(), 2)
+        fun u32(v: Long) = add(v, 4)
+        fun u64(v: Long) = add(v, 8)
+        fun ascii(s: String) = bytes(s.toByteArray(Charsets.ISO_8859_1))
+        fun bytes(b: ByteArray) { room(b.size); b.copyInto(a, size); size += b.size }
+        fun raw(b: ByteArray) = bytes(b)
+        fun full(version: Int, flags: Int) = u32(((version shl 24) or flags).toLong() and 0xFFFFFFFFL)
+        fun box(type: String, content: Out.() -> Unit) { val at = size; u32(0); ascii(type); content(); put((size - at).toLong(), 4, at) }
+        fun places(l: LongList) { moving += intArrayOf(size, l.size); for (i in 0 until l.size) u64(l[i]) }
+        /** Les données commencent à [start] : toutes leurs positions avancent d'autant. */
+        fun shift(start: Long) { for ((at, n) in moving) for (i in 0 until n) { val p = at + 8 * i; var v = 0L; for (k in 0 until 8) v = v shl 8 or (a[p + k].toLong() and 0xFF); put(v + start, 8, p) } }
+        fun writeTo(o: java.io.OutputStream) = o.write(a, 0, size)
         /** Table compressée (nombre, valeur) comme stts et ctts. */
         fun runs(n: Int, value: (Int) -> Long) {
-            val r = ArrayList<LongArray>()
-            for (i in 0 until n) { val v = value(i); if (r.isNotEmpty() && r.last()[1] == v) r.last()[0]++ else r += longArrayOf(1, v) }
-            u32(r.size.toLong()); r.forEach { u32(it[0]); u32(it[1]) }
+            val counts = IntList(); val values = LongList()
+            for (i in 0 until n) { val v = value(i); if (values.size > 0 && values[values.size - 1] == v) counts.inc() else { counts.add(1); values.add(v) } }
+            u32(counts.size.toLong()); for (i in 0 until counts.size) { u32(counts[i].toLong()); u32(values[i]) }
         }
-    }
-
-    private fun box(type: String, content: Out.() -> Unit): ByteArray {
-        val body = ByteArrayOutputStream()
-        Out(DataOutputStream(body)).content()
-        val r = ByteArrayOutputStream(body.size() + 8)
-        DataOutputStream(r).apply { writeInt(body.size() + 8); writeBytes(type); write(body.toByteArray()) }
-        return r.toByteArray()
     }
 
     private class IntList { var size = 0; private var a = IntArray(1024)

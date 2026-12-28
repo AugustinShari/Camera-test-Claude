@@ -1,8 +1,12 @@
 package org.temoin.essai.send
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import org.temoin.contrat.Journal
 import org.unifiedpush.android.connector.UnifiedPush
+import org.unifiedpush.android.embedded_fcm_distributor.impl.FirebaseReceiver
 import java.io.File
 
 /**
@@ -12,6 +16,23 @@ import java.io.File
  */
 class NoticeLine(private val context: Context, private val journal: Journal) {
     private val leaving = File(context.noBackupFilesDir, "avis-a-rendre.txt")
+
+    /**
+     * Le récepteur des avis n'est ouvert qu'à Google, par une autorisation que Google déclare. Sur un téléphone sans
+     * Google, n'importe quelle application pourrait la déclarer à sa place, et le faire tomber en pleine prise.
+     */
+    init {
+        val google = try {
+            context.packageManager.getApplicationInfo(GOOGLE, 0).flags and ApplicationInfo.FLAG_SYSTEM != 0
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+        val state = if (google) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val door = ComponentName(context, FirebaseReceiver::class.java)
+        context.packageManager.setComponentEnabledSetting(door, state, PackageManager.DONT_KILL_APP)
+        if (!google) journal.note("avis", "pas de services Google : récepteur fermé")
+    }
 
     /** Demande une adresse dont seul l'ordinateur qui a [key] pourra se servir ; elle arrive à [NoticeService]. */
     fun open(computer: String, key: String) = tried("adresse demandée") {
@@ -43,4 +64,6 @@ class NoticeLine(private val context: Context, private val journal: Journal) {
     } catch (e: Exception) {
         journal.note("avis", "$what : impossible", e)
     }
+
+    private companion object { const val GOOGLE = "com.google.android.gms" }
 }

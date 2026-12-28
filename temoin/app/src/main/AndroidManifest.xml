@@ -27,6 +27,7 @@
     <!-- Savoir si Tailscale est installé, et l'ouvrir. Reconnaître l'écran d'accueil quand il ouvre « Filmer ». -->
     <queries>
         <package android:name="com.tailscale.ipn" />
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
@@ -40,6 +41,7 @@
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_app"
         android:label="@string/app_name"
+        android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@style/Temoin">
 
@@ -117,6 +119,11 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- Celle-ci sert, mais seul Témoin lui parle : la bibliothèque la laisse ouverte à toutes les applications. -->
+        <receiver
+            android:name="org.unifiedpush.android.connector.internal.MessagingReceiverImpl"
+            android:exported="false"
+            tools:replace="android:exported" />
         <service
             android:name="org.unifiedpush.android.connector.internal.RaiseToForegroundService"
             tools:node="remove" />

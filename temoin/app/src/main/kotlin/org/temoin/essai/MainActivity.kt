@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.temoin.PairingCode
 import org.temoin.essai.take.Video
+import org.temoin.essai.ui.Alone
 import org.temoin.essai.ui.Place
 import org.temoin.essai.ui.QuickActions
 import org.temoin.essai.ui.TemoinScreens
@@ -52,7 +53,7 @@ class MainActivity : CameraWindow() {
         val asked = demand()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) wanted = place(asked)
-        setContent { TemoinTheme { TemoinScreens(this) } }
+        setContent { TemoinTheme { Alone(this) { TemoinScreens(this) } } }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -70,9 +71,37 @@ class MainActivity : CameraWindow() {
     fun openSettings() =
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
+    /** Le code lu est celui d'un autre ordinateur que le sien : [replace] attend sa réponse. */
+    var stranger by mutableStateOf<PairingCode?>(null)
+        private set
+
+    /** Le même ordinateur, ou le premier : relié aussitôt. Un autre recevrait toutes les vidéos : on demande. */
     fun link(code: PairingCode) {
+        if (app.sending.isAnother(code)) stranger = code else join(code)
+    }
+
+    private fun join(code: PairingCode) {
         app.sending.link(code)
         checkComputer()
+    }
+
+    fun replace(yes: Boolean) {
+        val code = stranger ?: return
+        stranger = null
+        if (yes) asOwner(R.string.link_prove) { join(code) }
+    }
+
+    fun unlink() = asOwner(R.string.unlink_prove) { app.sending.unlink() }
+
+    /** Avec l'empreinte ou le code du téléphone : quelques secondes de téléphone emprunté ne doivent pas suffire. */
+    private fun asOwner(why: Int, action: () -> Unit) {
+        lifecycleScope.launch {
+            val proof = Owner(this@MainActivity).prove(getString(why))
+            app.diagnostics.note("ordinateur", "changement demandé, empreinte ou code : $proof")
+            // Sans verrouillage, ce téléphone n'a rien à demander : la confirmation déjà donnée suffit.
+            if (proof != Proof.REFUSED) return@launch action()
+            Toast.makeText(this@MainActivity, R.string.link_refused, Toast.LENGTH_LONG).show()
+        }
     }
 
     val quickActions by lazy {
@@ -122,9 +151,10 @@ class MainActivity : CameraWindow() {
                 Proof.NO_LOCK -> getString(R.string.delete_no_lock)
                 Proof.REFUSED -> getString(R.string.delete_refused)
                 Proof.GIVEN -> {
-                    val n = withContext(Dispatchers.IO) { app.takes.delete(videos.map { it.take }) }
+                    val n = withContext(Dispatchers.IO) { app.takes.delete(videos) }
                     changes++
-                    resources.getQuantityString(R.plurals.deleted, n, n)
+                    resources.getQuantityString(R.plurals.deleted, n, n) +
+                        if (n < videos.size) " " + getString(R.string.delete_kept) else ""
                 }
             }
             Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
@@ -153,10 +183,16 @@ class MainActivity : CameraWindow() {
         Toast.makeText(this, R.string.play_failed, Toast.LENGTH_LONG).show()
     }
 
-    /** Toute application peut ouvrir cette fenêtre : une prise en cours garde l'écran. */
-    private fun place(asked: Intent) = Place.entries.find { it.name == asked.action && !app.takes.state.value.busy }
+    /**
+     * Toute application peut ouvrir cette fenêtre : une prise en cours garde l'écran, et le lecteur de carré, qui relie
+     * un ordinateur, ne s'ouvre que d'ici.
+     */
+    private fun place(asked: Intent) =
+        FROM_OUTSIDE.find { it.name == asked.action && !app.takes.state.value.busy }
 
     companion object {
+        private val FROM_OUTSIDE = listOf(Place.FILM, Place.VIDEOS, Place.SETTINGS)
+
         fun at(context: Context, place: Place): Intent =
             Intent(context, MainActivity::class.java).setAction(place.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }

@@ -2,7 +2,8 @@ package org.temoin.essai.take
 
 import org.temoin.capture.Problem
 
-enum class Failure { ANDROID_REFUSED, CAMERA, STORAGE_FULL, FILE }
+/** [ROOM] : filmé, mais plus assez de place pour en faire une seule vidéo. */
+enum class Failure { ANDROID_REFUSED, CAMERA, STORAGE_FULL, FILE, ROOM }
 
 /** Le seul déroulement possible d'une prise. L'écran n'affiche que cela. */
 sealed interface TakeState {
@@ -10,7 +11,12 @@ sealed interface TakeState {
     data class Starting(val withoutSound: Boolean = false) : TakeState
 
     /** [since] : heure de la première image enregistrée (horloge du téléphone depuis son démarrage, en ms). */
-    data class Recording(val since: Long, val problem: Problem? = null, val withoutSound: Boolean = false) : TakeState
+    data class Recording(
+        val since: Long, val problems: Set<Problem> = emptySet(), val withoutSound: Boolean = false,
+    ) : TakeState {
+        /** Le plus grave de ceux qui durent. */
+        val problem get() = WORST.firstOrNull { it in problems }
+    }
     data class Finishing(val storageFull: Boolean = false) : TakeState
     data class Done(val take: String, val storageFull: Boolean = false) : TakeState
     data class Failed(val why: Failure) : TakeState
@@ -22,7 +28,8 @@ sealed interface TakeState {
 sealed interface TakeEvent {
     data object Asked : TakeEvent
     data class FirstImage(val at: Long) : TakeEvent
-    data class Trouble(val problem: Problem?) : TakeEvent
+    data class Trouble(val problem: Problem) : TakeEvent
+    data class Repaired(val problem: Problem) : TakeEvent
     data object Stopping : TakeEvent
     data class Saved(val take: String) : TakeEvent
     data class Broken(val why: Failure) : TakeEvent
@@ -33,14 +40,15 @@ sealed interface TakeEvent {
 fun TakeState.after(event: TakeEvent): TakeState = when (event) {
     TakeEvent.Asked -> if (busy) this else TakeState.Starting()
     is TakeEvent.FirstImage ->
-        if (this is TakeState.Starting) TakeState.Recording(event.at, null, withoutSound) else this
+        if (this is TakeState.Starting) TakeState.Recording(event.at, emptySet(), withoutSound) else this
     is TakeEvent.Trouble -> when (this) {
         is TakeState.Starting -> if (event.problem == Problem.NO_SOUND) copy(withoutSound = true) else this
         is TakeState.Recording -> trouble(event.problem)
         else -> this
     }
+    is TakeEvent.Repaired -> if (this is TakeState.Recording) copy(problems = problems - event.problem) else this
     TakeEvent.Stopping -> when (this) {
-        is TakeState.Recording -> TakeState.Finishing(problem == Problem.STORAGE_FULL)
+        is TakeState.Recording -> TakeState.Finishing(Problem.STORAGE_FULL in problems)
         is TakeState.Starting -> TakeState.Finishing()
         else -> this
     }
@@ -49,9 +57,10 @@ fun TakeState.after(event: TakeEvent): TakeState = when (event) {
     TakeEvent.Seen -> if (busy) this else TakeState.Ready
 }
 
-/** Un incident réparé s'efface ; l'absence de micro, elle, dure toute la prise. */
-private fun TakeState.Recording.trouble(p: Problem?) = when {
-    p == Problem.NO_SOUND -> copy(withoutSound = true)
-    problem == Problem.STORAGE_FULL -> this
-    else -> copy(problem = p)
-}
+/** L'absence de micro dure toute la prise, sans être un incident. */
+private fun TakeState.Recording.trouble(p: Problem) =
+    if (p == Problem.NO_SOUND) copy(withoutSound = true) else copy(problems = problems + p)
+
+private val WORST = listOf(
+    Problem.STORAGE_FULL, Problem.CAMERA_LOST, Problem.ENCODER_LOST, Problem.SOUND_LOST, Problem.PIECE_LOST,
+)

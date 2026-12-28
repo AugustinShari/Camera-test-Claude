@@ -66,14 +66,11 @@ class TakeController(
     val state: StateFlow<TakeState> = flow.asStateFlow()
     @Volatile private var current: Current? = null
     private var watch: Job? = null
+    private val later = Later(context, library, sending, diagnostics, { flow.value.busy }) { current?.name }
 
     init {
         scope.launch { sending.choice.drop(1).collect { planCatchUp() } } // le réveil n'attend plus la même chose
-        scope.launch {
-            library.recover { current?.name }
-            sending.poke()
-            planCatchUp()
-        }
+        scope.launch { later.repair() }
         scope.launch {
             sending.state.map { it.arrived }.distinctUntilChanged()
                 .collect { takes ->
@@ -102,7 +99,13 @@ class TakeController(
 
     fun show(camera: CameraInfo, surface: Surface) = recorder.show(camera, surface)
     fun hide(surface: Surface) = recorder.hide(surface)
-    fun visible(on: Boolean) = recorder.visible(on)
+    fun visible(on: Boolean) {
+        recorder.visible(on)
+        // « Rouvrez Témoin : il essaiera encore », même si Android l'avait gardé en mémoire.
+        if (on && !flow.value.busy) scope.launch { later.repairAgain() }
+    }
+
+    fun videos() = library.videos(current?.name)
 
     /** Le côté filmé par la prise en cours. */
     val filmed get() = current?.camera?.facing
@@ -159,7 +162,9 @@ class TakeController(
                     c.listing = listing
                     c.light = light
                     val small = light?.let { LightOutput(library.light(take), checkNotNull(width), it::add, it::end) }
-                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed(), small) {
+                    // Reliée, la vidéo part par morceaux : filmer jusqu'au bout, la recoller une fois la place faite.
+                    val room = !sending.linked
+                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed(), small, room) {
                         c.pieces += it
                         listing.add(it)
                     }
@@ -195,10 +200,19 @@ class TakeController(
         change(TakeEvent.FirstImage(now))
     }
 
-    override fun onProblem(problem: Problem?) {
-        diagnostics.note("incident", problem?.name ?: "réparé")
+    override fun onProblem(problem: Problem) {
+        diagnostics.note("incident", problem.name)
         change(TakeEvent.Trouble(problem))
         if (problem == Problem.STORAGE_FULL) stop("téléphone plein")
+        if (problem == Problem.PIECE_LOST) scope.launch { // passé, il ne doit pas cacher le reste
+            delay(TOLD_MS)
+            onRepaired(problem)
+        }
+    }
+
+    override fun onRepaired(problem: Problem) {
+        diagnostics.note("incident", "${problem.name} réparé")
+        change(TakeEvent.Repaired(problem))
     }
 
     /** Arrête et termine la vidéo. Sans effet si rien n'est en cours. */
@@ -234,10 +248,15 @@ class TakeController(
     private suspend fun fail(c: Current, why: Failure) {
         c.closeLists()
         if (c.pieces.isEmpty()) sending.expect(null)
-        val full = context.filesDir.usableSpace < FULL_BYTES
+        val full = context.filesDir.usableSpace < maxOf(FULL_BYTES, c.pieces.sumOf { it.file.length() })
         library.discardEmpty(c.name)
         current = null
-        change(TakeEvent.Broken(if (full && why == Failure.CAMERA) Failure.STORAGE_FULL else why))
+        val said = when {
+            full && why == Failure.CAMERA -> Failure.STORAGE_FULL
+            full && why == Failure.FILE -> Failure.ROOM
+            else -> why
+        }
+        change(TakeEvent.Broken(said))
     }
 
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */
@@ -246,27 +265,15 @@ class TakeController(
         return sending.finishAll { library.waiting(sending.allowed()) }
     }
 
-    /**
-     * Android ne réveille Témoin que s'il reste une vidéo à envoyer, et de moins en moins souvent. Seule la haute
-     * qualité attend : pas de réveil avant le Wi-Fi. [soon] : une copie légère vient d'arriver, la suite partira dès le
-     * retour du Wi-Fi. Demandé une seule fois par prise : un ordinateur éteint ferait sinon des réveils en boucle.
-     * Un appel à la fois : regarder ce qui reste puis agir, sans qu'un autre ne passe entre les deux. Un réveil restait
-     * sinon prévu alors que tout venait d'arriver.
-     */
-    @Synchronized
-    fun planCatchUp(soon: Boolean = false) {
-        if (flow.value.busy) return
-        val last = if (library.waiting()) library.lastWaiting() else null
-        if (last == null) return CatchUpJob.cancelAll(context)
-        val recent = last.isAfter(LocalDateTime.now().minusHours(2))
-        val wifi = !library.waiting(sending.choice.value.allowed(metered = true))
-        if (soon && wifi) CatchUpJob.planForWifi(context, diagnostics)
-        CatchUpJob.planAgain(context, diagnostics, if (recent) CatchUpJob.OFTEN_MS else CatchUpJob.RARELY_MS, wifi)
-    }
+    fun planCatchUp(soon: Boolean = false) = later.plan(soon)
 
-    /** Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Renvoie combien n'y sont plus. */
-    fun delete(takes: List<String>): Int {
-        val done = takes.filter { it != current?.name && library.delete(it) }
+    /**
+     * Supprime ces vidéos du téléphone. À n'appeler qu'après l'empreinte ou le code. Montrée « à l'abri », une vidéo
+     * que l'ordinateur vient de perdre est gardée : c'est la dernière. Renvoie combien n'y sont plus.
+     */
+    fun delete(videos: List<Video>): Int {
+        val sure = videos.filter { it.where != Whereabouts.SAFE || library.where(it.take) == Whereabouts.SAFE }
+        val done = sure.map { it.take }.filter { it != current?.name && library.delete(it) }
         if (sending.linked) sending.removedHere(done)
         planCatchUp()
         return done.size
@@ -286,6 +293,7 @@ class TakeController(
 
     private companion object {
         const val FIRST_IMAGE_MS = 10_000L
+        const val TOLD_MS = 10_000L
         const val FULL_BYTES = 200L * 1024 * 1024
     }
 }

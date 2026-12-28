@@ -28,8 +28,11 @@ Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**
 Changer de clé après une perte ou un vol : supprimez la page de téléchargement (*Releases › Dernière version de test › Delete*) et
 `empreinte.txt`, puis créez la nouvelle clé. Sans ces deux gestes, la compilation refuse toute autre clé que la première.
 
-Le compte GitHub vaut autant que la clé : activez la double authentification. Pour approuver chaque signature d'un clic, ajoutez-vous
-comme « Required reviewer » dans *Settings › Environments › publication*.
+Le compte GitHub vaut autant que la clé : activez la double authentification.
+
+**À faire une fois, indispensable :** dans *Settings › Environments › publication*, cochez « Required reviewers », ajoutez-vous, puis décochez
+« Allow administrators to bypass ». Sans cela, toute personne ou tout outil autorisé à écrire dans le dépôt peut faire signer ce qu'il veut avec
+votre clé (relecture du 28/12/2026). Avec cela, rien n'est signé sans votre clic sur GitHub.
 
 ## Comment les téléphones déjà équipés changent de clé
 

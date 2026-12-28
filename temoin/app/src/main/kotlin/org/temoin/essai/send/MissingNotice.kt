@@ -32,6 +32,8 @@ object MissingNotice {
             .setContentTitle(context.resources.getQuantityString(R.plurals.missing, count, count))
             .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(PendingIntent.getActivity(context, 0, window, PendingIntent.FLAG_IMMUTABLE))
+            // Téléphone verrouillé, elle dirait à qui le tient que la preuve n'existe plus que là.
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setAutoCancel(true).addExtras(Bundle().apply { putInt(COUNT, count) })
         manager.notify(ID, notice.build())
     }

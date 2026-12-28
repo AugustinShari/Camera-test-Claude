@@ -41,6 +41,7 @@
     <string name="failed_camera">Rien n\'est filmé : la caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
     <string name="failed_refused">Rien n\'est filmé : Android a refusé. Rouvrez Témoin, puis recommencez.</string>
     <string name="failed_full">Rien n\'est filmé : téléphone plein. Libérez de la place, puis recommencez.</string>
+    <string name="failed_room">Téléphone plein. Tout ce qui est filmé est gardé : libérez de la place, puis rouvrez Témoin.</string>
     <string name="failed_file">La vidéo n\'a pas pu être terminée. Rouvrez Témoin : il essaiera encore.</string>
 
     <!-- Autorisations -->
@@ -57,6 +58,7 @@
     <string name="video_light">À l\'abri en copie légère, la suite en Wi-Fi</string>
     <string name="video_light_next">À l\'abri en copie légère, la suite part toute seule</string>
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
+    <string name="video_unfinished">Pas encore terminée ici : libérez de la place, puis rouvrez Témoin.</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <plurals name="missing">
         <item quantity="one">%d vidéo n\'est plus sur votre ordinateur</item>
@@ -89,6 +91,7 @@
     <string name="delete_no">Garder</string>
     <string name="delete_prove">Confirmez la suppression</string>
     <string name="delete_no_lock">Rien n\'est supprimé : activez d\'abord le verrouillage du téléphone (empreinte ou code).</string>
+    <string name="delete_kept">Gardées : celles que l\'ordinateur n\'a plus.</string>
     <string name="delete_refused">Rien n\'a été supprimé.</string>
     <plurals name="deleted">
         <item quantity="one">%d vidéo supprimée du téléphone</item>
@@ -160,6 +163,14 @@
     <string name="quick_key_other">Dans les réglages du téléphone, donnez «\u00A0Filmer\u00A0» à une touche, à un geste, ou aux raccourcis de l\'écran verrouillé.</string>
     <string name="quick_phone">Ouvrir les réglages du téléphone</string>
     <string name="quick_icon_remove">Retirer l\'icône</string>
+    <string name="link_other">C\'est un autre ordinateur que le vôtre</string>
+    <string name="link_other_text">Toutes vos prochaines vidéos iraient chez lui, et plus aucune sur l\'ordinateur actuel.</string>
+    <string name="link_other_no">Garder mon ordinateur</string>
+    <string name="link_other_yes">Le remplacer</string>
+    <string name="link_prove">Confirmez le changement d\'ordinateur</string>
+    <string name="unlink_prove">Confirmez le retrait de l\'ordinateur</string>
+    <string name="link_refused">Rien n\'a été changé.</string>
+    <string name="covered">Une autre application couvre l\'écran : fermez-la pour utiliser Témoin.</string>
     <string name="scan_text">Ouvrez Témoin sur l\'ordinateur, puis visez le carré affiché.</string>
     <string name="scan_wrong">Ce carré n\'est pas celui de Témoin.</string>
     <string name="scan_failed">La caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>

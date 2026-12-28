@@ -46,7 +46,7 @@ class Content private constructor(private val body: RequestBody) {
 /** L'ordinateur relié, vu du téléphone : on ne peut qu'y ajouter (docs/ECHANGE.md). */
 class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     /** Le distingue d'un autre ordinateur, sans rien dévoiler de lui. */
-    val id = code.fingerprint.replace(":", "").lowercase().take(16)
+    val id = id(code)
 
     private val client = PinnedClient.build(code.fingerprint, tuner)
     private val asker = client.newBuilder().callTimeout(java.time.Duration.ofSeconds(6)).build()
@@ -176,6 +176,9 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     companion object {
         private const val NOTICE_ADDRESS = "avis-telephone.json"
         private const val GONE = "retiree-du-telephone.txt"
+
+        /** D'après son identité, qui ne change pas quand son adresse ou son mot de passe change. */
+        fun id(code: PairingCode) = code.fingerprint.replace(":", "").lowercase().take(16)
 
         /** Seul dossier de l'ordinateur où le téléphone peut écrire. */
         const val ROOT = "Temoin"

@@ -51,7 +51,7 @@ class PhrasesTest {
     }
 
     @Test fun aCameraProblemComesFirst() = assertEquals(
-        R.string.problem_camera, phrase(TakeState.Recording(0, Problem.CAMERA_LOST), Shelter(Link.GOOD))!!.text,
+        R.string.problem_camera, phrase(TakeState.Recording(0, setOf(Problem.CAMERA_LOST)), Shelter(Link.GOOD))!!.text,
     )
 
     @Test fun beforeATakeOnlyProblemsAreTold() {

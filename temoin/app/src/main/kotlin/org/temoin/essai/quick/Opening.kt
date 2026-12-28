@@ -22,5 +22,11 @@ enum class Opening {
             film -> FILM
             else -> SHOW
         }
+
+        /**
+         * Android 12 sans le correctif de janvier 2023 (CVE-2023-20916) ouvre au nom du système ce qu'une application
+         * lui demande : « ouvert par Android » n'y prouve plus que c'est la personne. L'icône ouvre alors Témoin.
+         */
+        fun anyoneCanBeAndroid(sdk: Int, patch: String) = sdk in 31..32 && patch < "2023-01-01"
     }
 }

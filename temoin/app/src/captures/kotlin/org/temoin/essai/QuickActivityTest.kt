@@ -7,7 +7,6 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Looper
 import android.os.Vibrator
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,7 +24,6 @@ import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.temoin.capture.Facing
 import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.quick.QuickButtons
-import org.temoin.essai.take.TakeController
 import org.temoin.essai.take.TakeState
 import java.time.Duration
 
@@ -38,7 +36,10 @@ class QuickActivityTest {
 
     @Before fun phone() {
         System.setProperty("robolectric.createActivityContexts", "true") // une fenêtre a un écran, comme en vrai
-        shadowOf(app).grantPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        // La dernière est donnée d'office par un vrai téléphone.
+        shadowOf(app).grantPermissions(
+            Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.HIDE_OVERLAY_WINDOWS,
+        )
         shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
         val back = ShadowCameraCharacteristics.newCameraCharacteristics()
         Shadow.extract<ShadowCameraCharacteristics>(back)
@@ -50,13 +51,7 @@ class QuickActivityTest {
     private fun open(intent: Intent) = Robolectric.buildActivity(QuickActivity::class.java, intent).setup()
     private val buzz get() = shadowOf(app.getSystemService(Vibrator::class.java)).milliseconds
 
-    /** Impose l'état d'une prise, que seule une vraie caméra ferait avancer. */
-    @Suppress("UNCHECKED_CAST")
-    private fun impose(state: TakeState) {
-        val flow = TakeController::class.java.getDeclaredField("flow").apply { isAccessible = true }
-        (flow.get(app.takes) as MutableStateFlow<TakeState>).value = state
-        later(50)
-    }
+    private fun impose(state: TakeState) = app.impose(state)
 
     /** Relecture du 28/12/2026 : au repos, la fenêtre se fermait d'elle-même avant de filmer, sans rien dire. */
     @Test fun theWindowStaysAndFilms() {

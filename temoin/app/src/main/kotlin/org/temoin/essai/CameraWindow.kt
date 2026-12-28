@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -15,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.temoin.capture.CameraInfo
@@ -46,11 +48,26 @@ abstract class CameraWindow : ComponentActivity() {
 
     /**
      * Rien d'une autre application par-dessus Témoin : un faux écran percé d'un trou ferait toucher le bouton rouge, ou
-     * verrait taper un code (S5). Avant Android 12, seul un toucher qui traverse ce faux écran peut être refusé.
+     * verrait taper un code (S5). Avant Android 12, seul un toucher qui traverse ce faux écran peut être refusé, et la
+     * personne doit savoir pourquoi : un simple filtre de couleur fait le même effet.
      */
-    private fun alone() {
-        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
-        window.decorView.filterTouchesWhenObscured = true
+    private fun alone() { if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true) }
+
+    /** Une autre application couvre l'écran, et Android 11 ne sait pas l'effacer. */
+    var covered by mutableStateOf(false)
+        private set
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // Une autre fenêtre est devant, percée elle aussi. Android l'empêche lui-même depuis sa version 13.
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                app.diagnostics.note("écran", "toucher refusé : une autre fenêtre est devant")
+                return true
+            }
+            covered = Build.VERSION.SDK_INT < 31 && event.flags and MotionEvent.FLAG_WINDOW_IS_OBSCURED != 0
+            if (covered) app.diagnostics.note("écran", "toucher refusé : une autre application couvre l'écran")
+        }
+        return if (covered) true else super.dispatchTouchEvent(event)
     }
 
     /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */

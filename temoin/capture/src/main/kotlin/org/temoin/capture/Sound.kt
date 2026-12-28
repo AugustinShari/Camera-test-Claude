@@ -2,7 +2,9 @@ package org.temoin.capture
 
 import android.annotation.SuppressLint
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioRecordingConfiguration
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -43,12 +45,10 @@ internal class Sound(
 
     /** Faux si le micro ou l'encodeur du son est indisponible : la prise se fait alors sans son. */
     fun start(): Boolean {
-        val m = microphone() ?: return false
-        val first = try {
-            encoder()
-        } catch (e: Exception) {
-            journal.note("son", "encodeur refusé", e)
-            m.release()
+        val m = opened(journal, "micro", OPEN_MS, AudioRecord::release) { microphone() } ?: return false
+        val first = opened(journal, "encodeur du son", OPEN_MS, MediaCodec::release) { encoder() }
+        if (first == null) {
+            bounded(journal, "micro") { m.release() }
             return false
         }
         mic = m
@@ -60,6 +60,19 @@ internal class Sound(
 
     /** Vrai si le micro n'a rien donné depuis longtemps. */
     fun silent() = running && CameraClock.nowUs() - lastSoundUs > MUTE_US
+
+    /** Appel en cours, ou autre application prioritaire : Android donne alors du silence à la place du son. */
+    @Volatile var muted = false
+        private set
+
+    private fun listenForMute(m: AudioRecord) = m.registerAudioRecordingCallback(
+        Runnable::run,
+        object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                muted = configs.any { it.clientAudioSessionId == m.audioSessionId && it.isClientSilenced }
+            }
+        },
+    )
 
     /** Plus de nouveau son. À appeler quand l'image s'arrête : [stop] attend ensuite la fin de l'écriture. */
     fun end() { running = false }
@@ -82,6 +95,7 @@ internal class Sound(
                 val r = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, bytes)
                 if (r.state == AudioRecord.STATE_INITIALIZED) {
+                    listenForMute(r)
                     r.startRecording()
                     listeningUs = CameraClock.nowUs()
                     return r
@@ -247,6 +261,8 @@ internal class Sound(
     private companion object {
         const val RATE = 48_000
         const val MUTE_US = 6_000_000L
+        /** Sans micro au bout de ce temps, on filme sans son plutôt que rien. */
+        const val OPEN_MS = 3_000L
         const val LAST_SOUND_MS = 3_000L
     }
 }

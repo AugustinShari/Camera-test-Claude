@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       accord:
-        description: "La personne a donné son accord pour cette version"
-        type: boolean
-        default: false
+        description: "Version acceptée par la personne : les 40 caractères du commit qui a été essayé"
+        type: string
+        required: true
       ordinateur:
         description: "Le logiciel Windows change aussi (sinon, celui en ligne est gardé tel quel)"
         type: boolean
@@ -18,8 +18,18 @@ permissions:
   contents: read
 
 jobs:
+  # L'accord porte sur une version précise : un changement arrivé depuis, voulu ou non, n'est ni signé ni publié.
+  accord:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      ACCEPTE: ${{ inputs.accord }}
+    steps:
+      - run: |
+          [ "$ACCEPTE" = "$GITHUB_SHA" ] || { echo "::error::L'accord porte sur « $ACCEPTE », pas sur cette version ($GITHUB_SHA). Rien n'est signé."; exit 1; }
+
   compilation:
-    if: ${{ inputs.accord && github.ref == 'refs/heads/main' }}
+    needs: accord
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -43,8 +53,12 @@ jobs:
 
   # Le logiciel Windows qui va avec : même réglages et même liaison que la version installée, qu'il remplace.
   ordinateur:
-    if: ${{ inputs.accord && inputs.ordinateur && github.ref == 'refs/heads/main' }}
+    needs: accord
+    if: ${{ inputs.ordinateur }}
     runs-on: windows-latest
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -56,9 +70,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - shell: bash
         run: |
-          ./gradlew --no-daemon :desktop:test --tests '*TrashTest*' :desktop:packageMsi
-          grep -q 'tests="2" skipped="0" failures="0" errors="0"' desktop/build/test-results/test/*TrashTest.xml
+          outils/wix.sh
+          ./gradlew --no-daemon :desktop:test --tests '*TrashTest*'
+          # Preuve qu'ils ont eu lieu ; le nom court peut manquer, selon le disque.
+          grep -qE 'tests="3" skipped="[01]" failures="0" errors="0"' desktop/build/test-results/test/*TrashTest.xml
+      - name: Installateur
+        shell: bash
+        run: |
+          WIX_PATH=$(cat wix-ici) ./gradlew --no-daemon :desktop:packageMsi
           mkdir msi; cp desktop/build/compose/binaries/main/msi/*.msi msi/Temoin-ordinateur-Windows-essai.msi
+      # Mis de côté avant que quoi que ce soit d'autre ne soit installé ici : plus rien ne peut le modifier.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: essai-ordinateur
+          path: msi/
+          if-no-files-found: error
+          retention-days: 7
       # Installer par-dessus la version en ligne, sans rien désinstaller : une seule version à la fin, la nouvelle, réglages intacts.
       - name: Mise à jour par-dessus la version en ligne
         shell: pwsh
@@ -67,23 +94,19 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           gh release download version-essai -R $env:GITHUB_REPOSITORY -p Temoin-ordinateur-Windows-essai.msi -D avant
+          gh attestation verify avant/Temoin-ordinateur-Windows-essai.msi -R $env:GITHUB_REPOSITORY --signer-workflow "$env:GITHUB_REPOSITORY/.github/workflows/essai-telephone.yml"
+          if ($LASTEXITCODE -ne 0) { throw 'le logiciel en ligne ne vient pas de cette tâche : il a été remplacé' }
           function Installees { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -eq 'Temoin' }
           function Installer($f) { $q = Start-Process msiexec -ArgumentList '/i', "`"$((Resolve-Path $f).Path)`"", '/qn', '/norestart' -Wait -PassThru; if ($q.ExitCode -notin 0, 3010) { throw "installation de $f : code $($q.ExitCode)" } }
           Installer 'avant/Temoin-ordinateur-Windows-essai.msi'; $a = @(Installees); "AVANT : $($a.DisplayVersion -join ', ')"
           New-Item -ItemType Directory -Force "$HOME/.temoin" | Out-Null; Set-Content "$HOME/.temoin/temoin-essai.txt" 'intact'
           Installer 'msi/Temoin-ordinateur-Windows-essai.msi'; $b = @(Installees); "APRES : $($b.DisplayVersion -join ', ')"
-          if ($a.Count -ne 1 -or $b.Count -ne 1 -or $b[0].DisplayVersion -ne '1.5.0') { throw 'la mise à jour ne remplace pas proprement la version installée' }
+          if ($a.Count -ne 1 -or $b.Count -ne 1 -or $b[0].DisplayVersion -ne '1.5.1') { throw 'la mise à jour ne remplace pas proprement la version installée' }
           if ((Get-Content "$HOME/.temoin/temoin-essai.txt") -ne 'intact') { throw 'réglages touchés' }
           # Le programme installé, avec ses seules pièces à lui, sait-il parler au service qui prévient le téléphone ?
           $exe = Get-ChildItem "$env:ProgramFiles\Temoin", "$env:LOCALAPPDATA\Temoin", "$env:LOCALAPPDATA\Programs\Temoin" -Filter Temoin.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           $q = Start-Process $exe.FullName -ArgumentList '--sans-fenetre', '--essai-avis' -Wait -PassThru; "Avis au téléphone : code $($q.ExitCode)"
           if ($q.ExitCode -ne 0) { throw 'le logiciel installé ne sait pas prévenir le téléphone' }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: essai-ordinateur
-          path: msi/
-          if-no-files-found: error
-          retention-days: 7
 
   # Seul ce travail voit la clé, et il n'exécute aucun code venu d'ailleurs.
   signature:
@@ -111,14 +134,20 @@ jobs:
         with:
           name: essai-ordinateur
           path: recu-ordinateur
-      # Déjà essayé et déposé : repris octet pour octet de la page, empreinte vérifiée.
+      - name: Toujours la dernière version ?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DERNIERE=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [ "$DERNIERE" = "$GITHUB_SHA" ] || { echo "::error::Une version plus récente est arrivée (${DERNIERE::7}) : redemander l'accord. Rien n'est signé."; exit 1; }
+      # Déjà essayé et déposé : repris octet pour octet. Une somme prise sur la même page ne prouverait rien : GitHub atteste que ce fichier vient d'ici.
       - name: Logiciel Windows déjà en ligne
         if: ${{ !inputs.ordinateur }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download version-essai -R "$GITHUB_REPOSITORY" -p Temoin-ordinateur-Windows-essai.msi -p SHA256SUMS -D recu-ordinateur
-          cd recu-ordinateur && grep Temoin-ordinateur-Windows-essai.msi SHA256SUMS | sha256sum -c --strict -
+          gh release download version-essai -R "$GITHUB_REPOSITORY" -p Temoin-ordinateur-Windows-essai.msi -D recu-ordinateur
+          gh attestation verify recu-ordinateur/Temoin-ordinateur-Windows-essai.msi -R "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/essai-telephone.yml"
       - name: Signature
         env:
           CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}

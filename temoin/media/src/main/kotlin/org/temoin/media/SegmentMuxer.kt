@@ -23,6 +23,8 @@ class SegmentMuxer(
     private val journal: Journal,
     private val onProblem: (MuxProblem) -> Unit = {},
     private val origin: Origin = Origin(),
+    /** Garder la place de la vidéo unique, assemblée à la fin à côté des morceaux. Sinon, filmer jusqu'au bout. */
+    private val keepRoom: Boolean = true,
     private val onPiece: (Piece) -> Unit,
 ) {
     private class Open(val muxer: MediaMuxer, val part: File, val startUs: Long, val video: Int, val audio: Int) {
@@ -173,8 +175,7 @@ class SegmentMuxer(
     private fun closeWaiting() { while (waiting.isNotEmpty()) close(waiting.removeFirst()) }
 
     private fun open(startUs: Long): Open {
-        // La vidéo unique est assemblée à la fin, à côté des morceaux : il faut encore une fois leur place.
-        if (dir.usableSpace < writtenBytes + RESERVE_BYTES) {
+        if (dir.usableSpace < RESERVE_BYTES + if (keepRoom) writtenBytes else 0) {
             problem(MuxProblem.STORAGE_FULL)
             throw IOException("mémoire pleine")
         }

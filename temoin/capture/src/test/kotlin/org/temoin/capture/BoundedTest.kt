@@ -40,4 +40,22 @@ class BoundedTest {
         assertTrue(closed)
         assertTrue(notes.isEmpty())
     }
+
+    /** Relecture du 28/12/2026 : un micro qui ne répond pas au départ bloquait toute la prise. */
+    @Test fun `un micro qui ne s'ouvre pas ne retient personne, et se referme s'il arrive trop tard`() {
+        val answered = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val before = System.nanoTime()
+        val mic = opened(journal, "micro", 50, { _: String -> closed.countDown() }) {
+            answered.await()
+            "micro"
+        }
+        assertEquals(null, mic)
+        assertTrue(System.nanoTime() - before < 2_000_000_000)
+        assertEquals("pas encore ouvert", 1, closed.count)
+        answered.countDown()
+        assertTrue("arrivé trop tard : rendu", closed.await(5, TimeUnit.SECONDS))
+        assertEquals("ouvert à temps", "micro", opened(journal, "micro", 5_000, { _: String -> }) { "micro" })
+        assertEquals("refusé", null, opened(journal, "micro", 5_000, { _: String -> }) { error("pris") })
+    }
 }
