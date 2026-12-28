@@ -5,11 +5,13 @@ import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.temoin.essai.take.TakeState
 
 /** Étape 5 comme la ferait une personne : téléphone verrouillé par un code, un geste, et ça filme. */
 @RunWith(AndroidJUnit4::class)
@@ -33,13 +35,23 @@ class StageFiveTest {
         Thread.sleep(2_000)
     }
 
+    /** La tuile, volet ouvert. Le banc l'a mise en première page. */
+    private fun tile(): UiObject2 {
+        device.executeShellCommand("cmd statusbar expand-settings")
+        return phone.need(By.pkg("com.android.systemui").descStartsWith("Filmer"))
+    }
+
+    private fun stop() {
+        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.need(By.textStartsWith("Dernière vidéo"), 30_000)
+    }
+
     @Test fun tileWhileLocked() {
         phone.open()
         device.pressHome()
         repeat(5) { n ->
             lock()
-            device.executeShellCommand("cmd statusbar expand-settings")
-            val tile = phone.need(By.text("Filmer"))
+            val tile = tile()
             if (n == 0) phone.photo("1-volet")
             val asked = SystemClock.elapsedRealtime()
             tile.click()
@@ -49,8 +61,7 @@ class StageFiveTest {
             assertTrue("toujours verrouillé", guard.isKeyguardLocked)
             Thread.sleep(3_000)
             if (n == 0) phone.photo("2-filme-verrouille")
-            stop.click(1_500)
-            phone.need(By.textStartsWith("Dernière vidéo"), 30_000)
+            stop()
         }
         phone.photo("3-pret-a-refilmer")
         for (way in listOf("Mes vidéos", "Réglages")) {
@@ -74,6 +85,29 @@ class StageFiveTest {
         phone.photo("6-ecran-verrouille")
     }
 
+    /** S2, relecture du 28/12/2026 : la tuile laissait arrêter, téléphone verrouillé, une prise lancée dans Témoin. */
+    @Test fun aTakeStartedInTemoinKeepsItsLock() {
+        device.wakeUp()
+        device.executeShellCommand("wm dismiss-keyguard")
+        Thread.sleep(1_500)
+        type("1234")
+        phone.open()
+        phone.need(By.desc("Filmer")).click()
+        phone.need(By.descStartsWith("Arrêter la vidéo"))
+        lock()
+        tile().click()
+        Thread.sleep(4_000)
+        phone.photo("9-prise-de-temoin")
+        assertFalse("rien pour l'arrêter", phone.sees(By.descStartsWith("Arrêter la vidéo")))
+        assertTrue("toujours verrouillé", guard.isKeyguardLocked)
+        assertTrue("elle continue", phone.app.takes.state.value is TakeState.Recording)
+        device.executeShellCommand("cmd statusbar collapse")
+        device.executeShellCommand("wm dismiss-keyguard")
+        Thread.sleep(1_500)
+        type("1234")
+        stop()
+    }
+
     /** Réglages, « Bouton rapide » : crée l'icône à donner à une touche. Le code est tapé d'abord. */
     @Test fun makeIcon() {
         device.wakeUp()
@@ -85,8 +119,8 @@ class StageFiveTest {
         phone.reach(By.text("Choisir mon bouton")).click()
         phone.need(By.text("Volet rapide"))
         phone.photo("7-bouton-rapide")
-        phone.reach(By.text("Créer l'icône « Filmer »")).click()
-        phone.need(By.text("L'icône « Filmer » existe"))
+        phone.reach(By.text(context.getString(R.string.quick_icon_add))).click()
+        phone.need(By.text(context.getString(R.string.quick_icon_ready)))
         phone.photo("8-icone")
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.className
         assertEquals("« Ouvrir », après une mise à jour, ne doit pas filmer", MainActivity::class.java.name, open)

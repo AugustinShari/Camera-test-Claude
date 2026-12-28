@@ -45,8 +45,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     private val thread = HandlerThread("caméra").apply { start() }
     private val handler = Handler(thread.looper)
     private val link = CameraLink(context, handler, journal, LinkEvents())
-    private var screenCamera: CameraInfo? = null
-    private val screen = ScreenSlot<Surface>()
+    private val screen = ScreenSlot<CameraInfo, Surface>(Surface::isValid)
     private var visible = false
     @Volatile private var take: Take? = null
 
@@ -56,8 +55,7 @@ class Recorder(private val context: Context, private val journal: Journal, priva
     /** Montre [camera] sur [surface]. Pendant une prise, sa caméra ne change pas. */
     fun show(camera: CameraInfo, surface: Surface) {
         handler.post {
-            screenCamera = camera
-            screen.arrive(surface)
+            screen.arrive(camera, surface)
             aim()
         }
     }
@@ -80,10 +78,9 @@ class Recorder(private val context: Context, private val journal: Journal, priva
 
     private fun aim() {
         val t = take
-        val surface = screen.current
-        if (t == null || !t.running) return link.aim(screenCamera, surface?.takeIf { visible }, null)
-        val screen = surface?.takeIf { screenCamera?.id == t.camera.id }
-        link.aim(t.camera, screen, t.encoder?.surface)
+        val (camera, surface) = screen.current ?: (null to null)
+        if (t == null || !t.running) return link.aim(camera, surface?.takeIf { visible }, null)
+        link.aim(t.camera, surface?.takeIf { camera?.id == t.camera.id }, t.encoder?.surface)
     }
 
     /**

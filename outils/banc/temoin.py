@@ -128,23 +128,30 @@ def rapide():
     tous = lambda: adb('shell', f'cat $(ls -tr /data/data/{APP}/files/diagnostics/*)', ok=False)
     prises = lambda: int(adb('shell', f'ls /data/data/{APP}/files/prises 2>/dev/null | wc -l', ok=False) or 0)
     def verrouille(): adb('shell', 'input keyevent 223; sleep 1; input keyevent 224; sleep 1')
-    def arrete(): # le doigt sur le bouton rouge, au même endroit que l'essai l'a trouvé
+    def arrete(attente=4): # le doigt sur le bouton rouge, au même endroit que l'essai l'a trouvé
         ou = re.findall(r'BOUTON (\d+) (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))
-        if ou: x, y = ou[-1]; adb('shell', f'input swipe {x} {y} {x} {y} 1500'); time.sleep(4)
+        if ou: x, y = ou[-1]; adb('shell', f'input swipe {x} {y} {x} {y} 1500'); time.sleep(attente)
         else: adb('shell', f'am force-stop {APP}')
     def photo(nom): adb('shell', f'screencap -p {ICI}/{nom}.png', ok=False)
-    adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(2)
+    adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(3)
+    ordre = adb('shell', 'settings get secure sysui_qs_tiles'); la = f'custom({tuile})' # ajoutée en dernière page : la mettre en première
+    if la not in ordre: la = f'custom({APP}/{APP}.quick.QuickTile)'
+    adb('shell', "settings put secure sysui_qs_tiles '" + ','.join([la] + [t for t in ordre.split(',') if t != la]) + "'"); time.sleep(3)
     try:
         constat('volet rapide, téléphone verrouillé : cinq départs, rien d\'autre à voir sans le code', essai('tileWhileLocked', classe=cinq, nom='rapide'))
         temps = [int(x) for x in re.findall(r'DEPART (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))]
         constat(f'de l\'appui sur la tuile au bouton d\'arrêt affiché : {temps} ms (moins de 3 s demandées sur le vrai téléphone)', len(temps) == 5 and max(temps) < 8000)
         v = adb('shell', 'dumpsys vibrator_manager 2>/dev/null; dumpsys vibrator 2>/dev/null', ok=False)
         constat('le départ a vibré, même en mode silencieux', APP in v and 'ALARM' in v)
-        # Batterie (D14) : ouvrir le volet ne réveille pas Témoin.
-        adb('shell', f'am force-stop {APP}'); verrouille(); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4); photo('volet-ouvert')
-        constat('ouvrir le volet rapide ne réveille pas Témoin', not adb('shell', f'pidof {APP}', ok=False)); adb('shell', 'cmd statusbar collapse')
-        avant = prises(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); photo('tuile-a-froid'); d = diag()
-        ms = re.findall(r'première image (\d+) ms', d); constat(f'Témoin arrêté, téléphone verrouillé : la tuile filme, première image {ms} ms après l\'ouverture', bool(ms)); arrete()
+        constat('S2 : une prise lancée dans Témoin ne s\'arrête pas par la tuile, téléphone verrouillé', essai('aTakeStartedInTemoinKeepsItsLock', classe=cinq, nom='verrou'))
+        # Témoin fermé, comme après des heures : Android garde la tuile reliée une demi-minute après s'en être servi.
+        verrouille(); time.sleep(40); adb('shell', f'am kill {APP}'); time.sleep(2)
+        mort = not adb('shell', f'pidof {APP}', ok=False); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4); photo('volet-ouvert')
+        constat(f'ouvrir le volet rapide ne réveille pas Témoin (fermé avant : {mort})', mort and not adb('shell', f'pidof {APP}', ok=False)); adb('shell', 'cmd statusbar collapse')
+        verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); photo('tuile-a-froid'); d = diag()
+        ms = re.findall(r'première image (\d+) ms', d); constat(f'Témoin fermé, téléphone verrouillé : la tuile filme, première image {ms} ms après l\'ouverture', bool(ms))
+        n = prises(); arrete(0); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); photo('tuile-de-suite')
+        constat('tuile touchée aussitôt après un arrêt : elle filme encore', prises() == n + 1); arrete()
         coucher(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
         constat('téléphone couché : la vidéo le sait dès le départ', bool(re.search('première image', d)) and bool(re.search(r'rotation de la vidéo (0|180)°', d))); adb('shell', f'am force-stop {APP}'); adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0')
         constat('créer l\'icône « Filmer » dans Réglages', essai('makeIcon', classe=cinq, nom='icone'))

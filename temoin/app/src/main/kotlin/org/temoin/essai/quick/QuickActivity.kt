@@ -8,12 +8,17 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
+import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
+import androidx.lifecycle.withStarted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.temoin.capture.CameraInfo
 import org.temoin.capture.Facing
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
@@ -37,45 +42,64 @@ class QuickActivity : CameraWindow() {
     /** Le code du téléphone est demandé. */
     private var unlocking = false
 
+    /** Plus à l'écran, après y avoir été. À l'ouverture, la fenêtre n'est pas encore visible : elle doit rester. */
+    private var hidden = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val asked = demand()
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { follow() }
         setContent { TemoinTheme { Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) } }
-        if (savedInstanceState == null) begin()
+        onBackPressedDispatcher.addCallback(this) { // fermée en pleine prise, elle ne vibrerait plus
+            if (pending || app.takes.state.value.busy) moveTaskToBack(true) else finish()
+        }
+        if (savedInstanceState == null) begin(asked)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        begin()
+        begin(intent)
     }
 
-    private fun begin() {
-        val byIcon = intent.component?.className == QuickButtons.ICON
-        val caller = if (byIcon) caller() else null
-        val what = Opening.of(byIcon, intent.action == FILM, fromSystem(caller))
+    private fun begin(asked: Intent) {
+        val byIcon = asked.component?.className == QuickButtons.ICON
+        val caller = if (byIcon) referrer?.host else null // d'après Android : la demande gardée est vide
+        val what = Opening.of(byIcon, asked.action == FILM, fromSystem(caller))
         val by = if (byIcon) "icône ouverte par $caller" else "tuile ou notification"
-        app.diagnostics.note("départ rapide", "$by, téléphone verrouillé : ${guard.isKeyguardLocked} : $what")
         val state = app.takes.state.value
+        app.diagnostics.note("départ rapide", "$by, téléphone verrouillé : ${guard.isKeyguardLocked} : $what, $state")
+        val filming = state is TakeState.Starting || state is TakeState.Recording
         when {
+            // Lancée dans Témoin : pour la voir et l'arrêter, il faut déverrouiller (S2).
+            filming && !app.takes.quick -> open(Place.FILM)
+            filming -> if (what == Opening.FILM && state is TakeState.Recording) buzz.started()
             what == Opening.FILM && !allowed() -> { // jamais ouvert, ou autorisation retirée
                 buzz.failed()
                 unlockTo(Place.FILM)
             }
-            what == Opening.FILM && !state.busy -> film()
+            what == Opening.FILM -> start()
+            what == Opening.READY && guard.isKeyguardLocked -> { // le bouton n'est pas reconnu : ne pas laisser croire
+                buzz.failed()
+                unlockTo(Place.FILM)
+            }
             what == Opening.READY || !state.busy -> open(Place.FILM)
         }
     }
 
-    private fun film() {
+    /** Refilmer, par le bouton rouge. */
+    override fun film(camera: CameraInfo) = app.takes.ask(camera, tilt.degrees(turns()), quick = true)
+
+    private fun start() {
         val camera = app.takes.camera(Facing.BACK) ?: return buzz.failed()
         pending = true
         val asked = askedAt()
         lifecycleScope.launch {
-            tilt.settle() // sinon une vidéo filmée couché partirait droite
             // Android refuse la caméra à une fenêtre pas encore visible. Écran éteint entre-temps : on n'attend pas,
             // sinon la prise partirait à l'allumage suivant, peut-être des heures plus tard.
             val gone = withTimeoutOrNull(5_000) {
+                app.takes.state.first { !it.busy } // la fin de la vidéo précédente
+                lifecycle.withStarted { } // avant, le téléphone ne dit pas comment il est tenu
+                tilt.settle() // sinon une vidéo filmée couché partirait droite
                 lifecycle.withResumed { app.takes.ask(camera, tilt.degrees(turns()), asked, quick = true) }
             } == null
             pending = false
@@ -95,23 +119,32 @@ class QuickActivity : CameraWindow() {
     /** Vibre au départ ou à l'échec, puis rend l'écran verrouillé dès que plus personne ne regarde. */
     private suspend fun follow() {
         var before: TakeState? = null // ce qui s'est passé avant cette fenêtre ne vibre pas
-        app.takes.state.collect { now ->
+        app.takes.state.collectLatest { now ->
             if (before != null && before !is TakeState.Recording && now is TakeState.Recording) buzz.started()
             if (before != null && before !is TakeState.Failed && now is TakeState.Failed) buzz.failed()
             before = now
             leaveIfIdle()
+            if (now is TakeState.Starting) {
+                delay(4_000) // la caméra se fait attendre, prise par une autre application : rien n'est encore filmé
+                buzz.failed()
+            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        hidden = false
     }
 
     override fun onStop() {
         super.onStop()
+        hidden = true
         leaveIfIdle()
     }
 
     /** Écran éteint hors d'une prise : à l'allumage suivant, c'est l'écran verrouillé qui revient. */
     private fun leaveIfIdle() {
-        val seen = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-        if (!seen && !pending && !unlocking && !app.takes.state.value.busy) finish()
+        if (hidden && !pending && !unlocking && !app.takes.state.value.busy) finish()
     }
 
     private fun unlockTo(place: Place) {
@@ -134,15 +167,7 @@ class QuickActivity : CameraWindow() {
         finish()
     }
 
-    /** Qui a ouvert l'icône, d'après Android. Un nom écrit par l'application elle-même ne vaut rien. */
-    private fun caller(): String? = try {
-        if (intent.hasExtra(Intent.EXTRA_REFERRER) || intent.hasExtra(Intent.EXTRA_REFERRER_NAME)) null
-        else referrer?.takeIf { it.scheme == "android-app" }?.host
-    } catch (e: RuntimeException) { // contenu illisible, donc piégé : la prise en cours ne doit pas en souffrir
-        app.diagnostics.note("départ rapide", "demande illisible", e)
-        null
-    }
-
+    /** L'icône a-t-elle été ouverte par le téléphone lui-même ? */
     private fun fromSystem(caller: String?): Boolean {
         if (caller == null) return false
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

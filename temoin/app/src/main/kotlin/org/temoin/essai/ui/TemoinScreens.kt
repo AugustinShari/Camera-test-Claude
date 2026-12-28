@@ -80,7 +80,10 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     var facing by rememberSaveable { mutableStateOf(Facing.BACK) }
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
-    val camera = cameras.find { it.facing == facing } ?: cameras.firstOrNull()
+    // Lancée ailleurs, une prise peut filmer de l'autre côté : c'est elle que l'on montre, puis on reste sur elle.
+    val filmed = if (state.busy) takes.filmed else null
+    LaunchedEffect(filmed) { if (filmed != null) facing = filmed }
+    val camera = cameras.find { it.facing == (filmed ?: facing) } ?: cameras.firstOrNull()
     val actions = FilmActions(
         choose = { facing = it },
         start = { camera?.let(window::film) },

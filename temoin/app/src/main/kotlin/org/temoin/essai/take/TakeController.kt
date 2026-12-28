@@ -104,6 +104,9 @@ class TakeController(
     fun hide(surface: Surface) = recorder.hide(surface)
     fun visible(on: Boolean) = recorder.visible(on)
 
+    /** Le côté filmé par la prise en cours. */
+    val filmed get() = current?.camera?.facing
+
     /** La dernière prise a été lancée en un geste : elle se montre aussi téléphone verrouillé. */
     @Volatile var quick = false
         private set

@@ -71,7 +71,8 @@
 
         <!-- L'icône « Filmer », à donner à une touche du téléphone. Absente tant que la personne ne la demande pas.
              Toute application peut l'ouvrir : QuickActivity vérifie donc que c'est bien la personne. Priorité basse :
-             « Ouvrir », touché après une mise à jour, doit ouvrir Témoin et non filmer. -->
+             « Ouvrir », touché après une mise à jour, doit ouvrir Témoin et non filmer. Jamais de catégorie DEFAULT :
+             une application pourrait alors se faire passer pour l'écran d'accueil. -->
         <activity-alias
             android:name=".Filmer"
             android:enabled="false"

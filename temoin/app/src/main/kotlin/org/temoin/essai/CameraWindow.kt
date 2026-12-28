@@ -1,6 +1,7 @@
 package org.temoin.essai
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -27,6 +28,12 @@ abstract class CameraWindow : ComponentActivity() {
     private var held = false
     var cameraAllowed by mutableStateOf(false)
         protected set
+
+    /**
+     * Ce qui a ouvert la fenêtre, remplacé par une demande vide. Seuls l'action et l'origine comptent : ce qu'une autre
+     * application y joint n'est jamais lu, ni par Témoin, ni par Android. Piégé, il ferait tomber une prise en cours.
+     */
+    protected fun demand(): Intent = intent.also { intent = Intent() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

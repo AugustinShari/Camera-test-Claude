@@ -49,8 +49,9 @@ class MainActivity : CameraWindow() {
     var wanted by mutableStateOf<Place?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val asked = demand()
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) wanted = place(intent)
+        if (savedInstanceState == null) wanted = place(asked)
         setContent { TemoinTheme { TemoinScreens(this) } }
     }
 
@@ -152,23 +153,11 @@ class MainActivity : CameraWindow() {
         Toast.makeText(this, R.string.play_failed, Toast.LENGTH_LONG).show()
     }
 
-    /**
-     * Cette fenêtre est ouverte à toutes les applications : un nom inconnu, ou piégé, n'ouvre rien de particulier, et
-     * une prise en cours garde l'écran.
-     */
-    private fun place(intent: Intent): Place? = try {
-        val name = if (app.takes.state.value.busy) null else intent.getStringExtra(PLACE)
-        Place.entries.find { it.name == name }
-    } catch (e: RuntimeException) { // contenu illisible : une prise en cours ne doit pas en souffrir
-        app.diagnostics.note("écran", "demande illisible", e)
-        null
-    }
+    /** Toute application peut ouvrir cette fenêtre : une prise en cours garde l'écran. */
+    private fun place(asked: Intent) = Place.entries.find { it.name == asked.action && !app.takes.state.value.busy }
 
     companion object {
-        private const val PLACE = "écran"
-
         fun at(context: Context, place: Place): Intent =
-            Intent(context, MainActivity::class.java).putExtra(PLACE, place.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Intent(context, MainActivity::class.java).setAction(place.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
