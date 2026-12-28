@@ -7,7 +7,10 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 
-/** Dit sans écran si la vidéo est partie : court, la première image est enregistrée ; long, rien n'est filmé. */
+/**
+ * Dit sans écran si la vidéo est partie : court, la première image est enregistrée ; long, la
+ * caméra ne filme pas, ou ne filme plus (téléphone plein).
+ */
 class Buzz(context: Context) {
     private val vibrator = context.getSystemService(Vibrator::class.java)
 

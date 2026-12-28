@@ -40,10 +40,23 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      # Le logiciel de l'ordinateur aussi : c'est lui qui garde les vidéos. Sans ces outils, ses essais d'assemblage seraient sautés en silence.
+      - name: Outils des tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg age > /dev/null && ffmpeg -version | head -1 && age --version
       - name: Tests et compilation
         run: >
-          ./gradlew --no-daemon :temoin:contrat:test :temoin:envoi:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest
+          ./gradlew --no-daemon :core:test :desktop:test :temoin:contrat:test :temoin:envoi:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest
           :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease -PsansSignature
+      - name: Aucun test d'assemblage sauté
+        run: |
+          python3 - <<'FIN'
+          import glob, re, sys
+          sautes = [(m[1], m[2]) for f in glob.glob('*/build/test-results/**/*.xml', recursive=True)
+                    for m in re.finditer(r'<testcase name="([^"]+)" classname="([^"]+)"[^>]*>\s*<skipped', open(f).read())]
+          faits = sum(len(re.findall('<testcase ', open(f).read())) for f in glob.glob('desktop/build/test-results/**/*.xml', recursive=True))
+          print('tests sautés :', sautes, '; essais de l\'ordinateur :', faits)
+          sys.exit(faits < 100 or any('Assembler' in c or 'Mp4Join' in c or 'Age' in c for _, c in sautes))
+          FIN
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: essai-sans-signature
@@ -109,6 +122,7 @@ jobs:
           $exe = Get-ChildItem "$env:ProgramFiles\Temoin", "$env:LOCALAPPDATA\Temoin", "$env:LOCALAPPDATA\Programs\Temoin" -Filter Temoin.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           $q = Start-Process $exe.FullName -ArgumentList '--sans-fenetre', '--essai-avis' -Wait -PassThru; "Avis au téléphone : code $($q.ExitCode)"
           if ($q.ExitCode -ne 0) { throw 'le logiciel installé ne sait pas prévenir le téléphone' }
+          exit 0 # GitHub reprendrait sinon le code de « gh », raté exprès quand la page est vide
 
   # Seul ce travail voit la clé, et il n'exécute aucun code venu d'ailleurs.
   signature:

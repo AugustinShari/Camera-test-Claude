@@ -36,13 +36,13 @@
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
     <string name="problem_camera">L\'image s\'est coupée : elle revient toute seule</string>
     <string name="problem_sound">Le son s\'est coupé : l\'image continue</string>
-    <string name="problem_no_sound">Vidéo sans son : le micro n\'est pas autorisé</string>
+    <string name="problem_no_sound">Vidéo sans son : le micro ne répond pas, ou n\'est pas autorisé</string>
     <string name="problem_piece">Deux secondes n\'ont pas été gardées : la vidéo continue</string>
     <string name="failed_camera">Rien n\'est filmé : la caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>
     <string name="failed_refused">Rien n\'est filmé : Android a refusé. Rouvrez Témoin, puis recommencez.</string>
     <string name="failed_full">Rien n\'est filmé : téléphone plein. Libérez de la place, puis recommencez.</string>
     <string name="failed_room">Téléphone presque plein. Tout ce qui est filmé est gardé : libérez de la place, puis rouvrez Témoin.</string>
-    <string name="failed_file">La vidéo n\'a pas pu être terminée. Rouvrez Témoin : il essaiera encore.</string>
+    <string name="failed_file">La vidéo n\'a pas pu être réunie en une seule. Tout ce qui est filmé est gardé.</string>
 
     <!-- Autorisations -->
     <string name="permission_title">Autoriser la caméra et le micro</string>
@@ -60,7 +60,7 @@
     <string name="video_waiting">Sur ce téléphone, partira toute seule</string>
     <string name="video_soon">Pas encore prête ici : Témoin la termine.</string>
     <string name="video_no_room">Pas encore terminée ici : libérez de la place, puis rouvrez Témoin.</string>
-    <string name="video_too_long">Trop longue pour être terminée sur ce téléphone. Sur l\'ordinateur, elle est entière.</string>
+    <string name="video_too_long">Trop longue pour être réunie sur ce téléphone. Tout ce qui est filmé est gardé.</string>
     <string name="video_here">Sur ce téléphone seulement</string>
     <plurals name="missing">
         <item quantity="one">%d vidéo n\'est plus sur votre ordinateur</item>
@@ -151,6 +151,9 @@
     <string name="quick">Bouton rapide</string>
     <string name="quick_text">Filmer en un geste, même téléphone verrouillé.</string>
     <string name="quick_open">Choisir mon bouton</string>
+    <string name="quick_awake">Toujours prêt</string>
+    <string name="quick_awake_text">Jamais ouvert pendant des mois, Témoin perdrait la caméra. Dans l\'écran suivant, désactivez la mise en pause des applications inutilisées.</string>
+    <string name="quick_awake_open">Ouvrir ce réglage</string>
     <string name="quick_tile">Volet rapide</string>
     <string name="quick_tile_text">Glissez du haut de l\'écran vers le bas, puis touchez «\u00A0Filmer\u00A0».</string>
     <string name="quick_tile_first">Glissez du haut de l\'écran vers le bas, puis touchez «\u00A0Filmer\u00A0». Le crayon permet de le mettre en premier.</string>

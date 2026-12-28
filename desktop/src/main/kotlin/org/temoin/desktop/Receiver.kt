@@ -11,6 +11,8 @@ import org.bouncycastle.asn1.x509.GeneralNames
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.io.File
 import java.io.IOException
 import java.math.BigInteger
@@ -49,7 +51,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     /** Avis aux téléphones ; absent : le téléphone n'apprend les suppressions qu'à son ouverture. */
     var notices: Notices? = null
     /** Prises présentes ; null si leur dossier n'est pas là (disque débranché). */
-    fun takesHere(): List<String>? = File(folder, ROOT).list()?.toList()
+    fun takesHere(): List<String>? = File(folder, ROOT).let { if (it.isDirectory) it.list()?.toList() else if (folder.isDirectory) emptyList() else null }
     private val props = Properties()
     private val propsFile = File(configDir, "recepteur.properties")
     private var server: HttpsServer? = null
@@ -77,7 +79,18 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
         set(v) { props["port"] = v.toString(); save() }
     var folder: File
         get() = File(props.getProperty("folder", File(System.getProperty("user.home"), DEFAULT_FOLDER).path))
-        set(v) { props["folder"] = v.path; save() }
+        set(v) {
+            if (v != folder) props["folders-before"] = (before.filter { it.second != v } + (LocalDateTime.now() to folder)).takeLast(10).joinToString("\n") { (at, f) -> "$at\t${f.path}" }
+            props["folder"] = v.path; save()
+        }
+    /** Dossiers de réception d'avant, et quand chacun a été quitté : leurs vidéos sont toujours sur cet ordinateur. */
+    private val before get() = props.getProperty("folders-before").orEmpty().lines().mapNotNull { l -> runCatching { LocalDateTime.parse(l.substringBefore('\t')) to File(l.substringAfter('\t')) }.getOrNull() }
+    /** Seulement pour une prise plus ancienne que le changement : un vieux disque réseau éteint ferait attendre celle que l'on est en train de filmer. */
+    private fun has(take: String): Boolean {
+        if (File(folder, "$ROOT/$take").isDirectory) return true
+        val at = runCatching { LocalDateTime.parse(take.take(19), DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) }.getOrNull() ?: return false
+        return before.any { (left, f) -> at < left && File(f, "$ROOT/$take").isDirectory }
+    }
     val running get() = server != null
 
     private fun save() = replace(propsFile) { props.store(it, "Témoin – récepteur") }
@@ -382,7 +395,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 // Le téléphone demande des nouvelles : lui dire si c'est la peine d'envoyer.
                 if (folder.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024) ex.responseHeaders.add("X-Temoin-Disque", "plein")
                 // « Cette prise est-elle toujours là ? » Son nom se termine par un tirage au sort : qui ne l'a pas filmée ne peut pas le demander.
-                if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION) && File(folder, ROOT).isDirectory) ex.responseHeaders.add("X-Temoin-Prise", if (f.isDirectory) "gardee" else "absente")
+                if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION)) ex.responseHeaders.add("X-Temoin-Prise", if (has(rel[1])) "gardee" else "absente")
                 notices?.let { ex.responseHeaders.add("X-Temoin-Avis", it.key) }
                 ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1)
             }
@@ -489,6 +502,8 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 if (!test && session != null && Journal(session).let { !it.empty && hex(sha) !in it.noted(rel(f)) }) note(f)
                 return 204
             }
+            // Liste moins longue que celle déjà là, confirmation perdue en route : rien de nouveau, et rien de suspect.
+            if (manifest && continues(tmp, f)) return 204
             if (test || manifest && continues(f, tmp)) code = 204
             else {
                 dst = aside()

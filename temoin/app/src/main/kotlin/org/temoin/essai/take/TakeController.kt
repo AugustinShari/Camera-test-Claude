@@ -62,12 +62,21 @@ class TakeController(
     private val flow = MutableStateFlow<TakeState>(TakeState.Ready)
     val state: StateFlow<TakeState> = flow.asStateFlow()
     @Volatile private var current: Current? = null
+
+    /** Dernière prise gardée en morceaux. */
+    @Volatile private var unmade: String? = null
     private var watch: Job? = null
     private val later = Later(context, library, sending, diagnostics, { flow.value.busy }) { current?.name }
 
     init {
         later.watch(scope) { flow.first { !it.busy } }
         scope.launch { later.repair() }
+        scope.launch { // « libérez de la place, puis rouvrez Témoin » : c'est fait, ne plus le dire
+            later.repaired.collect {
+                val s = flow.value as? TakeState.Failed ?: return@collect
+                if (s.why.kept && unmade?.let(library::pending) == false) seen()
+            }
+        }
     }
 
     /** Augmente quand des prises coupées viennent d'être reprises. */
@@ -124,6 +133,7 @@ class TakeController(
         change(TakeEvent.Broken(Failure.ANDROID_REFUSED))
         sending.expect(null)
         current = null
+        repairAgain()
     }
 
     /** Le service est au premier plan : filmer. */
@@ -224,7 +234,11 @@ class TakeController(
             change(TakeEvent.Saved(c.name))
         } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
             diagnostics.note("prise", "vidéo non terminée", e)
-            fail(c, if (e is OneVideo.NoRoom) Failure.ROOM else Failure.FILE)
+            unmade = c.name
+            // Reliée, elle part par morceaux : ce n'est pas un échec, et l'écran doit dire où en est l'envoi.
+            if (!sending.linked) return fail(c, if (e is OneVideo.NoRoom) Failure.ROOM else Failure.FILE)
+            current = null
+            change(TakeEvent.Saved(c.name))
         }
         repairAgain() // celle qui a été laissée pour cette prise
     }
@@ -236,6 +250,7 @@ class TakeController(
         library.discardEmpty(c.name)
         current = null
         change(TakeEvent.Broken(if (full && why == Failure.CAMERA) Failure.STORAGE_FULL else why))
+        repairAgain()
     }
 
     /** Attend que tout ce qui reste soit parti. Faux si l'ordinateur ne répond pas. */

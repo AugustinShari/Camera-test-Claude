@@ -18,6 +18,7 @@ class Receipts(take: File, private val computer: String, private val journal: Jo
     }
 
     fun has(what: String) = what in kept
+    fun hasAny(start: String) = kept.any { it.startsWith(start) }
 
     fun add(what: String) {
         if (!kept.add(what)) return

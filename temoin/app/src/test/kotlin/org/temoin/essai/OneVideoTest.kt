@@ -136,4 +136,35 @@ class OneVideoTest {
         assertFalse(library.stillAs(shown))
         assertTrue("choisie alors qu'elle attendait", library.stillAs(shown.copy(where = Whereabouts.WAITING)))
     }
+
+    /** Ordinateur relié mais éteint : quelques secondes de film se terminent toujours ; une longue prise attend. */
+    @Test fun aShortVideoNeedsLittleRoom() {
+        val mb = 1024L * 1024
+        assertTrue(Library.toFilm(35 * mb) < 400 * mb)
+        assertEquals(1024 * mb, Library.toFilm(2_000 * mb))
+    }
+
+    /** Pendant l'assemblage, ce qui est déjà écrit n'est pas de la place à libérer. */
+    @Test fun whatIsBeingWrittenIsNotMissingRoom() {
+        val pieces = film()
+        val writing = File(dir, "$take.mp4.part").apply { writeBytes(ByteArray(80_000_000)) }
+        val keep = dir.usableSpace + 40_000_000
+        assertEquals(Unfinished.SOON, one.why(dir, pieces, keep))
+        writing.delete()
+        assertEquals(Unfinished.ROOM, one.why(dir, pieces, keep + 80_000_000))
+    }
+
+    /** Téléphone éteint pendant le rangement qui suit la vidéo : il se finit à l'ouverture, rien ne part à moitié. */
+    @Test fun tidyingCutByAPowerLossIsFinished() {
+        library.finish(take, film())
+        library.recover { null }
+        assertTrue("un ordinateur relié attend ses morceaux", File(dir, Names.PIECES_DIR).exists())
+        computer = null
+        library.recover { null }
+        assertTrue("retiré : ils attendent le suivant", File(dir, Names.PIECES_DIR).exists())
+        File(dir, "morceaux-inutiles").createNewFile() // éteint juste après la vidéo, sans ordinateur
+        File(dir, "morceaux-supprimes").mkdirs() // éteint au milieu d'une suppression
+        library.recover { null }
+        assertEquals(setOf("manifest.json", "$take.mp4"), dir.list()!!.toSet())
+    }
 }

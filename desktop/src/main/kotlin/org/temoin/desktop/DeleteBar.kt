@@ -55,11 +55,11 @@ internal fun DeleteBar(app: AppState, free: List<Assembler.Recording>, picked: L
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(enabled = !busy, onClick = { asking = false }) { Text("Garder") }
             OutlinedButton(enabled = sure && !busy && bin != null, onClick = {
-                busy = true
+                busy = true; val toBin = bin == true // la liste raccourcit en route : la réponse changerait au milieu
                 scope.launch {
-                    val refused = withContext(Dispatchers.IO) { picked.mapNotNull { r -> app.assembler.delete(r.name) { trash.take(it, bin == true) }?.let { "${niceName(r.name)} : $it" } } }
+                    val refused = withContext(Dispatchers.IO) { picked.mapNotNull { r -> app.assembler.delete(r.name) { trash.take(it, toBin) }?.let { "${niceName(r.name)} : $it" } } }
                     val done = picked.size - refused.size
-                    note = (listOf("${count(done)} " + if (bin == true) "mis à la corbeille." else "rangé(s) dans « ${Trash.FOLDER} ».") + refused).joinToString("\n"); busy = false; asking = false; onPick(emptySet())
+                    note = (listOf("${count(done)} " + if (toBin) "mis à la corbeille." else "rangé(s) dans « ${Trash.FOLDER} ».") + refused).joinToString("\n"); busy = false; asking = false; onPick(emptySet())
                 }
             }) { Text(if (bin == false) "Supprimer" else "Mettre à la corbeille") }
         }

@@ -79,6 +79,14 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Une caméra liée à la fenêtre se rouvre avant que l'écran ne change : la lâcher en partant, et regarder la prise avant de la reprendre.
 - Un drapeau « déjà dit » appartient à une prise, pas à l'application.
 
+**Sécurité, troisième relecture, 28/12/2026**
+- Ne pas deviner après coup ce que contient une vidéo : la fiche complétée d'après les morceaux présents attribuait à la vraie vidéo le contenu des faux, puis la laissait remplacer. Contenu inconnu : jamais remplacée.
+- « Empreinte impossible » ne veut pas dire « pas de verrouillage » : lecteur bloqué ou protection contre le vol, Android répond pareil. Demander à `isDeviceSecure`.
+- Android retire la caméra à une application jamais ouverte pendant des mois (`isAutoRevokeWhitelisted`).
+- Rien ne double la première liste de la haute qualité, même ratée une fois.
+- Une marge de place se règle sur la taille de la vidéo : 1 Go pour toutes empêchait de finir quatorze secondes de film.
+- GitHub reprend le code du dernier programme d'un script PowerShell : finir par `exit 0` quand un échec était prévu.
+
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
 - Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.

@@ -59,13 +59,14 @@ class Library(
     fun light(take: File) = File(take, Names.LIGHT_DIR)
 
     fun finish(take: String, pieces: List<Piece>): File =
-        folder(take).let { one.make(it, pieces, keep(it)) { true } }
+        folder(take).let { one.make(it, pieces, keep(it, pieces)) { true } }
 
     /**
      * Place à laisser en faisant la vidéo. Tant que tout n'est pas arrivé sur l'ordinateur, les morceaux restent
      * aussi : il doit encore y avoir de quoi filmer. Sinon ils partent aussitôt, et rendent la place prise.
      */
-    private fun keep(take: File) = if (linked() && !Receipts.whole(take)) TO_FILM else ROOM
+    private fun keep(take: File, pieces: List<Piece>) =
+        if (!linked() || Receipts.whole(take)) ROOM else toFilm(pieces.sumOf { it.file.length() })
 
     /**
      * Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur. [justMade] : elle vient d'être
@@ -79,7 +80,10 @@ class Library(
         // Arrivée en entier, elle n'a plus besoin de sa copie légère : c'est de la place pour faire la vidéo.
         if (Receipts.whole(dir)) light(dir).deleteRecursively()
         if (!video(dir).exists()) return
-        if (!Receipts.whole(dir) && (linked() || !justMade)) return
+        // Téléphone éteint avant la fin de ce rangement : la marque dit de le finir à la prochaine ouverture.
+        val mark = File(dir, USELESS)
+        if (linked()) mark.delete() else if (justMade) mark.createNewFile()
+        if (!Receipts.whole(dir) && !mark.exists()) return
         try {
             light(dir).deleteRecursively() // d'abord : elle ne survit jamais seule, sans que personne ne la range
             TakeVideo.removePieces(dir, listed(dir), journal)
@@ -88,6 +92,7 @@ class Library(
         } catch (e: OutOfMemoryError) { // prise très longue
             journal.note("assemblage", "$take : trop longue pour être contrôlée, morceaux gardés", e)
         }
+        mark.delete()
     }
 
     /**
@@ -118,6 +123,7 @@ class Library(
         root.listFiles { f -> f.name.startsWith(GONE) }.orEmpty().forEach { it.deleteRecursively() }
         for (dir in takes()) {
             if (dir.name == filming()) continue
+            TakeVideo.finishRemoval(dir)
             if (!TakeVideo.hasPieces(dir)) {
                 if (video(dir).exists()) continue
                 journal.note("reprise", "${dir.name} : rien n'avait été filmé")
@@ -131,7 +137,8 @@ class Library(
                 }
                 tidy(dir.name)
                 if (!made) {
-                    one.make(dir, listed(dir), keep(dir)) { filming() == null }
+                    val pieces = listed(dir)
+                    one.make(dir, pieces, keep(dir, pieces)) { filming() == null }
                     journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
                 }
             } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
@@ -171,11 +178,14 @@ class Library(
         .sortedByDescending { it.name }.map { take ->
             val file = video(take)
             val made = file.exists()
-            val ms = if (made) duration(file) else
-                listed(take).lastOrNull()?.let { (it.startUs + it.durationUs) / 1000 } ?: 0
-            val why = if (made) null else one.why(take, listed(take), keep(take))
+            val pieces = if (made) emptyList() else listed(take)
+            val ms = if (made) duration(file) else pieces.lastOrNull()?.let { (it.startUs + it.durationUs) / 1000 } ?: 0
+            val why = if (made) null else one.why(take, pieces, keep(take, pieces))
             Video(take.name, Names.dateOf(take.name)!!, file, ms, where(take), why)
         }
+
+    /** Cette prise attend-elle encore d'être une seule vidéo ? */
+    fun pending(take: String) = folder(take).let { !video(it).exists() && TakeVideo.hasPieces(it) }
 
     /** Des prises attendent-elles encore d'être recollées ? */
     fun unfinished(filming: String?) =
@@ -219,11 +229,16 @@ class Library(
     private fun takes() = root.listFiles { f -> f.isDirectory && Names.dateOf(f.name) != null }.orEmpty().toList()
     private fun video(take: File) = File(take, Names.video(take.name))
 
-    private companion object {
-        const val GONE = "supprime-"
-        const val ROOM = 20L * 1024 * 1024
+    companion object {
+        /** De quoi filmer encore, selon la taille de la vidéo : quelques secondes de film se terminent toujours. */
+        internal fun toFilm(bytes: Long) = minOf(TO_FILM, LEAST + 4 * bytes)
+
+        private const val GONE = "supprime-"
+        private const val USELESS = "morceaux-inutiles"
+        private const val ROOM = 20L * 1024 * 1024
+        private const val LEAST = 200L * 1024 * 1024
 
         /** Huit minutes de film environ. */
-        const val TO_FILM = 1024L * 1024 * 1024
+        private const val TO_FILM = 1024L * 1024 * 1024
     }
 }

@@ -70,7 +70,11 @@ fun TemoinScreens(window: MainActivity) {
         }
         place == Place.QUICK -> {
             val quick by window.app.quick.state.collectAsStateWithLifecycle()
-            QuickScreen(quick, window.quickActions, ::back)
+            // Relu au retour des réglages d'Android.
+            val forgettable by produceState(false) {
+                window.repeatOnLifecycle(Lifecycle.State.RESUMED) { value = window.forgettable }
+            }
+            QuickScreen(quick, window.quickActions(window::stayAwake.takeIf { forgettable }), ::back)
         }
         place == Place.SCAN && window.stranger != null -> {
             BackHandler { window.replace(false) }

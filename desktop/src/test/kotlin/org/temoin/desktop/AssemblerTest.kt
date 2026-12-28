@@ -89,8 +89,8 @@ class AssemblerTest {
         val gone = ArrayList<String>(); var where = box; val a = Assembler({ where }, { }, clock = { now }, onGone = { gone += it })
         put("hd", 1..N); a.process(s); a.vanished(); assertTrue(gone.isEmpty())
         where = File(box, "ailleurs"); a.vanished(); a.vanished(); assertTrue("autre dossier", gone.isEmpty())
-        where = box; a.vanished(); val aside = File(box, "debranche"); File(box, "Temoin").renameTo(aside); a.vanished(); assertTrue("disque débranché", gone.isEmpty())
-        aside.renameTo(File(box, "Temoin")); dir.deleteRecursively(); a.vanished(); a.vanished(); assertEquals(listOf(s), gone)
+        where = box; a.vanished(); val aside = File(box.path + "-debranche"); assertTrue(box.renameTo(aside)); a.vanished(); assertTrue("disque débranché", gone.isEmpty())
+        aside.renameTo(box); a.vanished(); File(box, "Temoin").deleteRecursively(); a.vanished(); a.vanished(); assertEquals("tout effacé à la main", listOf(s), gone)
     }
 
     @Test fun aRecordingStillArrivingCannotBeDeleted() {

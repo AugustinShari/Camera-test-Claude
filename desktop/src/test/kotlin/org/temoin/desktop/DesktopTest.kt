@@ -111,15 +111,16 @@ class ReceiverTest {
             call("MKCOL", "/Temoin/"); call("MKCOL", "$s/")
             assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(204, call("PUT", "$s/manifest.json", manifest("1", "2")))
             assertEquals(manifest("1", "2"), here())
-            // Raccourci, réécrit : gardé à part, l'original reste.
-            assertEquals(201, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(201, call("PUT", "$s/manifest.json", manifest("1", "9", "3")))
+            // Moins long, réponse perdue en route : rien de nouveau. Réécrit : gardé à part, l'original reste.
+            assertEquals(204, call("PUT", "$s/manifest.json", manifest("1"))); assertEquals(201, call("PUT", "$s/manifest.json", manifest("1", "9", "3")))
             assertEquals(manifest("1", "2"), here())
             // Fin de la prise : ensuite, plus rien ne change, même un simple ajout.
             val final = manifest("1", "2", "3", end = 5, complete = "e"); assertEquals(204, call("PUT", "$s/manifest.json", final))
-            for (forged in listOf(manifest("1", "2", "3", "4", end = 5, complete = "e"), manifest("1", "2", "3", end = 6, complete = "e"), manifest("1", "2", "3", complete = "e"), manifest("1", "2", "3", end = 5, complete = "f")))
+            for (forged in listOf(manifest("1", "2", "3", "4", end = 5, complete = "e"), manifest("1", "2", "3", end = 6, complete = "e"), manifest("1", "2", "3", end = 5, complete = "f")))
                 assertEquals(201, call("PUT", "$s/manifest.json", forged))
+            assertEquals(204, call("PUT", "$s/manifest.json", manifest("1", "2", "3", complete = "e")))
             assertEquals(final, here()); assertEquals(204, call("PUT", "$s/manifest.json", final)) // renvoi identique : sans effet
-            assertEquals(3, got.count { it == "manifest.json" }); assertEquals(6, got.count { it == "manifest.json.autre-version" })
+            assertEquals(3, got.count { it == "manifest.json" }); assertEquals(4, got.count { it == "manifest.json.autre-version" })
             assertTrue(File(r.folder, "$s/journal-reception.txt").readText().contains("(3 morceaux inscrits, fin de prise)"))
         } finally { r.stop() }
     }
@@ -364,5 +365,12 @@ class VerifierTest {
         val box = createTempDirectory().toFile(); val t = Trash({ box }) { null }
         for (i in 1..2) { val f = File(box, "Videos/a.mp4").apply { parentFile.mkdirs(); writeText("$i") }; if (System.getProperty("os.name") == "Linux") assertFalse(t.binKeeps(listOf(f))); assertTrue(t.take(f, bin = false)); assertFalse(f.exists()) }
         assertEquals(listOf("1", "2"), listOf("a.mp4", "a (2).mp4").map { File(box, "Supprimees/$it").readText() }); assertFalse("déjà partie", t.take(File(box, "Videos/a.mp4"), bin = false))
+    }
+
+    /** Fichier tenu un instant par un antivirus : rien n'est « anormal », et le rapport, fait pour être donné, ne cite pas le dossier personnel. */
+    @Test fun aFileHeldOpenIsNotAnAnomaly() {
+        val id = Age.generate(); val s = session(id); assertTrue(Verifier(id).verify(s).ok)
+        val report = Verifier(id).apply { opening = { if ("000002" in it.name) throw java.io.FileNotFoundException("${it.path} (Permission denied)") } }.verify(s)
+        assertEquals(Verifier.Verdict.PARTIAL, report.verdict); val html = Verifier.html(report); assertTrue(html, "ouvert dans un autre logiciel" in html); assertFalse(html, s.parentFile.path in html)
     }
 }

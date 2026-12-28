@@ -57,6 +57,28 @@ class LightCopyTest : Filming() {
         assertEquals("dite une seule fois", "", sent())
     }
 
+    /** Première liste ratée : rien ne la double, sinon l'ordinateur, coupé juste après, se méfierait de la suite. */
+    @Test fun nothingPassesTheFirstList() {
+        mobile = true
+        film(0..3)
+        follow()
+        repeat(3) {
+            val list = outbox.next()!!
+            assertEquals(Manifest.NAME, list.name)
+            outbox.answered(list, Answer.Silent("coupé"))
+        }
+        assertEquals("h l L1 L2", sent())
+    }
+
+    /** Liste refusée par l'ordinateur : la copie légère part quand même. */
+    @Test fun aRefusedListHoldsNobody() {
+        mobile = true
+        film(0..3)
+        follow()
+        outbox.answered(outbox.next()!!, Answer.Refused(403))
+        assertEquals("l L1 L2", sent())
+    }
+
     /** Copie légère arrêtée en route : ce qu'elle ne montre pas part en haute qualité, même en données mobiles. */
     @Test fun whatTheLightCopyMissesIsSentAnyway() {
         mobile = true

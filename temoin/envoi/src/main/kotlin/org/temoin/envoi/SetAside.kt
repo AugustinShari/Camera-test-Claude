@@ -32,6 +32,9 @@ internal class SetAside(private val now: () -> Long) {
     /** Un fichier de cette prise attend-il son tour ? */
     fun busy(take: String) = waits.keys.any { "/$take/" in it }
 
+    /** L'ordinateur n'en veut pas, pour l'instant. */
+    fun unwanted(key: String) = waits[key]?.stumbled == false
+
     /** Peut repartir si rien d'autre n'attend. */
     fun onlyStumbled(key: String) = waits[key]?.stumbled == true
 }

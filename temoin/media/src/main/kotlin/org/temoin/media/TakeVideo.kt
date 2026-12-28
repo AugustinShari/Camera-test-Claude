@@ -38,8 +38,14 @@ object TakeVideo {
             "${take.name} : ${after.videoSamples} images sur $images, ${after.audioSamples} sons sur $sounds, " +
                 if (whole) "morceaux supprimés" else "MORCEAUX GARDÉS",
         )
-        if (whole) File(take, Names.PIECES_DIR).deleteRecursively()
+        if (!whole) return
+        // Le dossier perd d'abord son nom : téléphone éteint au milieu, il n'en reste pas une moitié qui partirait.
+        val dir = File(take, Names.PIECES_DIR)
+        if (dir.renameTo(File(take, LEAVING))) finishRemoval(take) else dir.deleteRecursively()
     }
+
+    /** Finit une suppression coupée par une extinction. */
+    fun finishRemoval(take: File) { File(take, LEAVING).let { if (it.exists()) it.deleteRecursively() } }
 
     fun hasPieces(take: File) =
         File(take, Names.PIECES_DIR).listFiles { f -> Names.isPiece(f.name) }.orEmpty().isNotEmpty()
@@ -51,6 +57,8 @@ object TakeVideo {
         journal.note("reprise", "${piece.name} illisible", e)
         0
     }
+
+    private const val LEAVING = "morceaux-supprimes"
 
     private fun video(take: File) = File(take, Names.video(take.name))
 }

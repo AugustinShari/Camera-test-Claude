@@ -70,6 +70,15 @@ class QuickActivityTest {
         assertEquals("vibration longue", 900, buzz)
     }
 
+    /** Téléphone plein en pleine prise, dans la poche : elle s'est arrêtée toute seule, et cela se sent. */
+    @Test fun aTakeStoppedByAFullPhoneIsFelt() {
+        open(QuickActivity.film(app)).also { later(1_000) }
+        impose(TakeState.Recording(0))
+        assertEquals(150, buzz)
+        impose(TakeState.Finishing(storageFull = true))
+        assertEquals("ne filme plus", 900, buzz)
+    }
+
     @Test fun withoutTheCameraAllowedItSaysSo() {
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA)
         open(QuickActivity.film(app)).also { later(1_000) }

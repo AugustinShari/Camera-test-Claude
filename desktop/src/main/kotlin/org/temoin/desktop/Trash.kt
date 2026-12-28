@@ -18,9 +18,13 @@ internal class Trash(private val reception: () -> File, private val settings: ()
         if (!windows) return true // Mac refuse de lui-même quand il ne peut pas
         val root = reception().canonicalFile.toPath().root ?: return false
         val store = Files.getFileStore(reception().toPath())
-        !root.toString().startsWith("\\\\") && store.getAttribute("volume:isRemovable") == false && File(root.toFile(), "\$Recycle.Bin").isDirectory &&
-            files.sumOf { f -> f.walkTopDown().filter { it.isFile }.sumOf { it.length() } } <= limit(settings() ?: return false, store.totalSpace)
+        val bin = File(root.toFile(), "\$Recycle.Bin")
+        // Ce qu'elle contient déjà compte aussi : pleine, elle efface d'elle-même les plus anciens.
+        !root.toString().startsWith("\\\\") && store.getAttribute("volume:isRemovable") == false && bin.isDirectory &&
+            size(bin) + files.sumOf(::size) <= limit(settings() ?: return false, store.totalSpace)
     }.getOrDefault(false)
+
+    private fun size(f: File) = f.walkTopDown().onFail { _, _ -> }.filter { it.isFile }.sumOf { it.length() }
 
     /** Faux : rien n'a bougé, le fichier est retenu par un autre logiciel. */
     fun take(f: File, bin: Boolean): Boolean = if (bin) runCatching { Desktop.getDesktop().moveToTrash(f) }.getOrDefault(false) else runCatching {

@@ -23,6 +23,8 @@ import java.util.Locale
  */
 class Verifier(private val identities: List<Age.Identity>) {
     constructor(identity: Age.Identity?) : this(listOfNotNull(identity))
+    /** Avant de lire un fichier : remplacé dans les essais pour imiter un antivirus. */
+    internal var opening: (File) -> Unit = {}
     data class Line(val ok: Boolean?, val what: String, val detail: String)
     enum class Verdict {
         /** Prise terminée, entière, empreintes toutes justes. */ COMPLETE,
@@ -48,7 +50,7 @@ class Verifier(private val identities: List<Age.Identity>) {
 
     /** Empreinte SHA-256 de la vidéo en clair ; si [decryptTo] est fourni, y écrit aussi la vidéo déchiffrée. */
     private fun plainSha(f: File, decryptTo: File?, sealed: Boolean = f.name.endsWith(".age")): ByteArray {
-        val md = MessageDigest.getInstance("SHA-256")
+        val md = MessageDigest.getInstance("SHA-256"); opening(f)
         if (sealed) {
             // Plusieurs téléphones, donc plusieurs clés de secours : chacune est essayée.
             val opened = identities.any { id ->
@@ -82,7 +84,7 @@ class Verifier(private val identities: List<Age.Identity>) {
 
     /** Ce qui a été constaté pour une suite de morceaux (haute qualité, version légère ou caméra avant). */
     private class Track(val label: String) {
-        var total = 0; var good = 0; var missing = 0; var bad = 0; var sealed = 0; var uncovered = 0
+        var total = 0; var good = 0; var missing = 0; var bad = 0; var sealed = 0; var uncovered = 0; /** Ouverts dans un autre logiciel. */ var held = 0
         var doubt: String? = null; var clear = 0; var wholes = 0; var wholesGood = 0; var finished = false; var endUs = 0L; var stamp: Date? = null; var recognised = false
         val entire get() = finished && bad == 0 && uncovered == 0 && total + wholes > 0 && (total > 0 && good == total || wholeCounts && wholes > 0 && wholesGood == wholes)
         val checked get() = good > 0 || wholeCounts && wholesGood > 0
@@ -101,7 +103,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             val foreign = traces.isNotEmpty() && Manifests.foreign(head, journal, track, *traces)
             val own = ArrayList<Line>()
             val t = runCatching { track(session, path, raw, folder, label, journal, decryptDir, own, main?.let { it.wholes > 0 && track == "light" } == true, onProgress) }
-                .getOrElse { own += Line(false, path, "contrôle impossible : ${it.message ?: it.javaClass.simpleName}"); Track(label).apply { bad++ } } ?: return null
+                .getOrElse { own += Line(if (held(it)) null else false, path, "contrôle impossible : ${said(it)}"); Track(label).apply { if (held(it)) why += "$label : un fichier est ouvert dans un autre logiciel" else bad++ } } ?: return null
             if (foreign) { lines += Line(null, path, "$label : arrivé après la fin de la prise, sans que rien ne l'ait annoncé avant : impossible de dire si elle en fait partie, elle n'est donc pas comptée"); return null }
             lines += own; return t
         }
@@ -123,7 +125,7 @@ class Verifier(private val identities: List<Age.Identity>) {
         val others = session.walkTopDown().maxDepth(2).count { it.isFile && Receiver.OTHER in it.name }
         if (others > 0) lines += Line(null, Receiver.JOURNAL, "$others fichier(s) reçu(s) ensuite avec un contenu différent, gardé(s) à part (« autre-version ») ; seuls les premiers arrivés sont contrôlés ici")
         if (twice > 0) lines += Line(null, Receiver.JOURNAL, "$twice fichier(s) présent(s) à la fois chiffré(s) et en clair : seul le premier arrivé est contrôlé ici")
-        assembled(session).let { l -> lines += l; if (l.any { OLDER in it.detail }) reasons += "une vidéo déjà faite vient de morceaux qui ne sont plus dans ce dossier : ce rapport ne la contrôle pas" }
+        assembled(session).let { l -> lines += l; if (l.any { OLDER in it.detail }) reasons += "une vidéo déjà faite ne vient pas de ces morceaux : ce rapport ne la contrôle pas" }
         val verdict = when {
             lines.any { it.ok == false } -> Verdict.ANOMALY
             tracks.none { it.checked } -> Verdict.UNCHECKED
@@ -156,7 +158,7 @@ class Verifier(private val identities: List<Age.Identity>) {
             if (hex(chain) != s.getString("chain")) { lines += Line(false, path, "chaîne d'empreintes rompue au segment ${i + 1} : manifeste modifié"); t.bad++; break }
             val f = find(base, dir, rel, journal) ?: run { t.missing++; null } ?: continue
             if (secret && !f.name.endsWith(".age")) t.clear++
-            val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; continue }; lines += Line(false, rel, it.message ?: "erreur"); t.bad++; continue }
+            val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; continue }; if (held(it)) t.held++ else t.bad++; lines += Line(if (held(it)) null else false, rel, said(it)); continue }
             if (got == expected) { t.good++; if (unnoted) journal.sha(f.relativeTo(base).invariantSeparatorsPath).let { if (it == null) lost++ else if (it != hex(raw(f))) strange++ }; continue }
             t.bad++; lines += Line(false, rel, "empreinte différente : fichier modifié ou corrompu" + if (rival(f, expected)) " ; une autre version, arrivée ensuite et gardée à part, correspond, elle, au manifeste" else "")
         }
@@ -173,13 +175,13 @@ class Verifier(private val identities: List<Age.Identity>) {
             if ('/' in rel || '\\' in rel || !rel.endsWith(".mp4")) { t.bad++; lines += Line(false, rel, "entrée inattendue dans ce manifeste : fichier ou dossier que l'app n'utilise pas"); continue }
             val f = find(base, dir, rel, journal) ?: run { absent++; null } ?: continue
             onProgress("Vérification de ${f.name}")
-            val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; lines += Line(null, f.name, "chiffré : non contrôlé, faute de la bonne clé de secours"); continue }; t.bad++; lines += Line(false, f.name, it.message ?: "erreur"); continue }
+            val got = runCatching { hex(plainSha(f, outFor(base, decryptDir, f))) }.getOrElse { if (it is NoKey) { t.sealed++; lines += Line(null, f.name, "chiffré : non contrôlé, faute de la bonne clé de secours"); continue }; if (held(it)) t.held++ else t.bad++; lines += Line(if (held(it)) null else false, f.name, said(it)); continue }
             val same = got == c.getString("sha256"); if (same) t.wholesGood++ else t.bad++
             lines += Line(same, rel, if (same) "vidéo complète intacte (${c.optLong("durationMs") / 1000} s)" + (if (t.wholeCounts) "" else ", mais ce n'est pas elle qui a servi : la vidéo de cet ordinateur est faite des morceaux") else "empreinte différente : fichier modifié ou corrompu")
         }
         t.finished = j?.has("finishedAtMs") == true || t.wholes > 0
         if (j != null) lines += Line(if (t.bad > 0) false else if (t.checked) true else null, "$path ($label)",
-            "${t.good} morceau(x) vérifié(s) sur ${t.total}" + (if (t.missing > 0) ", ${t.missing} absent(s) de ce dossier" else "") + (if (t.sealed > 0) ", ${t.sealed} non contrôlé(s) faute de la bonne clé de secours" else "") + (if (t.bad > 0) ", ${t.bad} en échec" else "") + (if (absent > 0) " ; fichier complet absent de ce dossier" else ""))
+            "${t.good} morceau(x) vérifié(s) sur ${t.total}" + (if (t.missing > 0) ", ${t.missing} absent(s) de ce dossier" else "") + (if (t.sealed > 0) ", ${t.sealed} non contrôlé(s) faute de la bonne clé de secours" else "") + (if (t.held > 0) ", ${t.held} ouvert(s) dans un autre logiciel" else "") + (if (t.bad > 0) ", ${t.bad} en échec" else "") + (if (absent > 0) " ; fichier complet absent de ce dossier" else ""))
         else if (!m.isFile) { lines += Line(null, path, "aucun manifeste arrivé pour cette suite de morceaux"); reasons += "$label : aucun manifeste n'est arrivé, le téléphone n'atteste donc rien" }
 
         // Tout morceau présent est dans la vidéo : le dire s'il n'est annoncé par aucun manifeste.
@@ -200,6 +202,7 @@ class Verifier(private val identities: List<Age.Identity>) {
         if (t.missing > 0 && t.wholesGood < maxOf(1, t.wholes)) reasons += "$label : ${t.missing} morceau(x) annoncé(s) sur ${t.total} manque(nt)"
         if (t.clear > 0) reasons += "$label : ${t.clear} morceau(x) en clair, alors que le téléphone annonce une prise chiffrée"
         if (t.sealed > 0) reasons += "$label : ${t.sealed} fichier(s) chiffré(s) non contrôlé(s), il faut la bonne clé de secours"
+        if (t.held > 0) reasons += "$label : ${t.held} fichier(s) ouvert(s) dans un autre logiciel, non contrôlé(s) : refaites le rapport"
         if (j != null && !t.finished && !over) reasons += "$label : la fin de la prise n'a pas été annoncée par le téléphone (coupure, ou envoi interrompu)"
         if (j?.optBoolean("interrupted") == true) lines += Line(null, "$path ($label)", "le téléphone s'est arrêté en pleine prise ; ce manifeste a été terminé au lancement suivant de l'app")
         if (j != null) {
@@ -234,9 +237,14 @@ class Verifier(private val identities: List<Age.Identity>) {
         }
     }.getOrDefault(emptyList())
 
-    private val OLDER = "vidéo faite avant, de morceaux qui ne sont plus dans ce dossier"
+    private val OLDER = "vidéo faite avant et gardée telle quelle : les morceaux de ce dossier n'en disent rien"
+    /** Tenu par un antivirus ou un lecteur : rien ne dit qu'il soit abîmé. */
+    private fun held(e: Throwable) = e is java.nio.file.FileSystemException || e is java.io.FileNotFoundException
+    /** Ce rapport est fait pour être donné : l'erreur du système citerait le dossier personnel, donc le nom du compte. */
+    private fun said(e: Throwable) = if (held(e)) "ouvert dans un autre logiciel, non contrôlé : refaites le rapport" else if (e is java.io.IOException) "illisible (${e.javaClass.simpleName})" else e.message ?: e.javaClass.simpleName
     private fun names(l: List<String>) = if (l.size <= 4) l.joinToString() else "${l.first()} … ${l.last()}"
     private fun raw(f: File): ByteArray {
+        opening(f)
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { s -> val b = ByteArray(1 shl 16); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
         return md.digest()

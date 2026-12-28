@@ -28,7 +28,7 @@ internal class OneVideo(private val app: String, private val journal: Journal, p
     @Synchronized
     fun make(dir: File, pieces: List<Piece>, keep: Long, go: () -> Boolean): File {
         // Reste d'un essai interrompu : il prendrait pour toujours la place qu'il faut à celui-ci.
-        fun clean() = dir.listFiles { f -> f.name.endsWith(".mp4.part") }.orEmpty().forEach { it.delete() }
+        fun clean() = parts(dir).forEach { it.delete() }
         clean()
         val note = File(dir, NOTE)
         val (falls, underway) = read(note)
@@ -55,10 +55,12 @@ internal class OneVideo(private val app: String, private val journal: Journal, p
 
     fun why(dir: File, pieces: List<Piece>, keep: Long) = when {
         read(File(dir, NOTE)).first >= MOST_FALLS -> Unfinished.TOO_LONG
-        dir.usableSpace < size(pieces) + keep -> Unfinished.ROOM
+        // Ce qui est déjà écrit pendant l'assemblage n'est pas de la place qui manque.
+        dir.usableSpace + parts(dir).sumOf { it.length() } < size(pieces) + keep -> Unfinished.ROOM
         else -> Unfinished.SOON
     }
 
+    private fun parts(dir: File) = dir.listFiles { f -> f.name.endsWith(".mp4.part") }.orEmpty()
     private fun size(pieces: List<Piece>) = pieces.sumOf { it.file.length() }
 
     /** Plantages déjà comptés avec cette version, et si le dernier essai n'a jamais fini. */

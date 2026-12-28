@@ -30,7 +30,7 @@ Temoin/test-connexion.txt                       l'essai du bouton « Vérifier �
 | Demande | Réponses utiles |
 |---|---|
 | `MKCOL dossier/` | 201 créé ; 405 existe déjà ; 409 le dossier parent manque |
-| `PUT fichier`, avec sa taille | **201 ou 204 : gardé et écrit sur le disque**, la seule preuve d'arrivée ; 409 le dossier manque ; 400 liste mal formée ou coupée ; 401 mot de passe refusé ; 403 nom refusé ; 507 disque plein |
+| `PUT fichier`, avec sa taille | **201 ou 204 : gardé et écrit sur le disque**, la seule preuve d'arrivée ; 409 le dossier manque ; 204 sans rien garder pour une liste plus courte que celle déjà là, depuis la 1.5.1 ; 400 liste mal formée ou coupée ; 401 mot de passe refusé ; 403 nom refusé ; 507 disque plein |
 | `HEAD /` | 200 ; en-tête `X-Temoin-Disque: plein` s'il ne reste plus de place ; 503 si le dossier de réception a disparu (disque débranché), depuis la 1.5.1 |
 
 Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : le fichier reste à envoyer.
@@ -76,7 +76,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 ## 8. Supprimer (logiciel d'ordinateur 1.4.0 et suivants)
 Un ancien logiciel ne connaît pas ces demandes : rien ne casse, le téléphone n'apprend simplement rien.
 
-- **« Cette vidéo est-elle toujours là ? »** `HEAD Temoin/<prise>/` → en-tête `X-Temoin-Prise: gardee` ou `absente`. Sans en-tête : inconnu, rien ne change. Demandé à l'ouverture de Témoin seulement, et seulement pour les vidéos encore sur le téléphone et arrivées sur **cet** ordinateur. Un téléphone volé n'apprend donc rien sur les autres : leur nom finit par 8 caractères tirés au sort.
+- **« Cette vidéo est-elle toujours là ? »** `HEAD Temoin/<prise>/` → en-tête `X-Temoin-Prise: gardee` ou `absente`. Sans en-tête : inconnu, rien ne change. Depuis la 1.5.1, une prise restée dans un ancien dossier de réception est « gardee », et « absente » si tout le dossier a été vidé. Demandé à l'ouverture de Témoin seulement, et seulement pour les vidéos encore sur le téléphone et arrivées sur **cet** ordinateur. Un téléphone volé n'apprend donc rien sur les autres : leur nom finit par 8 caractères tirés au sort.
 - **« Je ne l'ai plus. »** `PUT Temoin/<prise>/retiree-du-telephone.txt`. L'ordinateur avertit alors que sa copie est la seule connue. Menti par un voleur, cela ne fait que renforcer un avertissement. Rien n'est effacé à distance, jamais.
 - **« Renvoyer. »** Les morceaux n'existent plus : la liste finie, avec `complete` (`file`, `bytes`, `durationMs`, `sha256`), puis `Temoin/<prise>/<prise>.mp4`. Accepté seulement si l'ordinateur n'a aucun morceau de cette prise.
 - Dossier d'une prise recréé alors que des morceaux avaient été confirmés : ces confirmations ne valent plus rien, tout repart. Le téléphone pose donc la question « toujours là ? » **avant** de créer le dossier d'une prise : après, une coupure ferait passer pour entière une vidéo sans son début.

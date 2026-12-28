@@ -49,13 +49,18 @@ internal class Shipment(
                 yieldAll(heavy(pieces) { false })
                 return@sequence
             }
+            // Rien d'autre avant que l'ordinateur ne connaisse la haute qualité : coupé juste après, il ferait sa vidéo
+            // de la copie légère sans rien savoir de l'autre, et s'en méfierait. Refusée, elle ne retient personne.
+            if (light.list.pieces().isNotEmpty() && !high.known()) {
+                val first = high.announcement()?.let { listParcel(high, it, open = true) } ?: return@sequence
+                yield(first)
+                if (!aside.unwanted(first.path)) return@sequence
+            }
             val follows = allowed == Allowed.ALL && pieces.take(FOLLOWS + 1).count() <= FOLLOWS
             if (!list.finished) high.dueList()?.let { yield(listParcel(high, it)) }
             // Prise finie sans réseau : annoncer la haute qualité avant la copie légère, sans dire qu'elle est finie.
             // Sinon l'ordinateur ne saurait plus, à son arrivée, qu'elle vient bien de la même prise.
-            if (list.finished && light.waits(dir)) high.announcement()?.let {
-                yield(parcel(high.listPath, Content.of(list.bytes(open = true)), it))
-            }
+            if (list.finished && light.waits(dir)) high.announcement()?.let { yield(listParcel(high, it, open = true)) }
             if (follows) yieldAll(heavy(pieces) { false })
             light.dueList()?.let { yield(listParcel(light, it)) }
             for ((_, f) in light.unsent(dir)) if (f.exists()) yield(parcel(light.path(f.name), Content.of(f)))
@@ -99,7 +104,8 @@ internal class Shipment(
         path: String, content: Content, receipt: String = path, heavy: Boolean = false, whole: Boolean = false,
     ) = Parcel(dir.name, path, "${Computer.ROOT}/${dir.name}/$path", content, receipt, heavy, whole)
 
-    private fun listParcel(t: Track, receipt: String) = parcel(t.listPath, Content.of(t.list.bytes()), receipt)
+    private fun listParcel(t: Track, receipt: String, open: Boolean = false) =
+        parcel(t.listPath, Content.of(t.list.bytes(open)), receipt)
 
     fun kept(p: Parcel) {
         receipts.add(p.receipt)
@@ -167,6 +173,9 @@ internal class Track(
         val n = list.pieces().size
         return open(n).takeIf { !receipts.has(it) && !receipts.has(receipt(n)) }
     }
+
+    /** L'ordinateur a-t-il déjà reçu cette liste, même plus courte ? */
+    fun known() = receipts.hasAny("$listPath ")
 
     /** Reste-t-il quelque chose de cette vidéo à envoyer ? */
     fun waits(take: File) = dueList() != null || unsent(take).any { it.second.exists() }

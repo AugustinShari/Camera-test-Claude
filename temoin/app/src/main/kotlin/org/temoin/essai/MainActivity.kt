@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,14 +108,25 @@ class MainActivity : CameraWindow() {
         }
     }
 
-    val quickActions by lazy {
-        QuickActions(
-            tile = if (Build.VERSION.SDK_INT >= 33) app.quick::askTile else null,
-            icon = app.quick::icon,
-            phone = { startActivity(Intent(Settings.ACTION_SETTINGS)) },
-            samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
-        )
+    private val leave = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+
+    /** Android retire la caméra à une application restée des mois sans être ouverte : le jour venu, rien ne filme. */
+    val forgettable get() = !packageManager.isAutoRevokeWhitelisted
+
+    fun stayAwake() = try {
+        leave.launch(IntentCompat.createManageUnusedAppRestrictionsIntent(this, packageName))
+    } catch (e: RuntimeException) { // réglage absent de ce téléphone
+        app.diagnostics.note("bouton rapide", "réglage des applications inutilisées introuvable", e)
+        openSettings()
     }
+
+    fun quickActions(awake: (() -> Unit)?) = QuickActions(
+        tile = if (Build.VERSION.SDK_INT >= 33) app.quick::askTile else null,
+        icon = app.quick::icon,
+        phone = { startActivity(Intent(Settings.ACTION_SETTINGS)) },
+        samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+        awake = awake,
+    )
 
     fun openTailscale() = try {
         startActivity(app.sending.tailscale.open())

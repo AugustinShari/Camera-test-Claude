@@ -568,7 +568,7 @@ class SeizedPhoneTest {
         dir.deleteRecursively(); asm.process(s); for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
         send("faux", 1..6); assertEquals(201, put(manifest(hd(1..6, "faux"), end = true)))
         repeat(2) { val x = look(); assertEquals(listOf("$s.mp4", "$s - arrivee ensuite.mp4"), x.videos.map { it.name }); assertEquals(genuine(1..5), from(x.videos[0])); assertTrue(x.detail, "sans contenir cette vidéo" in x.detail) }
-        val report = Verifier(null).verify(dir); assertFalse("le rapport ne vaut pas pour elle", report.ok); assertTrue(report.lines.any { "qui ne sont plus dans ce dossier" in it.detail })
+        val report = Verifier(null).verify(dir); assertFalse("le rapport ne vaut pas pour elle", report.ok); assertTrue(report.lines.any { "n'en disent rien" in it.detail })
     }
 
     /** En Wi-Fi : la haute qualité était arrivée. Une fausse copie légère, complète, la faisait disparaître. */
@@ -658,23 +658,30 @@ class SeizedPhoneTest {
         send("vrai", 1..5); look(); assertEquals(mapOf(".mp4" to genuine(1..5)), shown())
     }
 
-    /** Vidéo interrompue faite par la version 1.5.0, dossier d'origine effacé pour faire de la place : un téléphone pris le recrée, et la vraie disparaissait. */
-    @Test fun aVideoMadeByTheVersionBeforeIsProtectedToo() {
-        send("vrai", 1..4); announce(1..4); look(); oldRecord(); asm.process(s); dir.deleteRecursively(); asm.process(s)
-        for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/")); fakes(1..6); announce(IntRange.EMPTY, 1..6); look()
-        assertEquals(mapOf(".mp4" to genuine(1..4), " - arrivee ensuite.mp4" to (1..6).map { "faux$it" }), shown())
+    /**
+     * Vidéo faite par la version 1.5.0, dossier d'origine effacé pour faire de la place, avant ou après la mise à jour : un téléphone pris le recrée, et la vraie
+     * disparaissait. Son contenu n'est noté nulle part : elle n'est jamais remplacée, quoi qu'il arrive et combien de fois que ce soit.
+     */
+    @Test fun aVideoMadeByTheVersionBeforeIsNeverReplaced() {
+        for (first in listOf(true, false)) for (end in listOf(true, false)) {
+            asm = Assembler({ r.folder }, { logs += it }, clock = { System.currentTimeMillis() + ahead }); dir.deleteRecursively(); File(r.folder, "Videos").deleteRecursively(); for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
+            send("vrai", 1..4); announce(1..4, end = end); look(); oldRecord(); if (first) asm.process(s); dir.deleteRecursively()
+            for (d in listOf("/$s", "/$s/morceaux")) assertEquals(201, call("MKCOL", "/Temoin$d/")); fakes(1..6); announce(IntRange.EMPTY, 1..6, end)
+            repeat(3) { look() }; fakes(7..7); repeat(2) { look() }; assertEquals("$first $end", genuine(1..4), shown()[".mp4"])
+        }
     }
 
-    /** La même, sans même un premier passage de la nouvelle version avant l'attaque. */
+    /** La même, prise prolongée par de faux morceaux dans un dossier intact. */
     @Test fun aVideoOfUnknownContentIsNeverReplaced() {
         send("vrai", 1..4); announce(1..4); look(); oldRecord(); announce(1..4, 5..9); fakes(5..9); look()
-        assertTrue(shown().toString(), shown().values.any { it == genuine(1..4) })
+        assertEquals(genuine(1..4), shown()[".mp4"])
     }
 
-    /** Prise faite dans la rue par la version 1.5.0 ; sa haute qualité arrive après la mise à jour : une seule vidéo. */
-    @Test fun aLightCopyMadeByTheVersionBeforeIsStillReplaced() {
+    /** Prise faite dans la rue par la version 1.5.0 ; sa haute qualité arrive après la mise à jour : deux vidéos, rien de perdu, et rien n'est dit suspect. */
+    @Test fun aLightCopyMadeByTheVersionBeforeStaysBesideTheVideo() {
         announce(1..5); small(1..5, end = true); send("leger", 1..5); announce(1..5, end = true); assertEquals(Assembler.State.LIGHT, look().state); oldRecord()
-        assertEquals(Assembler.State.LIGHT, asm.process(s)!!.state); send("vrai", 1..5); look(); assertEquals(mapOf(".mp4" to genuine(1..5)), shown())
+        send("vrai", 1..5); val x = look(); assertEquals(mapOf(".mp4" to (1..5).map { "leger$it" }, " - arrivee ensuite.mp4" to genuine(1..5)), shown())
+        assertEquals(Assembler.State.COMPLETE, x.state); assertFalse(x.detail, "prudence" in x.detail || "Attention" in x.detail); assertTrue(x.detail, "version précédente du logiciel" in x.detail)
     }
 
     /** Copie légère rangée à côté : la liste prolongée par le voleur ne devient pas « ce qui était annoncé avant ». */
@@ -712,5 +719,42 @@ class SeizedPhoneTest {
         val bin = ArrayList<String>(); assertEquals(null, asm.delete(s) { bin += it.name; it.deleteRecursively() }); assertEquals(emptyList<String>(), videos); assertEquals(3, bin.size)
         for (d in listOf("/$s", "/$s/morceaux", "/$s/version-legere")) assertEquals(201, call("MKCOL", "/Temoin$d/"))
         start(); send("vrai", 4..5); look(); assertEquals(2, videos.size); asm.remove = { it.delete() }; look(); assertEquals(listOf("$s.mp4"), videos)
+    }
+
+    // ------------------------------------------------------------------ troisième relecture de sécurité
+
+    /** Il suffisait d'annoncer la fin pour qu'une fausse copie légère, plus longue, prenne le nom de la vraie vidéo. */
+    @Test fun announcingTheEndDoesNotGiveTheMainName() {
+        send("vrai", 1..5); announce(1..5); look(); fakes(1..12, "version-legere"); assertEquals(201, put(light("faux", 1..12), "version-legere/manifest.json")); look()
+        announce(1..5, end = true); look(); assertEquals(genuine(1..5), shown()[".mp4"])
+    }
+
+    /** Supprimée par erreur, puis remise à sa place par la personne : c'est la même, pas une seconde. */
+    @Test fun aVideoPutBackIsNotADouble() {
+        send("vrai", 1..5); announce(1..5, end = true); look(); val t = Trash({ r.folder }); assertEquals(null, asm.delete(s) { t.take(it, bin = false) }); assertEquals(emptyList<String>(), videos)
+        for ((n, to) in listOf(s to "Temoin", "$s.mp4" to "Videos")) assertTrue(File(t.folder, n).renameTo(File(r.folder, "$to/$n")))
+        look(); assertEquals(listOf("$s.mp4"), videos); assertEquals(null, asm.delete(s) { t.take(it, bin = false) }); assertEquals(emptyList<String>(), videos)
+    }
+
+    /** « Renvoyer » vers un ordinateur qui n'avait que le début : la vidéo entière, qui peut aussi venir d'un voleur, reste avec les morceaux ; la carte le dit. */
+    @Test fun aWholeVideoSentLaterIsMentioned() {
+        send("vrai", 1..2); announce(1..2); look(); val whole = File(cfg, "entiere.mp4"); Mp4Join.join((1..5).map { Mp4Join.Piece(File(media, "vrai/${name(it)}")) }, whole); val b = whole.readBytes()
+        assertEquals(204, put(extend(1..5, IntRange.EMPTY, end = true).put("complete", JSONArray().put(JSONObject().put("file", "$s.mp4").put("bytes", b.size).put("sha256", hex(sha(b)))))))
+        assertEquals(201, call("PUT", "/Temoin/$s/$s.mp4", b)); val x = look(); assertEquals(mapOf(".mp4" to genuine(1..2)), shown()); assertTrue(x.detail, "vidéo entière est arrivée ensuite" in x.detail)
+        val stamp = File(r.folder, "Videos/$s.mp4").lastModified(); look(); assertEquals("pas refaite sans fin", stamp, File(r.folder, "Videos/$s.mp4").lastModified())
+    }
+
+    /** Fin déjà reçue, réponse perdue, puis la même liste sans sa fin : ni contenu « différent », ni fichier à part. */
+    @Test fun aShorterListIsNotSuspicious() {
+        send("vrai", 1..5); announce(1..5, end = true); announce(1..3); announce(1..5); assertEquals(setOf("manifest.json", "morceaux", "version-legere", Receiver.JOURNAL), dir.list()!!.toSet())
+        assertTrue(Verifier(null).verify(dir).ok); assertEquals("une liste qui contredit reste à part", 201, put(extend(1..2, 3..3)))
+    }
+
+    /** Tout effacé à la main pour faire de la place : le téléphone doit l'apprendre, sinon il supprimerait la dernière copie. Ailleurs, dans l'ancien dossier, elle est toujours là. */
+    @Test fun thePhoneLearnsWhereItsVideosReallyAre() {
+        fun said() = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}/Temoin/$s/").header("Authorization", auth).head().build()).execute().use { it.header("X-Temoin-Prise") }
+        val old = r.folder; assertEquals("gardee", said()); r.folder = File(cfg, "grand-disque").apply { mkdirs() }; assertEquals("dans l'ancien dossier", "gardee", said()); assertEquals(emptyList<String>(), r.takesHere())
+        r.folder = old; assertEquals("gardee", said()); File(old, "Temoin").deleteRecursively(); assertEquals("absente", said()); assertEquals(emptyList<String>(), r.takesHere())
+        old.renameTo(File(cfg, "debranche")); assertEquals("disque débranché : on ne sait pas", null, said()); assertEquals(null, r.takesHere())
     }
 }

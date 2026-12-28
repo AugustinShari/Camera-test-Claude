@@ -113,6 +113,7 @@ class ScreensTest(private val sense: String, private val size: String) {
         show(name) { QuickScreen(quick, QuickActions(tile = {}, samsung = samsung), {}) }
     @Test fun quickNone() = quick("16-rapide-aucun", Quick(), true)
     @Test fun quickBoth() = quick("16-rapide-samsung", Quick(tile = true, icon = true), true)
+    @Test fun quickAwake() = show("16-rapide-pret") { QuickScreen(Quick(tile = true), QuickActions(awake = {}), {}) }
     @Test fun quickOther() = quick("16-rapide-autre", Quick(icon = true), false)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
         Shelter(Link.GOOD, take = "a", light = setOf("a")))

@@ -48,18 +48,22 @@ fun main(args: Array<String>) {
         var visible by remember { mutableStateOf(true) }
         val tray = androidx.compose.ui.window.rememberTrayState()
         LaunchedEffect(Unit) { app.start() }
-        LaunchedEffect(Unit) { while (true) { if (withContext(Dispatchers.IO) { only.called() }) visible = true; kotlinx.coroutines.delay(1000) } }
+        val place = rememberWindowState(width = 940.dp, height = 760.dp); var shown by remember { mutableIntStateOf(0) }
+        /** Fermée, réduite ou cachée derrière une autre : la fenêtre revient devant. */
+        val show: () -> Unit = { visible = true; place.isMinimized = false; shown++ }
+        LaunchedEffect(Unit) { while (true) { if (withContext(Dispatchers.IO) { only.called() }) show(); kotlinx.coroutines.delay(1000) } }
         val quit = { app.stop(); exitApplication() }
         val canHide = androidx.compose.ui.window.isTraySupported
-        if (canHide) Tray(icon = Dot, state = tray, tooltip = "Témoin", onAction = { visible = true }, menu = {
-            Item("Ouvrir Témoin", onClick = { visible = true }); Item("Quitter (arrête la réception)", onClick = quit)
+        if (canHide) Tray(icon = Dot, state = tray, tooltip = "Témoin", onAction = show, menu = {
+            Item("Ouvrir Témoin", onClick = show); Item("Quitter (arrête la réception)", onClick = quit)
         })
         Window(onCloseRequest = {
             if (canHide && app.receiver.running) {
                 visible = false
                 tray.sendNotification(androidx.compose.ui.window.Notification("Témoin continue de recevoir", "Les vidéos arrivent en arrière-plan. Pour arrêter : clic droit sur le point rouge, puis Quitter."))
             } else quit()
-        }, visible = visible, title = "Témoin – ordinateur", icon = Dot, state = rememberWindowState(width = 940.dp, height = 760.dp)) {
+        }, visible = visible, title = "Témoin – ordinateur", icon = Dot, state = place) {
+            LaunchedEffect(shown) { if (shown > 0) window.toFront() }
             MaterialTheme(colorScheme = darkColorScheme(primary = Rec, onPrimary = Color.White)) {
                 Surface(Modifier.fillMaxSize()) { App(app) }
             }
@@ -247,7 +251,7 @@ internal fun ReceiveTab(app: AppState) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Relier un téléphone", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text("1. Ouvrez Témoin sur le téléphone.\n2. Assistant › Mon ordinateur › Scanner le QR code.\n3. Visez ce code : c'est tout.")
+                Text("1. Ouvrez Témoin sur le téléphone.\n2. Touchez Réglages, puis « Relier mon ordinateur ».\n3. Visez ce code : c'est tout.")
                 Text("Ce code contient le mot de passe de réception : ne le montrez qu'à vos téléphones.", fontSize = 12.sp)
             }
         } }

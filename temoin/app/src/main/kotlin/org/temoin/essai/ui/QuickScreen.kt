@@ -23,12 +23,16 @@ import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
 import org.temoin.essai.quick.Quick
 
-/** [tile] null : ce téléphone ne sait pas le proposer. [samsung] : dire le chemin exact de ses réglages. */
+/**
+ * [tile] null : ce téléphone ne sait pas le proposer. [samsung] : dire le chemin exact de ses réglages. [awake] :
+ * ouvre le réglage qui garde ses autorisations à une application jamais ouverte ; null si c'est fait.
+ */
 class QuickActions(
     val tile: (() -> Unit)? = null,
     val icon: (Boolean) -> Unit = {},
     val phone: () -> Unit = {},
     val samsung: Boolean = false,
+    val awake: (() -> Unit)? = null,
 )
 
 /** « Bouton rapide » : filmer en un geste, par le volet rapide ou par une touche du téléphone. */
@@ -38,6 +42,13 @@ fun QuickScreen(quick: Quick, actions: QuickActions, onBack: () -> Unit) = Colum
 ) {
     val wide = Modifier.fillMaxWidth()
     ScreenTitle(stringResource(R.string.quick), onBack)
+    actions.awake?.let {
+        Panel {
+            Title(R.string.quick_awake)
+            Text(stringResource(R.string.quick_awake_text), fontSize = 16.sp)
+            SecondButton(stringResource(R.string.quick_awake_open), wide, it)
+        }
+    }
     Panel {
         Title(R.string.quick_tile)
         if (quick.tile) Ready(R.string.quick_tile_ready)

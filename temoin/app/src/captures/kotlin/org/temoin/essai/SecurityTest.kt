@@ -1,12 +1,11 @@
 package org.temoin.essai
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
-import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
@@ -104,16 +103,23 @@ class SecurityTest {
         val window = open("SETTINGS").get()
         app.sending.unlink()
         val lock: ShadowBiometricManager = Shadow.extract(app.getSystemService(BiometricManager::class.java))
-        lock.setCanAuthenticate(false)
+        val phone = shadowOf(app.getSystemService(KeyguardManager::class.java))
+        phone.setIsDeviceSecure(false)
         window.link(code('A'))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("sans verrouillage, rien à demander", app.sending.linked)
-        app.sending.unlink()
-        lock.setCanAuthenticate(true)
-        lock.setAuthenticatorType(BIOMETRIC_STRONG or DEVICE_CREDENTIAL)
-        window.link(code('A'))
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse("l'empreinte n'a pas été donnée", app.sending.linked)
+        phone.setIsDeviceSecure(true)
+        for (ready in listOf(true, false)) { // faux : lecteur bloqué après cinq mauvais doigts
+            lock.setCanAuthenticate(ready)
+            app.sending.link(code('A'))
+            window.unlink()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("retirer attend l'empreinte, lecteur prêt : $ready", app.sending.linked)
+            app.sending.unlink()
+            window.link(code('A'))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("relier attend l'empreinte, lecteur prêt : $ready", app.sending.linked)
+        }
     }
 
     /** La question restait en mémoire, et prenait plus tard la place d'un autre écran. */

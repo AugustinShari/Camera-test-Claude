@@ -1,7 +1,7 @@
 package org.temoin.essai
 
 import android.app.Activity
-import android.hardware.biometrics.BiometricManager
+import android.app.KeyguardManager
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
@@ -15,8 +15,9 @@ class Owner(private val activity: Activity) {
     private val ways = Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL
 
     suspend fun prove(title: String): Proof {
-        val manager = activity.getSystemService(BiometricManager::class.java)
-        if (manager.canAuthenticate(ways) != BiometricManager.BIOMETRIC_SUCCESS) return Proof.NO_LOCK
+        // Seulement s'il n'y a vraiment ni code ni empreinte. Lecteur bloqué après cinq mauvais doigts, protection
+        // contre le vol : Android dit aussi « impossible », et n'importe qui passerait. On demande, et il refusera.
+        if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) return Proof.NO_LOCK
         return suspendCancellableCoroutine { waiting ->
             val signal = CancellationSignal()
             waiting.invokeOnCancellation { signal.cancel() }
