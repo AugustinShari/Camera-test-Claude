@@ -7,6 +7,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Looper
 import android.os.Vibrator
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,6 +25,7 @@ import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.temoin.capture.Facing
 import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.quick.QuickButtons
+import org.temoin.essai.take.TakeController
 import org.temoin.essai.take.TakeState
 import java.time.Duration
 
@@ -47,6 +49,14 @@ class QuickActivityTest {
     private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun open(intent: Intent) = Robolectric.buildActivity(QuickActivity::class.java, intent).setup()
     private val buzz get() = shadowOf(app.getSystemService(Vibrator::class.java)).milliseconds
+
+    /** Impose l'état d'une prise, que seule une vraie caméra ferait avancer. */
+    @Suppress("UNCHECKED_CAST")
+    private fun impose(state: TakeState) {
+        val flow = TakeController::class.java.getDeclaredField("flow").apply { isAccessible = true }
+        (flow.get(app.takes) as MutableStateFlow<TakeState>).value = state
+        later(50)
+    }
 
     /** Relecture du 28/12/2026 : au repos, la fenêtre se fermait d'elle-même avant de filmer, sans rien dire. */
     @Test fun theWindowStaysAndFilms() {
@@ -88,6 +98,39 @@ class QuickActivityTest {
         assertTrue("la fenêtre rapide s'efface", window.isFinishing)
         assertEquals(MainActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
         assertFalse(app.takes.quick)
+    }
+
+    @Test fun touchingItDuringATakeOfTemoinSaysItIsFilming() {
+        app.takes.ask(checkNotNull(app.takes.camera(Facing.BACK)), 0)
+        impose(TakeState.Recording(0))
+        open(QuickActivity.film(app))
+        assertEquals("vibration courte", 150, buzz)
+        assertFalse(app.takes.quick)
+    }
+
+    @Test fun twoTouchesWhileThePreviousVideoEndsMakeOneTake() {
+        impose(TakeState.Finishing())
+        val window = open(QuickActivity.film(app))
+        window.newIntent(QuickActivity.film(app))
+        later(1_000)
+        assertEquals("elle attend", TakeState.Finishing(), app.takes.state.value)
+        impose(TakeState.Done("prise"))
+        later(1_000)
+        assertTrue("${app.takes.state.value}", app.takes.state.value is TakeState.Starting)
+        impose(TakeState.Recording(0))
+        later(10_000)
+        assertEquals("ça filme : pas de vibration longue", 150, buzz)
+        assertEquals("une prise", 1, started)
+    }
+
+    /** Une heure de vidéo met plus de cinq secondes à s'assembler. */
+    @Test fun aLongEndDoesNotLoseTheTouch() {
+        impose(TakeState.Finishing())
+        open(QuickActivity.film(app))
+        later(20_000)
+        impose(TakeState.Done("prise"))
+        later(1_000)
+        assertTrue("${app.takes.state.value}", app.takes.state.value is TakeState.Starting)
     }
 
     @Test fun screenOffWhenIdleGivesTheLockScreenBack() {

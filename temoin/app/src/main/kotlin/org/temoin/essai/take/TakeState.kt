@@ -15,7 +15,8 @@ sealed interface TakeState {
     data class Done(val take: String, val storageFull: Boolean = false) : TakeState
     data class Failed(val why: Failure) : TakeState
 
-    val busy get() = this is Starting || this is Recording || this is Finishing
+    val filming get() = this is Starting || this is Recording
+    val busy get() = filming || this is Finishing
 }
 
 sealed interface TakeEvent {

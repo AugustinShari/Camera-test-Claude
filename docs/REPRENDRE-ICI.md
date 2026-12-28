@@ -15,7 +15,7 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 - [x] Écrit le 28/12/2026 : `QuickActivity` (fenêtre par-dessus l'écran verrouillé), `QuickTile`, `QuickButtons` (icône « Filmer »), `Buzz`, `QuickScreen`, `CameraWindow` (commun aux deux fenêtres).
 - [x] Relecture par deux agents, sécurité et fiabilité (28/12/2026) : onze défauts démontrés, dont un présent depuis l'étape 1 (mis en liste d'attente). Les autres sont corrigés. Les plus graves : la fenêtre rapide se fermait avant de filmer ; téléphone verrouillé, la tuile laissait arrêter une prise lancée dans Témoin ; un appui pendant la fin de la vidéo précédente était perdu.
 - [ ] Essais sur Android 11 et 17 virtuels : `rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`. Seul : tâche « Nouvelle application », entrée `seul` = `rapide`.
-- [ ] Essais longs.
+- [ ] Essais longs. Vérification des corrections par un troisième agent (28/12/2026) : quatre petits défauts autour d'un appui fait juste après un arrêt, corrigés ; aucun chemin trouvé contre S2 et S5.
 - [ ] Version « étape 5, essai 1 » (`versionCode` 9) : **demander l'accord**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
 
 Ce que seul le Galaxy dira :

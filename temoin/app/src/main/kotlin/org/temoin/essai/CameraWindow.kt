@@ -44,11 +44,10 @@ abstract class CameraWindow : ComponentActivity() {
 
     /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */
     private fun holdScreen(state: TakeState) {
-        val filming = state is TakeState.Starting || state is TakeState.Recording
-        if (filming == held) return
-        held = filming
+        if (state.filming == held) return
+        held = state.filming
         // Le sens est nommé : « verrouillé » suivrait l'écran de verrouillage, toujours droit (vu en vrai, 24/12/2026).
-        requestedOrientation = if (!filming) ActivityInfo.SCREEN_ORIENTATION_SENSOR else when (turns()) {
+        requestedOrientation = if (!held) ActivityInfo.SCREEN_ORIENTATION_SENSOR else when (turns()) {
             Surface.ROTATION_90 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             Surface.ROTATION_180 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT
             Surface.ROTATION_270 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE

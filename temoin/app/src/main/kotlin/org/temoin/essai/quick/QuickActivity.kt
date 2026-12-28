@@ -68,11 +68,12 @@ class QuickActivity : CameraWindow() {
         val by = if (byIcon) "icône ouverte par $caller" else "tuile ou notification"
         val state = app.takes.state.value
         app.diagnostics.note("départ rapide", "$by, téléphone verrouillé : ${guard.isKeyguardLocked} : $what, $state")
-        val filming = state is TakeState.Starting || state is TakeState.Recording
+        if (pending) return // déjà demandée, elle va partir
+        if (what == Opening.FILM && state is TakeState.Recording) buzz.started() // ça filme déjà
         when {
             // Lancée dans Témoin : pour la voir et l'arrêter, il faut déverrouiller (S2).
-            filming && !app.takes.quick -> open(Place.FILM)
-            filming -> if (what == Opening.FILM && state is TakeState.Recording) buzz.started()
+            state.filming && !app.takes.quick -> open(Place.FILM)
+            state.filming -> Unit
             what == Opening.FILM && !allowed() -> { // jamais ouvert, ou autorisation retirée
                 buzz.failed()
                 unlockTo(Place.FILM)
@@ -94,17 +95,18 @@ class QuickActivity : CameraWindow() {
         pending = true
         val asked = askedAt()
         lifecycleScope.launch {
+            // La fin de la vidéo précédente, longue à assembler si elle a duré une heure.
+            withTimeoutOrNull(60_000) { app.takes.state.first { !it.busy } }
             // Android refuse la caméra à une fenêtre pas encore visible. Écran éteint entre-temps : on n'attend pas,
             // sinon la prise partirait à l'allumage suivant, peut-être des heures plus tard.
-            val gone = withTimeoutOrNull(5_000) {
-                app.takes.state.first { !it.busy } // la fin de la vidéo précédente
+            val gone = app.takes.state.value.busy || withTimeoutOrNull(5_000) {
                 lifecycle.withStarted { } // avant, le téléphone ne dit pas comment il est tenu
                 tilt.settle() // sinon une vidéo filmée couché partirait droite
                 lifecycle.withResumed { app.takes.ask(camera, tilt.degrees(turns()), asked, quick = true) }
             } == null
             pending = false
             if (!gone) return@launch
-            app.diagnostics.note("départ rapide", "abandonné, l'écran n'est pas venu")
+            app.diagnostics.note("départ rapide", "abandonné : ${app.takes.state.value}, ${lifecycle.currentState}")
             buzz.failed()
             leaveIfIdle()
         }
