@@ -70,7 +70,8 @@ class Assembler(
     /** Clés déjà essayées sur une prise dont des morceaux restent fermés : une clé nouvelle la fait refaire. */
     private val tried = ConcurrentHashMap<String, List<Age.Identity>>()
     private val known = ConcurrentHashMap<String, Recording>()
-    val recordings: List<Recording> get() = known.values.sortedByDescending { it.name }
+    /** Celles du dossier de réception choisi : la vidéo d'une prise restée dans un ancien dossier n'est pas ici, « Supprimer » la manquerait. */
+    val recordings: List<Recording> get() = root.let { here -> known.values.filter { it.dir.parentFile == here } }.sortedByDescending { it.name }
 
     // ------------------------------------------------------------------ travail de fond
 
@@ -97,13 +98,15 @@ class Assembler(
     /** Prévenir le téléphone ne fait jamais échouer une suppression. */
     private fun tell(gone: List<String>) { runCatching { onGone(gone) }.onFailure { log("Téléphone non prévenu (${it.javaClass.simpleName}).") } }
 
-    private var watchedRoot: File? = null
+    private var watchedRoot: File? = null; private var emptySince: Long? = null
     /**
-     * Dossiers supprimés à la main. Autre dossier de réception choisi, ou disque débranché : rien n'est « supprimé », on n'alarme personne.
+     * Dossiers supprimés à la main. Autre dossier de réception choisi, ou disque débranché : rien n'est « supprimé », on n'alarme personne. Tout le dossier
+     * d'un coup : il est peut-être en train d'être déplacé, et le nouveau n'est pas encore choisi ici. Le téléphone ne revient pas sur une annonce : attendre.
      */
     internal fun vanished() {
         val here = root; val same = here == watchedRoot; watchedRoot = here
-        if (!same || !reception().isDirectory) return
+        if (!same || !reception().isDirectory) { emptySince = null; return }
+        if (here.isDirectory) emptySince = null else { val since = emptySince ?: clock().also { emptySince = it }; if (clock() - since < MOVING_MS) return }
         val gone = known.values.filter { !it.dir.isDirectory && it.dir.parentFile == here }.map { it.name }
         if (gone.isEmpty() || !reception().isDirectory) return // disque débranché pendant ce contrôle
         gone.forEach { known.remove(it) }; tell(gone)
@@ -144,7 +147,7 @@ class Assembler(
      * La vidéo d'abord : ouverte dans un lecteur, elle bloque, et rien d'autre n'est touché. [trash] : faux si le système a refusé.
      */
     fun delete(name: String, trash: (File) -> Boolean): String? = synchronized(files) {
-        val r = known[name] ?: return "déjà supprimée"
+        val r = known[name]?.takeIf { it.dir.parentFile == root } ?: return "elle n'est plus dans ce dossier de réception"
         if (!deletable(r)) return "elle est encore en train d'arriver"
         val state = File(stateDir, "$name.json")
         val left = Saved.read(state)?.pending.orEmpty().filter { File(videosDir, it.name).length() == it.size }.map { File(videosDir, it.name) }
@@ -261,13 +264,15 @@ class Assembler(
         if (files.isEmpty()) { known.remove(name); return null }
         val last = files.maxOf { it.lastModified() }
         val received = maxOf(hd.pieces.lastOrNull()?.end ?: 0, light.pieces.lastOrNull()?.end ?: 0) / 1000
-        fun rec(state: State, detail: String, videos: List<File> = emptyList(), durationMs: Long = received) =
-            Recording(name, dir, state, videos, detail, durationMs, hd.pieces.size, last, needsKey = state == State.LOCKED || (Saved.read(File(stateDir, "$name.json"))?.sealed ?: 0) > 0).also { known[name] = it }
-
         // Le fichier complet du téléphone sert pour un dossier copié d'un NAS. Reçu ici, seulement si aucun morceau n'est là : un faux pourrait remplacer ce qui est déjà arrivé.
         // Ne pas chercher à deviner, d'après son absence du journal, qu'il a été copié à la main par le propriétaire : un voleur obtient la même chose
         // en jouant sur les majuscules (Windows, Mac) ou sur l'instant où le journal est lu.
         fun whole(t: Track) = t.whole?.takeIf { !t.complete && (journal.empty || tracks.all { x -> x.pieces.isEmpty() }) }
+        // « Renvoyer » vers un ordinateur qui n'avait qu'un bout de la prise. Un voleur peut en faire autant : elle reste avec les morceaux, mais on le dit.
+        val sentWhole = !hd.complete && whole(hd) == null && File(dir, "$name.mp4").isFile
+        fun rec(state: State, said: String, videos: List<File> = emptyList(), durationMs: Long = received) =
+            Recording(name, dir, state, videos, said + if (sentWhole && state != State.RECEIVING && state != State.WORKING) WHOLE_TEXT else "", durationMs, hd.pieces.size, last, needsKey = state == State.LOCKED || (Saved.read(File(stateDir, "$name.json"))?.sealed ?: 0) > 0).also { known[name] = it }
+
         val hdReady = (hd.complete || whole(hd) != null) && (front.expected == 0 && front.pieces.isEmpty() || front.complete || whole(front) != null)
         val wait = maxOf(idleMs, (slowdown[name] ?: 0) * 10)
         val idle = (clock() - last).let { it >= wait || it < -60_000 } // heure du téléphone ou du PC déréglée : ne pas attendre pour toujours
@@ -320,7 +325,9 @@ class Assembler(
     /** Rien n'est arrivé depuis cette fiche : ce qui a disparu à côté de la vidéo, ou devait encore partir, n'y a plus sa place. */
     private fun tidy(s: Saved): Saved {
         fun there(o: Saved.Out) = File(videosDir, o.name).isFile
-        val out = if (s.outputs.any { it.beside && !there(it) } && there(s.outputs[0])) s.outputs.filter { !it.beside || there(it) } else s.outputs
+        // À côté d'une vidéo dont le contenu est inconnu (version 1.5.0), « arrivee ensuite » est la bonne : disparue, elle doit pouvoir être refaite.
+        val good = s.outputs.firstOrNull()?.uses.isNullOrEmpty() && s.outputs.any { LATER.removeSuffix(".mp4") in it.name && !there(it) }
+        val out = if (!good && s.outputs.any { it.beside && !there(it) } && there(s.outputs[0])) s.outputs.filter { !it.beside || there(it) } else s.outputs
         val left = s.pending.filter { o -> out.none { it.name == o.name } && File(videosDir, o.name).let { it.isFile && it.length() == o.size && !remove(it) } }
         return if (out.size == s.outputs.size && left.size == s.pending.size) s else s.copy(outputs = out, pending = left)
     }
@@ -435,7 +442,7 @@ class Assembler(
                 // Deux définitions d'image ne tiennent pas dans une seule vidéo sans réencoder. Une seule vidéo principale, donc : la version qui montre
                 // le plus de la prise, d'un bout à l'autre. L'autre à côté, si elle existe : rien n'est perdu.
                 val light = allowed.filter { it in more || usable(it, "leger") }
-                if (good.isEmpty()) { join(ready(light), file); return State.PARTIAL }
+                if (good.isEmpty() || light.isEmpty()) { join(ready(good + light), file); return State.PARTIAL } // l'une des deux est illisible
                 // Même quand sa fin est annoncée : un voleur peut le faire à la place du téléphone.
                 val highStays = plan.held.isNotEmpty() && t === hd && holds(good)
                 notes.lightFirst = lightStays || !highStays && lightIsMain(light.sumOf { it.durationUs }, good.sumOf { it.durationUs })
@@ -481,10 +488,11 @@ class Assembler(
             // Ce que la liste de la haute qualité annonçait quand cette copie légère a été faite. Prolongée, elle garde l'annonce d'alors : la suite de la liste
             // peut venir d'un voleur.
             for (m in made) if (m.light) m.announced = saved?.outputs.orEmpty().filter { it.announced != null && !it.uses.isNullOrEmpty() && m.uses.containsAll(it.uses) }.map { it.announced!! }.minByOrNull { it.count } ?: hd.announced()
-            val done = publish(name, made, saved, if (q == State.COMPLETE) hd else null, plan.here)
+            // Rien ne relie un fichier entier aux morceaux de la liste : envoyé seul, il ne prouve pas contenir la copie légère.
+            val done = publish(name, made, saved, if (q == State.COMPLETE && plan.whole == null) hd else null, plan.here)
             // Faite par une version d'avant, qui ne notait pas son contenu : rien de suspect, mais rien ne permet non plus de la remplacer.
             val unknown = done.later != null && saved?.outputs?.first()?.uses.isNullOrEmpty()
-            val sure = if (unknown) detail(state, notes, hd, light, results, done.beside) + " Cette vidéo est dans « ${done.later} ». L'autre a été faite par une version précédente du logiciel : elle est gardée telle quelle."
+            val sure = if (unknown) detail(state, notes, hd, light, results, done.beside) + " Cette vidéo est dans « ${done.later} ». L'autre a été faite par une version précédente du logiciel : elle est gardée telle quelle. Si les deux ne montrent pas la même chose, fiez-vous à « ${done.outputs.first().name} »."
                 else if (done.later == null) detail(state, notes, hd, light, results, done.beside) else saved!!.detail.substringBefore(LATER_TEXT) + LATER_TEXT + " Leur vidéo est à part, dans « ${done.later} » : à regarder avec prudence."
             val kept = saved?.takeIf { done.later != null && !unknown }
             val note = Saved(signature, kept?.state ?: state, sure, kept?.durationMs ?: main, done.outputs, listOf(hd, light, front).map { it.pieces.size }, listOf(hd, light, front).sumOf { it.late.size },
@@ -544,8 +552,6 @@ class Assembler(
             append(if (n.lightFirst) " La vidéo est en version légère, celle qui montre le plus ; les passages arrivés en haute qualité sont à côté, dans « $it »."
                 else " ${n.fromLight} passage(s) manquent en haute qualité ; ils sont dans la version légère, à côté : « $it ».")
         } ?: if (state != State.LIGHT && n.fromLight > 0) append(" Vidéo en version légère : la haute qualité n'est pas arrivée.") else Unit
-        // « Renvoyer » vers un ordinateur qui n'avait qu'un bout de la prise. Un voleur peut en faire autant : elle reste avec les morceaux, mais on le dit.
-        if (hd.whole != null && !hd.complete && hd.pieces.isNotEmpty()) append(" Une vidéo entière est arrivée ensuite du téléphone, sous ce nom : elle est dans le dossier d'origine, « ${Receiver.ROOT} », à regarder avec prudence.")
         // À dire toujours : une vidéo qui saute des secondes sans prévenir ne vaudrait rien comme preuve.
         val holes = outs.filter { it.gaps > 0 && n.late.none { l -> it.file.name == l } }
         if (holes.isNotEmpty()) append(" La vidéo saute ${holes.sumOf { it.gaps }} passage(s), ${span(holes.sumOf { it.gapMs })} en tout : ${if (state == State.COMPLETE) "le téléphone n'a rien filmé à ces moments-là." else "non filmé(s), ou pas arrivé(s)."}")
@@ -693,6 +699,9 @@ class Assembler(
         const val CONTESTED = " - version contestee.mp4"
         /** Arrivé sous le nom d'une prise dont la vidéo était déjà faite, sans la contenir. */
         const val LATER = " - arrivee ensuite.mp4"
+        private const val WHOLE_TEXT = " Une vidéo entière est arrivée ensuite du téléphone, sous ce nom : elle est dans le dossier d'origine, « ${Receiver.ROOT} », à regarder avec prudence."
+        /** Le temps de déplacer le dossier de réception, puis de l'indiquer au logiciel. */
+        private const val MOVING_MS = 600_000L
         private const val LATER_TEXT = " Attention : d'autres morceaux sont arrivés ensuite sous le nom de cette prise, sans contenir cette vidéo ; elle est gardée telle quelle."
         private val SIDES = listOf(HD_ASIDE, LIGHT_ASIDE, CONTESTED, LATER, " - suite non verifiee.mp4").map { it.removeSuffix(".mp4") }
         /** Les deux versions d'une prise ne s'arrêtent pas à l'image près. */

@@ -79,25 +79,32 @@ private object Dot : androidx.compose.ui.graphics.painter.Painter() {
 
 private val CONFIG = File(System.getProperty("user.home"), ".temoin")
 
-internal class AppState(config: File = CONFIG) {
+internal class AppState(config: File = CONFIG, private val retryMs: Long = 15_000) {
     val logs = mutableStateListOf<String>()
     fun log(m: String) = synchronized(logs) { logs.add(0, "${java.time.LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)}  $m"); if (logs.size > 300) logs.removeRange(300, logs.size) }
     val receiver: Receiver = Receiver(config, { assembler.onReceived(it) }, ::log)
     private val notices = Notices(config, ::log, { receiver.takesHere() }).also { receiver.notices = it }
     val assembler: Assembler = Assembler({ receiver.folder }, ::log, onGone = { notices.gone(it) })
 
-    fun startReceiver() = runCatching { receiver.start() }.onFailure {
-        log(if (it is java.net.BindException) "Impossible de démarrer : le port ${receiver.port} est déjà utilisé. Témoin est peut-être déjà ouvert (point rouge près de l'horloge)." else "Impossible de démarrer : ${it.message}")
+    /** Pourquoi rien n'arrive, tant que c'est vrai. */
+    var trouble by mutableStateOf<String?>(null)
+        private set
+    fun startReceiver() = runCatching { receiver.start() }.onSuccess { trouble = null }.onFailure {
+        val why = if (it is java.net.BindException) "Rien ne peut arriver : un ancien Témoin est sans doute encore ouvert. Quittez-le : clic droit sur l'autre point rouge près de l'horloge, puis Quitter. La réception démarrera toute seule."
+            else "Impossible de démarrer : ${it.message}"
+        if (why != trouble) log(why); trouble = why
     }
+    @Volatile private var closed = false
     // Ouvrir le logiciel suffit pour recevoir : la réception démarre toute seule (désactivable).
     fun start() {
-        // Certificat bloqué au démarrage de l'ordinateur (antivirus) : réessayer tout seul, sinon plus rien n'arriverait jusqu'à ce que quelqu'un regarde l'écran.
-        if (receiver.autoStart && startReceiver().exceptionOrNull().let { it != null && it !is java.net.BindException }) kotlin.concurrent.thread(name = "demarrage", isDaemon = true) {
-            for (i in 1..40) { Thread.sleep(15_000); if (receiver.running || startReceiver().isSuccess) break }
+        // Certificat bloqué au démarrage de l'ordinateur (antivirus), ou ancien Témoin encore ouvert pendant une mise à jour : réessayer tout seul,
+        // sinon plus rien n'arriverait jusqu'à ce que quelqu'un regarde l'écran.
+        if (receiver.autoStart && startReceiver().isFailure) kotlin.concurrent.thread(name = "demarrage", isDaemon = true) {
+            while (!closed) { Thread.sleep(retryMs); if (closed || receiver.running || startReceiver().isSuccess) break }
         }
         assembler.start()
     }
-    fun stop() { receiver.stop(); assembler.stop(); notices.close() }
+    fun stop() { closed = true; receiver.stop(); assembler.stop(); notices.close() }
 }
 
 /** QR code noir sur blanc, lisible par la caméra du téléphone. */
@@ -125,6 +132,7 @@ internal fun App(app: AppState) {
         TabRow(selectedTabIndex = current, modifier = Modifier.padding(vertical = 12.dp)) {
             listOf("Mes enregistrements", "Relier un téléphone", "Vérifier et déchiffrer").forEachIndexed { i, t -> Tab(current == i, { tab = i }, text = { Text(t) }) }
         }
+        app.trouble?.let { Text(it, Modifier.padding(bottom = 12.dp), color = Rec, fontWeight = FontWeight.SemiBold) }
         when (current) { 0 -> RecordingsTab(app, recordings); 1 -> ReceiveTab(app); else -> VerifyTab() }
     }
 }
@@ -261,10 +269,8 @@ internal fun ReceiveTab(app: AppState) {
             OutlinedButton(onClick = { chooseFolder(folder)?.let { receiver.folder = it; folder = it } }, enabled = !running) { Text("Dossier : ${folder.path}") }
         }
         var details by remember { mutableStateOf(false) }
-        TextButton(onClick = { details = !details }) { Text(if (details) "Masquer les détails" else "Le téléphone ne peut pas scanner ? Autres options") }
+        TextButton(onClick = { details = !details }) { Text(if (details) "Masquer les détails" else "Autres options") }
         if (details && n != null && qr != null) Card { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Code à copier dans l'app (Assistant › Mon ordinateur › Coller le code) :", fontWeight = FontWeight.SemiBold)
-            SelectionContainer { Text(qr, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
             org.temoin.PairingCode.parse(qr)?.let { Text("Numéro de contrôle : ${it.control}  (le téléphone doit afficher le même)", fontWeight = FontWeight.SemiBold) }
             Text("Adresses : " + n.addresses.joinToString("  ") { it.url + if (it.tailscale) " (Tailscale)" else "" }, fontSize = 13.sp)
             Text("Si le pare-feu demande l'autorisation, acceptez (port ${receiver.port}), y compris pour le réseau Tailscale.", fontSize = 13.sp)

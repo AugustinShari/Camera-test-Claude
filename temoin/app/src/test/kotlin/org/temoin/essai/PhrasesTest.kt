@@ -83,4 +83,12 @@ class PhrasesTest {
         assertEquals(R.string.done_later, phrase(done, going.copy(link = Link.SILENT))!!.text)
         assertEquals(R.string.done, phrase(done, Shelter(null))!!.text)
     }
+
+    /** Micro non autorisé : dit avant de filmer, sauf si l'ordinateur demande un geste. */
+    @Test fun aVideoWithoutSoundIsSaidBefore() {
+        for (link in listOf(null, Link.GOOD, Link.SILENT)) {
+            assertEquals(R.string.before_no_sound, phrase(TakeState.Ready, Shelter(link, mute = true))!!.text)
+        }
+        assertEquals(R.string.before_password, phrase(TakeState.Ready, Shelter(Link.PASSWORD, mute = true))!!.text)
+    }
 }

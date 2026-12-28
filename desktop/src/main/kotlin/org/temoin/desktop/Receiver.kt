@@ -86,8 +86,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
     /** Dossiers de réception d'avant, et quand chacun a été quitté : leurs vidéos sont toujours sur cet ordinateur. */
     private val before get() = props.getProperty("folders-before").orEmpty().lines().mapNotNull { l -> runCatching { LocalDateTime.parse(l.substringBefore('\t')) to File(l.substringAfter('\t')) }.getOrNull() }
     /** Seulement pour une prise plus ancienne que le changement : un vieux disque réseau éteint ferait attendre celle que l'on est en train de filmer. */
-    private fun has(take: String): Boolean {
-        if (File(folder, "$ROOT/$take").isDirectory) return true
+    private fun elsewhere(take: String): Boolean {
         val at = runCatching { LocalDateTime.parse(take.take(19), DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")) }.getOrNull() ?: return false
         return before.any { (left, f) -> at < left && File(f, "$ROOT/$take").isDirectory }
     }
@@ -395,7 +394,7 @@ class Receiver(private val configDir: File, private val onReceived: (File) -> Un
                 // Le téléphone demande des nouvelles : lui dire si c'est la peine d'envoyer.
                 if (folder.usableSpace < SPACE_RESERVE + 32L * 1024 * 1024) ex.responseHeaders.add("X-Temoin-Disque", "plein")
                 // « Cette prise est-elle toujours là ? » Son nom se termine par un tirage au sort : qui ne l'a pas filmée ne peut pas le demander.
-                if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION)) ex.responseHeaders.add("X-Temoin-Prise", if (has(rel[1])) "gardee" else "absente")
+                if (rel.size == 2 && rel[0] == ROOT && rel[1].matches(SESSION)) ex.responseHeaders.add("X-Temoin-Prise", if (f.isDirectory) "gardee" else if (elsewhere(rel[1])) "ailleurs" else "absente")
                 notices?.let { ex.responseHeaders.add("X-Temoin-Avis", it.key) }
                 ex.responseHeaders.add("DAV", "1"); ex.sendResponseHeaders(200, -1)
             }

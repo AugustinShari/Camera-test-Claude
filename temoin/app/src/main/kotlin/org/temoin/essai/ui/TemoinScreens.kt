@@ -114,7 +114,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
         videos = onVideos,
         settings = onSettings,
     )
-    FilmScreen(state, shelter, camera?.facing ?: facing, cameras.map { it.facing }, actions) {
+    FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
 }

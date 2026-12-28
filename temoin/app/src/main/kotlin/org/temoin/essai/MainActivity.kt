@@ -44,6 +44,7 @@ class MainActivity : CameraWindow() {
         cameraRefused = answers[Manifest.permission.CAMERA] == false &&
             !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
         cameraAllowed = allowed()
+        mute = !microphoneAllowed()
     }
 
     /** Écran demandé par la fenêtre rapide, une fois le téléphone déverrouillé. */
@@ -59,6 +60,16 @@ class MainActivity : CameraWindow() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         wanted = place(intent)
+    }
+
+    private var soundAsked = false
+
+    /** Micro refusé, ou donné « cette fois » : sans nouvelle question, toutes les vidéos suivantes seraient muettes. */
+    override fun onStart() {
+        super.onStart()
+        if (soundAsked || !cameraAllowed || !mute || app.takes.state.value.busy) return
+        soundAsked = true
+        ask.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
     }
 
     fun askPermissions() = ask.launch(

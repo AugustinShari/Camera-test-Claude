@@ -1,6 +1,7 @@
 package org.temoin.essai
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
@@ -30,6 +31,10 @@ abstract class CameraWindow : ComponentActivity() {
         private set
     private var held = false
     var cameraAllowed by mutableStateOf(false)
+        protected set
+
+    /** Le micro n'est pas autorisé : la vidéo serait muette. */
+    var mute by mutableStateOf(false)
         protected set
 
     /**
@@ -97,6 +102,7 @@ abstract class CameraWindow : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         cameraAllowed = allowed()
+        mute = !microphoneAllowed()
         tilt.start()
         app.watched(this, true)
         app.diagnostics.note("écran", "visible, sens ${turns()}")
@@ -122,3 +128,6 @@ abstract class CameraWindow : ComponentActivity() {
 
     open fun film(camera: CameraInfo) = app.takes.ask(camera, tilt.degrees(turns()))
 }
+
+fun Context.microphoneAllowed() =
+    checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

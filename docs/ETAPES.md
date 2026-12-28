@@ -152,7 +152,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.
 **Validé si :** 5 départs sur 5, en moins de 3 secondes. Un bouton du téléphone n'est proposé que s'il filme vraiment.
-**D'abord :** attendre que toutes les vidéos soient « à l'abri » avant d'installer l'ordinateur 1.5.1 (sinon, une prise en route peut finir en deux vidéos), et installer les deux versions le même jour.
+**D'abord :** attendre que toutes les vidéos soient « à l'abri » avant d'installer l'ordinateur 1.5.1 (sinon, une prise en route peut finir en deux vidéos), quitter l'ancien Témoin (clic droit sur le point rouge près de l'horloge, puis Quitter), et installer les deux versions le même jour.
 **Préparation, dans Réglages, « Bouton rapide » :** « Toujours prêt », puis ajouter « Filmer » au volet rapide ; créer l'icône « Filmer », puis la donner au double appui de la touche latérale (décision D18).
 **Gestes :** téléphone verrouillé, 5 départs par le volet rapide, puis 5 par la touche latérale, dont un téléphone couché et un écran éteint. Après un arrêt, toucher « Mes vidéos » : le téléphone doit demander le code. Noter si la touche latérale demande de déverrouiller avant de filmer.
 

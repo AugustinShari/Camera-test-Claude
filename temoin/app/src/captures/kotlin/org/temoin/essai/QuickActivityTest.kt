@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.temoin.capture.Facing
+import org.temoin.capture.Problem
 import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.take.TakeState
@@ -75,7 +76,7 @@ class QuickActivityTest {
         open(QuickActivity.film(app)).also { later(1_000) }
         impose(TakeState.Recording(0))
         assertEquals(150, buzz)
-        impose(TakeState.Finishing(storageFull = true))
+        app.takes.onProblem(Problem.STORAGE_FULL)
         assertEquals("ne filme plus", 900, buzz)
     }
 

@@ -46,8 +46,9 @@
 
     <!-- Autorisations -->
     <string name="permission_title">Autoriser la caméra et le micro</string>
-    <string name="permission_text">Android va vous poser quelques questions. Choisissez « Autoriser ».</string>
-    <string name="permission_refused">La caméra est refusée. Ouvrez les réglages, puis Autorisations, et choisissez « Autoriser ».</string>
+    <string name="permission_text">Android va vous poser quelques questions. Choisissez chaque fois la première réponse, jamais «\u00A0Uniquement cette fois-ci\u00A0».</string>
+    <string name="before_no_sound">Vidéo sans son : autorisez le micro pour Témoin, dans les réglages du téléphone</string>
+    <string name="permission_refused">La caméra est refusée. Ouvrez les réglages, puis Autorisations, et autorisez l\'appareil photo et le micro.</string>
     <string name="permission_go">Continuer</string>
     <string name="permission_settings">Ouvrir les réglages</string>
 

@@ -82,15 +82,16 @@ class SegmentMuxer(
      */
     @Synchronized fun cutDue(ptsUs: Long) = !finished && (current == null || ptsUs >= nextCutUs)
 
+    /** Faux : cette image n'est pas enregistrée. Rien ne doit alors dire que ça filme. */
     @Synchronized
-    fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo) {
+    fun writeVideo(buf: ByteBuffer, info: MediaCodec.BufferInfo): Boolean {
         // Une image en retard n'ouvre pas un morceau que personne ne fermerait.
-        if (finished || info.presentationTimeUs > endUs) return
+        if (finished || info.presentationTimeUs > endUs) return false
         val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
         val pts = info.presentationTimeUs
         val cur = current
         if (cur == null) {
-            if (!key || videoFormat == null || waitsForSound(pts)) return
+            if (!key || videoFormat == null || waitsForSound(pts)) return false
             current = open(pts)
         } else if (key && pts >= nextCutUs) {
             cur.nextUs = pts
@@ -104,12 +105,13 @@ class SegmentMuxer(
                 throw e
             }
         }
-        val piece = current ?: return
+        val piece = current ?: return false
         piece.muxer.writeSampleData(piece.video, buf, info)
         piece.images++
         piece.lastUs = maxOf(piece.lastUs, pts)
         writeEarlySounds(piece)
         if (pts - lastSoundUs > SOUND_LATE_US) closeWaiting() // le son ne vient plus : ne pas attendre
+        return true
     }
 
     /** Le son n'arrive pas : au-delà de 2 s, filmer sans lui plutôt que de ne rien enregistrer. */

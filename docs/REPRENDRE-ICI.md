@@ -25,7 +25,9 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
   - [x] Essais GitHub de `c47ae5c` : 316 vérifications bonnes sur Android 11 et 17 virtuels, une prise ratée par la caméra avant virtuelle (défaut connu). Vrai Windows : `TrashTest` 4 sur 4, installateur 1.5.1 fabriqué.
   - [x] Relecture 3, cinq agents, les corrections de la deuxième d'abord : 22 défauts différents, dont 1 important (fiches de la 1.5.0, remplacé par une règle plus simple). Tous corrigés, sauf « Renvoyer » vers un ordinateur qui n'a qu'un bout de la prise : la carte le dit, la vidéo entière reste dans « Temoin ».
   - [x] Essais GitHub de `9705469` : 313 bonnes, 2 ratées. Une vraie, Android 11 seulement : un message d'Android posé sur le bouton rouge faisait refuser le toucher ; corrigé (`1f67f36`), à revoir sur téléphone virtuel. L'autre : un départ en 8,5 s sur Android 17 virtuel, lent sans carte graphique.
-  - [ ] **Relecture 4, la dernière prévue**, lancée le 28/12/2026 à 18:41 UTC (une première tentative coupée par la limite d'utilisation). La personne demande d'économiser : garder les comptes rendus, **ne jamais relancer un agent qui a déjà rendu le sien**, et ne pas lancer de relecture 5 sans son accord. Ensuite : corriger, essais longs sur GitHub (« Nouvelle application », `long`), puis demander l'accord.
+  - [x] **Relecture 4, la dernière prévue**, cinq agents, sur `9705469` (28/12/2026) : 21 défauts différents, dont 1 important : sur l'ordinateur, un faux fichier entier envoyé par un voleur pouvait remplacer une vraie copie légère dont le dossier d'origine avait été effacé. Chacun reproduit par un essai qui échouait, puis corrigé, sauf un écrit dans D20 (prise interrompue faite par la 1.5.0 : la vidéo est gardée, mais peut changer de nom). Essais rapides tous bons (ordinateur 146, envoi 69, application 163).
+  - [ ] Essais longs sur GitHub de ces corrections (« Nouvelle application », `long` ; « Compilation » pour le vrai Windows). Regarder surtout `offlineUntilRestart` sur Android 11 (`1f67f36`).
+  - La personne demande d'économiser son quota : **ne jamais relancer un agent qui a déjà rendu son compte rendu, et pas de relecture 5 sans son accord.**
   - [ ] **À faire par la personne, sur GitHub** : « Required reviewers » dans *Settings › Environments › publication* (`outils/signature/LISEZMOI.md`). Sans cela, qui peut écrire dans le dépôt peut faire signer n'importe quoi.
 - [ ] Version « étape 5, essai 1 » (`versionCode` 9), **redemander l'accord après ces relectures**, puis publier par « Version d'essai à installer » : `accord` = les 40 caractères du commit accepté, `ordinateur` coché (1.5.1). **Juste après, inscrire la somme du nouvel installateur dans `outils/signature/ordinateur-en-ligne.txt`**, sinon la publication suivante sans « ordinateur » s'arrêtera.
 
@@ -75,7 +77,7 @@ Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 Aucune.
 
 ## Travail non terminé
-Étape 5 : relecture de sécurité en pause, voir ci-dessus. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
+Étape 5 : relectures de sécurité terminées et corrigées, essais longs à lire, puis accord à demander. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).

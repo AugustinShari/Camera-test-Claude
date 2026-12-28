@@ -90,7 +90,14 @@ class AssemblerTest {
         put("hd", 1..N); a.process(s); a.vanished(); assertTrue(gone.isEmpty())
         where = File(box, "ailleurs"); a.vanished(); a.vanished(); assertTrue("autre dossier", gone.isEmpty())
         where = box; a.vanished(); val aside = File(box.path + "-debranche"); assertTrue(box.renameTo(aside)); a.vanished(); assertTrue("disque débranché", gone.isEmpty())
-        aside.renameTo(box); a.vanished(); File(box, "Temoin").deleteRecursively(); a.vanished(); a.vanished(); assertEquals("tout effacé à la main", listOf(s), gone)
+        aside.renameTo(box); a.vanished(); File(box, "Temoin").deleteRecursively(); a.vanished(); now += 11 * 60_000; a.vanished(); assertEquals("tout effacé à la main", listOf(s), gone)
+    }
+
+    /** Tout déplacé à la main, puis le nouveau dossier indiqué au logiciel : rien n'a disparu, et le téléphone ne reviendrait pas sur l'annonce. */
+    @Test fun aFolderMovedByHandAlarmsNobody() {
+        val gone = ArrayList<String>(); var where = box; val a = Assembler({ where }, { }, clock = { now }, onGone = { gone += it })
+        put("hd", 1..N); a.process(s); a.vanished(); val there = createTempDirectory("ailleurs").toFile(); assertTrue(File(box, "Temoin").renameTo(File(there, "Temoin")))
+        a.vanished(); now += 5 * 60_000; a.vanished(); where = there; repeat(3) { now += 11 * 60_000; a.vanished() }; assertTrue("$gone", gone.isEmpty()); there.deleteRecursively()
     }
 
     @Test fun aRecordingStillArrivingCannotBeDeleted() {

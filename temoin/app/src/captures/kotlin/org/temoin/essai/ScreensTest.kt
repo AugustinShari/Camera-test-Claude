@@ -81,6 +81,7 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun offline() = film("3-sans-reseau", TakeState.Recording(0), Shelter(Link.SILENT, online = false))
     @Test fun readyLinked() = film("1-pret-relie", TakeState.Ready, Shelter(Link.GOOD))
     @Test fun readySilent() = film("1-pret-muet", TakeState.Ready, Shelter(Link.SILENT))
+    @Test fun readyMute() = film("1-pret-sans-son", TakeState.Ready, Shelter(null, mute = true))
     @Test fun sending() = film("6-envoi", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", safeUntilMs = 9))
     @Test fun arrived() = film("6-a-l-abri", TakeState.Done("a"), Shelter(Link.GOOD, take = "a", arrived = setOf("a")))
     @Test fun trouble() = film("4-incident", TakeState.Recording(0, setOf(Problem.CAMERA_LOST)))

@@ -62,6 +62,13 @@ fun TakeState.after(event: TakeEvent): TakeState = when (event) {
     TakeEvent.Seen -> if (busy) this else TakeState.Ready
 }
 
+/** Ces vidéos viennent d'être supprimées : ce que l'écran dit ne vaut plus. [unmade] : celle qui restait à réunir. */
+fun TakeState.outdated(gone: List<String>, unmade: String?): Boolean = when (this) {
+    is TakeState.Done -> take in gone
+    is TakeState.Failed -> why == Failure.STORAGE_FULL && gone.isNotEmpty() || why.kept && unmade in gone
+    else -> false
+}
+
 /** L'absence de micro dure toute la prise, sans être un incident. */
 private fun TakeState.Recording.trouble(p: Problem) =
     if (p == Problem.NO_SOUND) copy(withoutSound = true) else copy(problems = problems + p)

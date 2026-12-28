@@ -1,8 +1,6 @@
 package org.temoin.essai.take
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.SystemClock
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +26,8 @@ import org.temoin.contrat.Names
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
 import org.temoin.essai.diagnostic.VideoFacts
+import org.temoin.essai.microphoneAllowed
+import org.temoin.essai.quick.Buzz
 import org.temoin.essai.send.CatchUpJob
 import org.temoin.essai.send.Sending
 import org.temoin.media.Piece
@@ -91,8 +91,14 @@ class TakeController(
 
     fun show(camera: CameraInfo, surface: Surface) = recorder.show(camera, surface)
     fun hide(surface: Surface) = recorder.hide(surface)
+
+    /** « Rouvrez Témoin, puis recommencez » a été lu : rouvert, il n'a plus à le demander. */
+    private var refusalRead = false
     fun visible(on: Boolean) {
         recorder.visible(on)
+        val refused = (flow.value as? TakeState.Failed)?.why == Failure.ANDROID_REFUSED
+        if (on && refused && refusalRead) seen()
+        refusalRead = !on && refused
         if (on) repairAgain() // « Rouvrez Témoin : il essaiera encore », même si Android l'avait gardé en mémoire
     }
     private fun repairAgain() { if (!flow.value.busy) scope.launch { later.repairAgain() } }
@@ -157,7 +163,7 @@ class TakeController(
                     val small = light?.let { LightOutput(library.light(take), checkNotNull(width), it::add, it::end) }
                     // Reliée, la vidéo part par morceaux : filmer jusqu'au bout, la recoller une fois la place faite.
                     val room = !sending.linked
-                    recorder.start(c.camera, c.device, library.pieces(take), microphoneAllowed(), small, room) {
+                    recorder.start(c.camera, c.device, library.pieces(take), context.microphoneAllowed(), small, room) {
                         c.pieces += it
                         listing.add(it)
                     }
@@ -169,9 +175,6 @@ class TakeController(
             }
         }
     }
-
-    private fun microphoneAllowed() =
-        context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private suspend fun watch(c: Current) {
         delay(FIRST_IMAGE_MS)
@@ -196,7 +199,10 @@ class TakeController(
     override fun onProblem(problem: Problem) {
         diagnostics.note("incident", problem.name)
         change(TakeEvent.Trouble(problem))
-        if (problem == Problem.STORAGE_FULL) stop("téléphone plein")
+        if (problem == Problem.STORAGE_FULL) {
+            if (flow.value is TakeState.Recording) Buzz(context).failed() // écran éteint, en poche : cela se sent
+            stop("téléphone plein")
+        }
         if (problem == Problem.PIECE_LOST) scope.launch { // passé, il ne doit pas cacher le reste
             delay(TOLD_MS)
             onRepaired(problem)
@@ -229,7 +235,7 @@ class TakeController(
         try {
             val video = library.finish(c.name, c.pieces.toList())
             diagnostics.note("prise", VideoFacts.describe(video))
-            library.tidy(c.name, justMade = true)
+            library.tidy(c.name)
             current = null
             change(TakeEvent.Saved(c.name))
         } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
@@ -268,7 +274,9 @@ class TakeController(
     fun delete(videos: List<Video>): Int {
         val done = videos.filter(library::stillAs).map { it.take }.filter { it != current?.name && library.delete(it) }
         if (sending.linked) sending.removedHere(done)
+        if (flow.value.outdated(done, unmade)) seen()
         planCatchUp()
+        repairAgain() // de la place vient d'être faite
         return done.size
     }
 

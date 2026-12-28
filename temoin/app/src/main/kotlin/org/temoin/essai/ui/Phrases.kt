@@ -35,13 +35,14 @@ fun phrase(state: TakeState, shelter: Shelter, filmedMs: Long = 0): Phrase? = wh
 }
 
 /** Avant la prise, l'écran ne parle que d'un problème. */
-private fun before(s: Shelter): Phrase? = when (s.link) {
-    null -> Phrase(Tone.ALERT, R.string.no_computer)
-    Link.UNKNOWN, Link.GOOD -> null
-    Link.SILENT -> Phrase(Tone.WAIT, if (s.online) R.string.before_silent else R.string.before_offline)
-    Link.FULL -> Phrase(Tone.ALERT, R.string.before_full)
-    Link.PASSWORD -> Phrase(Tone.ALERT, R.string.before_password)
-    Link.STRANGER -> Phrase(Tone.ALERT, R.string.before_stranger)
+private fun before(s: Shelter): Phrase? = when {
+    s.link == Link.FULL -> Phrase(Tone.ALERT, R.string.before_full)
+    s.link == Link.PASSWORD -> Phrase(Tone.ALERT, R.string.before_password)
+    s.link == Link.STRANGER -> Phrase(Tone.ALERT, R.string.before_stranger)
+    s.mute -> Phrase(Tone.ALERT, R.string.before_no_sound)
+    s.link == null -> Phrase(Tone.ALERT, R.string.no_computer)
+    s.link == Link.SILENT -> Phrase(Tone.WAIT, if (s.online) R.string.before_silent else R.string.before_offline)
+    else -> null
 }
 
 private fun during(state: TakeState.Recording, s: Shelter, filmedMs: Long): Phrase = when (state.problem) {

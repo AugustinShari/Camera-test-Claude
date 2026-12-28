@@ -753,8 +753,79 @@ class SeizedPhoneTest {
     /** Tout effacé à la main pour faire de la place : le téléphone doit l'apprendre, sinon il supprimerait la dernière copie. Ailleurs, dans l'ancien dossier, elle est toujours là. */
     @Test fun thePhoneLearnsWhereItsVideosReallyAre() {
         fun said() = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}/Temoin/$s/").header("Authorization", auth).head().build()).execute().use { it.header("X-Temoin-Prise") }
-        val old = r.folder; assertEquals("gardee", said()); r.folder = File(cfg, "grand-disque").apply { mkdirs() }; assertEquals("dans l'ancien dossier", "gardee", said()); assertEquals(emptyList<String>(), r.takesHere())
+        val old = r.folder; assertEquals("gardee", said()); r.folder = File(cfg, "grand-disque").apply { mkdirs() }; assertEquals("dans l'ancien dossier", "ailleurs", said()); assertEquals(emptyList<String>(), r.takesHere())
         r.folder = old; assertEquals("gardee", said()); File(old, "Temoin").deleteRecursively(); assertEquals("absente", said()); assertEquals(emptyList<String>(), r.takesHere())
         old.renameTo(File(cfg, "debranche")); assertEquals("disque débranché : on ne sait pas", null, said()); assertEquals(null, r.takesHere())
+    }
+
+    // ------------------------------------------------------------------ quatrième relecture de sécurité
+
+    /** « Renvoyer » : la liste des morceaux [r], et un fichier entier [kind]. */
+    private fun whole(kind: String, r: IntRange) {
+        val f = File(cfg, "entiere.mp4"); Mp4Join.join(r.map { Mp4Join.Piece(File(media, "$kind/${name(it)}")) }, f); val b = f.readBytes()
+        assertTrue(put(extend(1..5, IntRange.EMPTY, end = true).put("complete", JSONArray().put(JSONObject().put("file", "$s.mp4").put("bytes", b.size).put("sha256", hex(sha(b)))))) in 201..204)
+        assertEquals(201, call("PUT", "/Temoin/$s/$s.mp4", b))
+    }
+    /** Copie légère arrivée en entier, haute qualité annoncée : une prise faite dans la rue. */
+    private fun street() { announce(1..5); small(1..5, end = true); send("leger", 1..5); announce(1..5, end = true); assertEquals(Assembler.State.LIGHT, look().state) }
+    private fun again() { dir.deleteRecursively(); asm.process(s); for (d in listOf("/$s", "/$s/morceaux", "/$s/version-legere")) assertEquals(201, call("MKCOL", "/Temoin$d/")) }
+
+    /** Rien ne relie un fichier entier aux morceaux de la vraie liste : le voleur l'envoie sous elle, et la vraie copie légère disparaissait. */
+    @Test fun aFakeWholeFileDoesNotReplaceTheLightCopy() {
+        street(); again(); whole("faux", 1..5); repeat(2) { look() }
+        assertEquals((1..5).map { "leger$it" }, shown()[".mp4"]); assertEquals(2, videos.size)
+    }
+
+    /** Autre dossier choisi, logiciel resté ouvert : « Supprimer » disait « mis à la corbeille » et laissait la vidéo dans l'ancien. */
+    @Test fun aVideoOfAnotherFolderIsNotOfferedForRemoval() {
+        send("vrai", 1..5); announce(1..5, end = true); look(); val old = r.folder; assertEquals(1, asm.recordings.size)
+        r.folder = File(cfg, "grand-disque").apply { mkdirs() }; assertEquals(emptyList<Assembler.Recording>(), asm.recordings)
+        val bin = ArrayList<String>(); assertTrue(asm.delete(s) { bin += it.name; true } != null); assertEquals(emptyList<String>(), bin)
+        r.folder = old; assertEquals(listOf(s), asm.recordings.map { it.name })
+    }
+
+    /** Copie légère de la version 1.5.0 à sa place, et la bonne vidéo, « arrivee ensuite », rangée ailleurs : la carte restait « Complète ». */
+    @Test fun theGoodVideoTakenAwayCanBeMadeAgain() {
+        street(); oldRecord(); send("vrai", 1..5); assertEquals(Assembler.State.COMPLETE, look().state); assertTrue(File(r.folder, "Videos/$s - arrivee ensuite.mp4").delete())
+        assertEquals(Assembler.State.REMOVED, look().state); assertEquals(Assembler.State.COMPLETE, asm.process(s, force = true)!!.state)
+        assertEquals(mapOf(".mp4" to (1..5).map { "leger$it" }, " - arrivee ensuite.mp4" to genuine(1..5)), shown())
+    }
+
+    /** Vidéo de la version 1.5.0 et fausse « arrivee ensuite » : la carte dit à laquelle se fier. */
+    @Test fun theCardSaysWhichVideoToTrust() {
+        send("vrai", 1..5); announce(1..5, end = true); look(); oldRecord(); again(); fakes(1..6); announce(IntRange.EMPTY, 1..6, end = true)
+        val x = look(); assertEquals(genuine(1..5), shown()[".mp4"]); assertTrue(x.detail, "fiez-vous à « $s.mp4 »" in x.detail)
+    }
+
+    /** Vidéo entière envoyée à un ordinateur qui n'avait qu'un bout de la copie légère, ou toute la copie légère : la carte n'en disait rien. */
+    @Test fun aWholeVideoSentLaterIsMentionedBesideALightCopy() {
+        for (all in listOf(false, true)) {
+            asm = Assembler({ r.folder }, { logs += it }, clock = { System.currentTimeMillis() + ahead }); File(r.folder, "Videos").deleteRecursively(); again()
+            if (all) street() else { small(1..3); send("leger", 1..3); look() }
+            whole("vrai", 1..5); val x = look(); assertTrue("$all ${x.detail}", "vidéo entière est arrivée ensuite" in x.detail); assertEquals(setOf(".mp4"), shown().keys)
+            assertEquals("dit une seule fois", x.detail, look().detail); assertEquals(1, x.detail.split("vidéo entière est arrivée").size - 1)
+        }
+    }
+
+    /** Copie légère devenue illisible sur le disque : la haute qualité déjà arrivée est montrée quand même. */
+    @Test fun anUnreadableLightCopyDoesNotHideTheVideo() {
+        announce(1..6); small(1..4, end = true); send("leger", 1..4); look()
+        (1..4).forEach { File(dir, "version-legere/${name(it)}").let { f -> f.writeBytes(ByteArray(f.length().toInt())) } }
+        send("vrai", 1..5); val x = look(); assertEquals(x.detail, Assembler.State.PARTIAL, x.state); assertTrue(shown().toString(), genuine(1..5) in shown().values); assertTrue((1..4).map { "leger$it" } in shown().values)
+    }
+
+    /** Vidéo de Videos tenue par un lecteur ou un antivirus : le rapport le dit, au lieu de l'oublier et de conclure « complète ». */
+    @Test fun aVideoHeldOpenStaysInTheReport() {
+        send("vrai", 1..5); announce(1..5, end = true); look(); oldRecord(); again(); fakes(1..6); announce(IntRange.EMPTY, 1..6, end = true); look()
+        fun report(held: Boolean) = Verifier(null).apply { if (held) opening = { if (it.parentFile.name == "Videos") throw java.io.FileNotFoundException(it.path) } }.verify(dir)
+        val free = report(false); val held = report(true); assertEquals(free.verdict, held.verdict); assertEquals(Verifier.Verdict.PARTIAL, held.verdict)
+        assertEquals(2, held.lines.count { "Videos/" in it.what && "ouvert dans un autre logiciel" in it.detail && "MODIFIÉE" !in it.detail })
+    }
+
+    /** Ancien Témoin encore ouvert pendant la mise à jour : il tient l'entrée. La réception démarre toute seule dès qu'il est quitté. */
+    @Test(timeout = 60_000) fun receptionStartsOnceTheOldProgramIsClosed() {
+        val c = File(cfg, "nouveau"); Receiver(c) {}.apply { port = r.port; folder = File(cfg, "ailleurs") }
+        val app = AppState(c, retryMs = 200); app.start(); Thread.sleep(700); assertFalse(app.receiver.running); assertEquals("dit une fois", 1, app.logs.count { "Quittez" in it })
+        r.stop(); while (!app.receiver.running) Thread.sleep(50); app.stop()
     }
 }

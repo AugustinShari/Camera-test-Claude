@@ -87,6 +87,16 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Une marge de place se règle sur la taille de la vidéo : 1 Go pour toutes empêchait de finir quatorze secondes de film.
 - GitHub reprend le code du dernier programme d'un script PowerShell : finir par `exit 0` quand un échec était prévu.
 
+**Sécurité, quatrième relecture, 28/12/2026** (essais : `StillTrueTest`, `OneVideoTest`, `DisappearedTest`, `SeizedPhoneTest`, `AssemblerTest`)
+- Une liste de morceaux ne prouve rien d'un fichier entier envoyé avec elle : seuls des morceaux contrôlés un par un remplacent une vidéo déjà faite.
+- « Il l'a encore, mais dans un autre dossier » n'est ni oui, ni non : confondu avec oui, la vidéo était coupée en deux et dite à l'abri.
+- Ce qui décide du sort des morceaux se note **au départ** de la prise (`filmee-sans-ordinateur`), pas à la fin : entre les deux, l'ordinateur a pu être retiré puis relié.
+- Une phrase affichée doit s'effacer quand sa cause disparaît, suppression comprise. Chaque nouvelle phrase d'échec : qu'est-ce qui l'efface ?
+- Une autorisation d'Android peut n'être donnée que pour une fois, et le micro séparément de la caméra : le redemander à l'ouverture, et le dire avant de filmer.
+- « Image donnée à l'écriture » n'est pas « image écrite » : seule la seconde fait vibrer.
+- Une mise à jour se fait avec l'ancien programme encore ouvert : réessayer tant qu'il tient l'entrée, et le dire.
+- Un dossier entier qui disparaît est peut-être en train d'être déplacé : attendre dix minutes avant d'alarmer.
+
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
 - Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.

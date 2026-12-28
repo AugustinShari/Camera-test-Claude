@@ -95,6 +95,31 @@ class DisappearedTest {
         pipe.cut()
     }
 
+    /** Autre dossier choisi là-bas en plein envoi, puis Témoin tué : vidéo coupée en deux, et dite à l'abri. */
+    @Test fun anotherFolderChosenThenKilled() = runBlocking {
+        val t = bench.take()
+        repeat(2) { t.piece() }
+        t.piece(5_000_000)
+        t.list.finish()
+        pipe.bytesPerSecond.set(500_000)
+        start()
+        until("deux morceaux") { bench.there(t.dir.name, "morceaux/" + Names.piece(2)).exists() }
+        val other = File(tmp.root, "grand-disque").apply { mkdirs() }
+        bench.receiver.folder = other
+        pipe.cut()
+        val there = File(other, "Temoin/${t.dir.name}/${Names.PIECES_DIR}")
+        until("dossier créé dans le nouveau") { there.isDirectory }
+        job!!.cancelAndJoin()
+        pipe.bytesPerSecond.set(0)
+        val again = start()
+        until("tout est arrivé", 40_000) { Receipts.whole(t.dir) }
+        val arrived = there.list()!!.filter { it[0] != '.' }.sorted()
+        assertEquals("depuis le début", (1..3).map(Names::piece), arrived)
+        bench.receiver.folder = File(tmp.root, "troisieme").apply { mkdirs() }
+        assertEquals("toujours sur cet ordinateur", true, bench.computer().holds(t.dir.name))
+        assertTrue("rien à dire au nouveau dossier", again.tellGone(t.dir.name))
+    }
+
     @Test fun aNewComputerDoesNotInheritTheWholeTake() = runBlocking {
         val old = bench.computer()
         val t = bench.take()

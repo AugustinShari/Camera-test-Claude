@@ -162,9 +162,38 @@ class OneVideoTest {
         computer = null
         library.recover { null }
         assertTrue("retiré : ils attendent le suivant", File(dir, Names.PIECES_DIR).exists())
-        File(dir, "morceaux-inutiles").createNewFile() // éteint juste après la vidéo, sans ordinateur
+        File(dir, "filmee-sans-ordinateur").createNewFile() // éteint juste après la vidéo
         File(dir, "morceaux-supprimes").mkdirs() // éteint au milieu d'une suppression
         library.recover { null }
         assertEquals(setOf("manifest.json", "$take.mp4"), dir.list()!!.toSet())
+    }
+
+    /**
+     * Pas encore terminée, faute de place, quand l'ordinateur est retiré : elle perdait ses morceaux avant qu'il ne
+     * soit relié, et ne partait plus jamais. Filmée sans ordinateur, elle n'attend personne.
+     */
+    @Test fun anUnfinishedTakeStillWaitsForTheComputer() {
+        for (alone in listOf(false, true)) {
+            dir.deleteRecursively()
+            computer = if (alone) null else "pc"
+            library.create(take, light = false)
+            film()
+            computer = null
+            library.recover { null }
+            assertTrue("la vidéo est faite", File(dir, "$take.mp4").exists())
+            computer = "pc"
+            library.recover { null }
+            assertEquals("filmée sans ordinateur : $alone", !alone, library.waiting())
+        }
+    }
+
+    /** Filmée sans ordinateur, puis un ordinateur est relié avant que la vidéo ne soit faite : elle part. */
+    @Test fun aComputerLinkedInTimeReceivesTheTake() {
+        computer = null
+        library.create(take, light = false)
+        film()
+        computer = "pc"
+        library.recover { null }
+        assertEquals(Whereabouts.WAITING, library.where(take))
     }
 }

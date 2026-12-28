@@ -125,7 +125,7 @@ class Verifier(private val identities: List<Age.Identity>) {
         val others = session.walkTopDown().maxDepth(2).count { it.isFile && Receiver.OTHER in it.name }
         if (others > 0) lines += Line(null, Receiver.JOURNAL, "$others fichier(s) reçu(s) ensuite avec un contenu différent, gardé(s) à part (« autre-version ») ; seuls les premiers arrivés sont contrôlés ici")
         if (twice > 0) lines += Line(null, Receiver.JOURNAL, "$twice fichier(s) présent(s) à la fois chiffré(s) et en clair : seul le premier arrivé est contrôlé ici")
-        assembled(session).let { l -> lines += l; if (l.any { OLDER in it.detail }) reasons += "une vidéo déjà faite ne vient pas de ces morceaux : ce rapport ne la contrôle pas" }
+        assembled(session).let { l -> lines += l; if (l.any { OLDER in it.detail }) reasons += "une vidéo déjà faite a été gardée telle quelle : ce rapport ne la contrôle pas" }
         val verdict = when {
             lines.any { it.ok == false } -> Verdict.ANOMALY
             tracks.none { it.checked } -> Verdict.UNCHECKED
@@ -232,8 +232,8 @@ class Verifier(private val identities: List<Age.Identity>) {
     private fun assembled(session: File): List<Line> = runCatching {
         val root = session.canonicalFile.parentFile?.takeIf { it.name == Receiver.ROOT }?.parentFile ?: return emptyList()
         Assembler.outputs(File(root, Assembler.VIDEOS), session.name).filter { it.file.isFile }.map { v ->
-            val now = hex(raw(v.file))
-            Line(null, "${Assembler.VIDEOS}/${v.file.name}", (if (v.older) OLDER else "vidéo assemblée ici à partir de ces morceaux") + ", SHA-256 $now" + if (v.sha != null && v.sha != now) " ; MODIFIÉE depuis son assemblage" else "")
+            val now = runCatching { hex(raw(v.file)) }.getOrElse { said(it) }
+            Line(null, "${Assembler.VIDEOS}/${v.file.name}", (if (v.older) OLDER else "vidéo assemblée ici à partir de ces morceaux") + ", SHA-256 $now" + if (v.sha != null && v.sha != now && now.length == 64) " ; MODIFIÉE depuis son assemblage" else "")
         }
     }.getOrDefault(emptyList())
 

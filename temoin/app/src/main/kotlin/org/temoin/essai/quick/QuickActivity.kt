@@ -127,7 +127,6 @@ class QuickActivity : CameraWindow() {
         var before: TakeState? = null // ce qui s'est passé avant cette fenêtre ne vibre pas
         app.takes.state.collectLatest { now ->
             if (before != null && before !is TakeState.Recording && now is TakeState.Recording) buzz.started()
-            if (before is TakeState.Recording && (now as? TakeState.Finishing)?.storageFull == true) buzz.failed()
             val lost = now is TakeState.Failed && !now.why.kept // gardée : ce n'est pas « rien n'est filmé »
             if (before != null && before !is TakeState.Failed && lost) buzz.failed()
             before = now

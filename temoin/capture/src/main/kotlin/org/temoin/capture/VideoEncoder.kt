@@ -139,8 +139,7 @@ internal class VideoEncoder(
         buf.position(info.offset)
         buf.limit(info.offset + info.size)
         try {
-            muxer.writeVideo(buf, info)
-            onImage()
+            if (muxer.writeVideo(buf, info)) onImage()
         } catch (e: Exception) { // mémoire pleine, fichier refusé : l'image suivante a sa chance
             if (frames.images % 30 == 1L) journal.note("images", "écriture refusée", e)
         }

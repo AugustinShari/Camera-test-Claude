@@ -37,6 +37,8 @@ data class Shelter(
     val waitsWifi: Boolean = false,
     /** Prises arrivées au moins en copie légère. */
     val light: Set<String> = emptySet(),
+    /** Le micro n'est pas autorisé : à dire avant de filmer. */
+    val mute: Boolean = false,
 ) {
     /** Tout ce qui pouvait partir de cette prise maintenant est arrivé. */
     fun done(take: String) = take in arrived || waitsWifi && take in light

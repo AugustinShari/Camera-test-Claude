@@ -51,6 +51,7 @@ class Library(
     fun create(take: String, light: Boolean): Pair<Manifest, Manifest?> {
         val dir = folder(take)
         pieces(dir).mkdirs()
+        if (!linked()) File(dir, ALONE).createNewFile()
         val small = light(dir).takeIf { light && linked() && it.mkdirs() } // avant la liste de la prise, qui l'annonce
         return Manifest.begin(dir, app, journal) to small?.let { Manifest.begin(it, app, journal) }
     }
@@ -66,24 +67,22 @@ class Library(
      * aussi : il doit encore y avoir de quoi filmer. Sinon ils partent aussitôt, et rendent la place prise.
      */
     private fun keep(take: File, pieces: List<Piece>) =
-        if (!linked() || Receipts.whole(take)) ROOM else toFilm(pieces.sumOf { it.file.length() })
+        if (Receipts.whole(take) || alone(take)) ROOM else toFilm(pieces.sumOf { it.file.length() })
 
     /**
-     * Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur. [justMade] : elle vient d'être
-     * faite, et sans ordinateur relié ils ne serviront pas. Plus tard, ils restent : un ordinateur retiré puis relié
-     * doit encore recevoir ce qui l'attendait.
+     * Supprime les morceaux devenus inutiles : vidéo faite, et arrivée sur l'ordinateur, ou filmée sans ordinateur.
+     * Filmée avec un ordinateur, elle les garde : retiré puis relié, il doit encore recevoir ce qui l'attendait.
      */
     @Synchronized
-    fun tidy(take: String, justMade: Boolean = false) {
+    fun tidy(take: String) {
         val dir = folder(take)
         if (!TakeVideo.hasPieces(dir)) return
+        val mark = File(dir, ALONE)
+        if (linked()) mark.delete() // relié à temps : elle partira
         // Arrivée en entier, elle n'a plus besoin de sa copie légère : c'est de la place pour faire la vidéo.
         if (Receipts.whole(dir)) light(dir).deleteRecursively()
         if (!video(dir).exists()) return
-        // Téléphone éteint avant la fin de ce rangement : la marque dit de le finir à la prochaine ouverture.
-        val mark = File(dir, USELESS)
-        if (linked()) mark.delete() else if (justMade) mark.createNewFile()
-        if (!Receipts.whole(dir) && !mark.exists()) return
+        if (!Receipts.whole(dir) && !alone(dir)) return
         try {
             light(dir).deleteRecursively() // d'abord : elle ne survit jamais seule, sans que personne ne la range
             TakeVideo.removePieces(dir, listed(dir), journal)
@@ -94,6 +93,9 @@ class Library(
         }
         mark.delete()
     }
+
+    /** Filmée sans ordinateur, et aucun n'a été relié depuis : ses morceaux n'attendent personne. */
+    private fun alone(take: File) = !linked() && File(take, ALONE).exists()
 
     /**
      * Supprime une vidéo et tout ce qui va avec, sur ce téléphone seulement. Vrai si elle n'y est plus. Le dossier perd
@@ -130,13 +132,12 @@ class Library(
                 dir.deleteRecursively()
                 continue
             }
-            val made = video(dir).exists()
             try {
                 for (d in listOf(light(dir), dir)) if (d.isDirectory) {
                     Manifest.close(d, app, journal) { TakeVideo.durationUs(it, journal) }
                 }
                 tidy(dir.name)
-                if (!made) {
+                if (!video(dir).exists()) {
                     val pieces = listed(dir)
                     one.make(dir, pieces, keep(dir, pieces)) { filming() == null }
                     journal.note("reprise", "${dir.name} : prise interrompue, vidéo refaite")
@@ -144,7 +145,7 @@ class Library(
             } catch (e: Exception) { // les morceaux restent : nouvel essai à la prochaine ouverture
                 journal.note("reprise", "${dir.name} : vidéo pas encore refaite", e)
             }
-            tidy(dir.name, justMade = !made)
+            tidy(dir.name)
         }
     }
 
@@ -234,7 +235,7 @@ class Library(
         internal fun toFilm(bytes: Long) = minOf(TO_FILM, LEAST + 4 * bytes)
 
         private const val GONE = "supprime-"
-        private const val USELESS = "morceaux-inutiles"
+        private const val ALONE = "filmee-sans-ordinateur"
         private const val ROOM = 20L * 1024 * 1024
         private const val LEAST = 200L * 1024 * 1024
 

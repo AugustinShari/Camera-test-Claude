@@ -130,7 +130,8 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
             if (take != null) presence(take, client).let { (answer, there) ->
                 if (answer != Answer.Kept) return answer
                 // Avant de recréer : après, coupure ou application tuée, plus rien ne dirait que le début n'y est plus.
-                if (there == false) absent(take)
+                // Restée dans un dossier d'avant : dans le nouveau, elle doit arriver depuis le début.
+                if (there == Place.NOWHERE || there == Place.ELSEWHERE) absent(take)
             }
             val a = route.on { base ->
                 client.newCall(request(base, "$folder/").method("MKCOL", null).build())
@@ -153,17 +154,21 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         private set
 
     /** L'ordinateur a-t-il encore cette prise ? Null : il ne sait pas répondre, ou n'a pas répondu. */
-    suspend fun holds(take: String): Boolean? = presence(take, asker).second
+    suspend fun holds(take: String): Boolean? = presence(take, asker).second?.let { it != Place.NOWHERE }
+
+    /** Où est une prise là-bas : son dossier de réception, un autre choisi avant lui, ou nulle part. */
+    private enum class Place { HERE, ELSEWHERE, NOWHERE }
 
     /** [by] : avant un envoi, aussi patient que lui ; sinon, réseau très lent, plus rien ne partirait. */
-    private suspend fun presence(take: String, by: OkHttpClient): Pair<Answer, Boolean?> {
-        var found: Boolean? = null
+    private suspend fun presence(take: String, by: OkHttpClient): Pair<Answer, Place?> {
+        var found: Place? = null
         val a = route.on { base ->
             by.newCall(request(base, "$ROOT/$take/").head().build()).reply { r ->
                 r.noticeKey?.let { noticeKey = it }
                 found = when (r.take) {
-                    "gardee" -> true
-                    "absente" -> false
+                    "gardee" -> Place.HERE
+                    "ailleurs" -> Place.ELSEWHERE
+                    "absente" -> Place.NOWHERE
                     else -> null // logiciel d'avant la version 1.4.0
                 }
                 r.answer(r.code == 200)
@@ -181,7 +186,8 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         val a = put("$ROOT/$take/$GONE", Content.of(ByteArray(0)))
         if (a !is Answer.Refused) return a == Answer.Kept
         val (answer, there) = presence(take, asker)
-        return there == false || answer == Answer.Kept && there == null && noticeKey == null
+        if (there != null) return there != Place.HERE
+        return answer == Answer.Kept && noticeKey == null
     }
 
     /** Où le prévenir, lui dit le téléphone. L'ordinateur la range dans ses réglages, pas avec les vidéos. */

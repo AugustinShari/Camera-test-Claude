@@ -184,7 +184,7 @@ jobs:
         run: |
           VERSION=$(grep versionName temoin/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
           printf '%s\n' "Version d'essai ($VERSION), compilée depuis ${GITHUB_SHA::7}. Elle s'installe à côté de Témoin 0.9.1 et ne touche pas à ses vidéos." "" \
-            "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, en Wi-Fi à la maison, et dehors en 4G ou 5G avec Tailscale. Sans ordinateur relié, rien n'est envoyé. L'ordinateur prévient le téléphone quand une vidéo n'y est plus : ce message passe, chiffré, par le service de notification de Google. Le logiciel Windows ci-dessous remplace celui déjà installé, et garde vidéos et réglages." "" \
+            "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, en Wi-Fi à la maison, et dehors en 4G ou 5G avec Tailscale. Sans ordinateur relié, rien n'est envoyé. L'ordinateur prévient le téléphone quand une vidéo n'y est plus : ce message passe, chiffré, par le service de notification de Google. Le logiciel Windows ci-dessous remplace celui déjà installé, et garde vidéos et réglages. Quittez d'abord l'ancien : clic droit sur le point rouge près de l'horloge, puis Quitter." "" \
             "Empreinte de la clé :" "\`$(cat temoin-essai.apk.empreinte)\`" > notes.md
           gh release delete version-essai --yes --cleanup-tag || true
           gh release create version-essai publie/* --prerelease --target "$GITHUB_SHA" --title "Version d'essai" --notes-file notes.md
