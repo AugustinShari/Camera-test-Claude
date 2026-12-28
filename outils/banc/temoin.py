@@ -129,8 +129,10 @@ def rapide():
     prises = lambda: int(adb('shell', f'ls /data/data/{APP}/files/prises 2>/dev/null | wc -l', ok=False) or 0)
     def verrouille(): adb('shell', 'input keyevent 223; sleep 1; input keyevent 224; sleep 1')
     def arrete(): # le doigt sur le bouton rouge, au même endroit que l'essai l'a trouvé
-        x, y = re.findall(r'BOUTON (\d+) (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))[-1]
-        adb('shell', f'input swipe {x} {y} {x} {y} 1500'); time.sleep(4)
+        ou = re.findall(r'BOUTON (\d+) (\d+)', adb('logcat', '-d', '-s', 'TemoinEssai:I'))
+        if ou: x, y = ou[-1]; adb('shell', f'input swipe {x} {y} {x} {y} 1500'); time.sleep(4)
+        else: adb('shell', f'am force-stop {APP}')
+    def photo(nom): adb('shell', f'screencap -p {ICI}/{nom}.png', ok=False)
     adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(2)
     try:
         constat('volet rapide, téléphone verrouillé : cinq départs, rien d\'autre à voir sans le code', essai('tileWhileLocked', classe=cinq, nom='rapide'))
@@ -139,9 +141,9 @@ def rapide():
         v = adb('shell', 'dumpsys vibrator_manager 2>/dev/null; dumpsys vibrator 2>/dev/null', ok=False)
         constat('le départ a vibré, même en mode silencieux', APP in v and 'ALARM' in v)
         # Batterie (D14) : ouvrir le volet ne réveille pas Témoin.
-        adb('shell', f'am force-stop {APP}'); verrouille(); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4)
+        adb('shell', f'am force-stop {APP}'); verrouille(); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4); photo('volet-ouvert')
         constat('ouvrir le volet rapide ne réveille pas Témoin', not adb('shell', f'pidof {APP}', ok=False)); adb('shell', 'cmd statusbar collapse')
-        avant = prises(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
+        avant = prises(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); photo('tuile-a-froid'); d = diag()
         ms = re.findall(r'première image (\d+) ms', d); constat(f'Témoin arrêté, téléphone verrouillé : la tuile filme, première image {ms} ms après l\'ouverture', bool(ms)); arrete()
         coucher(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
         constat('téléphone couché : la vidéo le sait dès le départ', bool(re.search('première image', d)) and bool(re.search(r'rotation de la vidéo (0|180)°', d))); adb('shell', f'am force-stop {APP}'); adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0')
@@ -160,9 +162,19 @@ def rapide():
     finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
 
 
+def garder():
+    """Prises, diagnostics, écrans et journal du téléphone, gardés même quand l'essai s'arrête en route ; renvoie le journal."""
+    recuperer(); adb('pull', ICI, f'{R}/', ok=False)
+    for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
+    j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
+    return j
+
+
 def montrer():
     """Les diagnostics, dans le journal."""
     for f in sorted(glob.glob(f'{R}/files/diagnostics/*')): print(f'\n===== {os.path.basename(f)}\n' + open(f, errors='replace').read())
+    j = open(f'{R}/logcat.txt', errors='replace').read() if os.path.exists(f'{R}/logcat.txt') else ''
+    print('\n===== départs, vus par Android\n' + '\n'.join([l[:260] for l in j.splitlines() if re.search(r'START u0|[Tt]ile(Service|Lifecycle)|CustomTile|ackground activity|TemoinEssai', l)][-60:]))
 
 
 def main():
@@ -177,7 +189,11 @@ def main():
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
     seul = {'piece': piece, 'rapide': rapide}.get(os.environ.get('SEUL') or '')
-    if seul: seul(); recuperer(); montrer(); sys.exit('\nRATÉ : ' + ' ; '.join(rates) if rates else 0)
+    if seul:
+        adb('shell', f'mkdir -p {ICI} && chmod 777 {ICI}')
+        try: seul()
+        finally: garder(); montrer()
+        sys.exit('\nRATÉ : ' + ' ; '.join(rates) if rates else 0)
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         piece()
@@ -197,9 +213,7 @@ def main():
         prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)
         for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('tourne', True, 12), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
     finally:
-        recuperer(); adb('pull', ICI, f'{R}/', ok=False)
-        for f in glob.glob(f'{R}/essai/*.png'): os.replace(f, f'{R}/ecrans/{os.path.basename(f)}')
-        j = adb('logcat', '-d', '-v', 'threadtime', ok=False); open(f'{R}/logcat.txt', 'w').write(j)
+        j = garder()
     for nom, couche in (('droit', False), ('tourne', True), ('couche', True), ('avant', True)):
         for etape in ('1-pret', '2-appui-court', '3-ecran-rallume'): apercu(nom, couche, etape)
     plante = re.search(r'Process: org\.temoin\.essai,|ANR in org\.temoin\.essai|>>> org\.temoin\.essai <<<', j)
