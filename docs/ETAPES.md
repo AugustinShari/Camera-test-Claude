@@ -152,6 +152,8 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.
 **Validé si :** 5 départs sur 5, en moins de 3 secondes. Un bouton du téléphone n'est proposé que s'il filme vraiment.
+**Préparation, dans Réglages, « Bouton rapide » :** ajouter « Filmer » au volet rapide ; créer l'icône « Filmer », puis la donner au double appui de la touche latérale (décision D18).
+**Gestes :** téléphone verrouillé, 5 départs par le volet rapide, puis 5 par la touche latérale, dont un téléphone couché et un écran éteint. Après un arrêt, toucher « Mes vidéos » : le téléphone doit demander le code. Noter si la touche latérale demande de déverrouiller avant de filmer.
 
 ### Étape 6 : « Mon code protège l'arrêt »
 *(F12, S6)*
