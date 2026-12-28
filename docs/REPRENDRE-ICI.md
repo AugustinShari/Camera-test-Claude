@@ -1,17 +1,24 @@
 # Reprendre ici
 
-Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
+Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À corriger après chaque morceau de travail terminé.
 
 ## Où l'on en est
-- **Étapes 0, 1, 2, 3 et 3 bis validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
-- **Étape 4 en cours, « Ça marche dans la rue »**, avec la notification à tout moment (D16, demande du 26/12/2026) comme premier morceau : une seule installation pour les deux.
+- **Étapes 0, 1, 2, 3, 3 bis et 4 validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
+- **Étape 5 en cours, « Je filme en un geste, téléphone verrouillé »**, ouverte le 28/12/2026 après « validé » pour l'étape 4.
 - En ligne depuis le 27/12/2026, 19:16 UTC : « étape 4, essai 3 » (`versionCode` 8), compilé depuis `3940dc8`, et ordinateur 1.5.0 inchangé, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Le logiciel Windows n'est modifié que pour la suppression des vidéos et son avis au téléphone (demandes de la personne).
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
 ## Prochaine action
-Étape 4 : reprendre au point 8. Ce qui a été fait avant :
+**Étape 5.** Ce que l'on sait avant de coder (recherche du 28/12/2026) :
+- **Tuile des réglages rapides** : Android ouvre sans déverrouiller une activité qui déclare `showWhenLocked` dès le manifeste (`QuickRecordTile` et `QuickRecordActivity` de l'ancienne application le font). Protégée par `BIND_QUICK_SETTINGS_TILE` : aucune autre application ne peut la déclencher (S5). Jamais essayée sur le Galaxy.
+- **Double appui sur la touche latérale**, « Ouvrir une application » : d'après des guides, Samsung demande de déverrouiller pour une application autre que les siennes. Non prouvé pour une activité `showWhenLocked` : seul le téléphone le dira. Ouvrir Témoin par son icône ne prouve pas que c'est la personne : ne filmer aussitôt que téléphone verrouillé.
+- Raccourcis de l'écran verrouillé : Samsung range les autres applications sous « Déverrouillage nécessaire ».
+- [ ] Quatre questions posées à la personne le 28/12/2026 : gestes voulus, vibration, écran pendant la prise, retour après l'arrêt.
+
+**Étape 4, terminée.** Ce qui a été fait :
+
 1. **Notification à tout moment** (`ECHANGE.md`, partie 9).
    - [x] Ordinateur : `WebPush` (chiffrement contrôlé avec l'exemple officiel de la RFC 8291), `Notices`, `Receiver`, `Assembler.vanished` (dossier supprimé à la main).
    - [x] Téléphone : `NoticeLine`, `NoticeService`, `Sender.noticed`. Bibliothèques UnifiedPush, sans compte Google.
@@ -39,7 +46,7 @@ Mis à jour le 27/12/2026. À lire en premier dans toute nouvelle session. À co
    - [x] Essais sur Android 11 et 17 virtuels, `f920d28` (27/12/2026), dont `choix` dans `envoi.py` (chaque choix fait à l'écran, dehors, sans Wi-Fi). Courts : envoi 184 sur 184 ; ailleurs, deux lignes ratées par la caméra avant virtuelle figée (défaut connu). Longs : 332 sur 332. « Compilation » a échoué seulement parce que GitHub n'avait pas de Mac libre.
    - La HD n'est prouvée que sur un point : elle se fabrique et arrive. Sur téléphone virtuel, sans carte graphique, elle prend du retard ; **seul le Galaxy dira si elle suit**.
    - [x] Accord donné le 27/12/2026 pour cette seule version, signée et déposée.
-   - [ ] **Attendre l'essai réel n° 3**, puis lire le diagnostic avant toute correction. À regarder : `prise | en 4G ou 5G : …`, `envoi | … ms en moyenne`, le retard de « à l'abri » en HD puis en haute qualité, et `petite image | … ms chacune` en 720p.
+   - [x] **Essai réel n° 3, le 28/12/2026 : bon, étape 4 validée** (`ETAPES.md`).
 
 À dire avec l'accord : l'avis passe, chiffré, par Google ; « Forcer l'arrêt » de Témoin le bloque jusqu'à la prochaine ouverture.
 Limite à dire : après un redémarrage, rien ne part avant le premier déverrouillage du téléphone.
@@ -48,10 +55,10 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Résultat de l'essai réel n° 3 de l'étape 4, et « validé » s'il convient : diagnostic du téléphone, et pourcentages de batterie de Tailscale et de « Témoin essai ».
+Réponses aux quatre questions de l'étape 5.
 
 ## Travail non terminé
-Étape 4, voir les cases ci-dessus.
+Étape 5, voir les cases ci-dessus.
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).

@@ -117,7 +117,7 @@ Ajoutée le 25/12/2026 à la demande de la personne, avant l'étape 4. Règles :
 - Vidéo supprimée de l'ordinateur : vue à l'ouverture suivante, en moins de 0,1 s, notification reçue. « Renvoyer » : revenue en 0,2 s.
 - Demande de la personne : être prévenue **à tout moment**, plus vite, sans que Témoin tourne en boucle. Faite au début de l'étape 4 (décision D16).
 
-### Étape 4 : « Ça marche dans la rue » *(en cours)*
+### Étape 4 : « Ça marche dans la rue » *(validée le 28/12/2026)*
 Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation :** le compte Tailscale, une seule fois. **Essai :** Wi-Fi coupé, filmer 1 minute en 4G ou 5G.
 **Validé si :** la copie légère est arrivée pendant la prise (heure notée par l'ordinateur), et la haute qualité au retour en Wi-Fi.
@@ -140,7 +140,15 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 **Essai de la version « étape 4, essai 3 » :** dehors, Wi-Fi coupé, une minute avec chaque choix.
 **Validé si :** chaque choix fait ce qu'il dit, sans Wi-Fi pour les deux derniers.
 
-### Étape 5 : « Je filme en un geste, téléphone verrouillé »
+**Essai réel n° 3, le 28/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 4, essai 3 », ordinateur 1.5.0) : **bon**, diagnostic du téléphone lu, « validé » écrit par la personne
+- Cinq prises en 4G avec Tailscale, de 7 à 18 s, chacune avec un choix différent. Toutes complètes, aucune image perdue après la première seconde, aucun envoi en échec.
+- Copie légère, puis Wi-Fi (360p et HD) : entière 0,3 à 0,4 s après la fin de la prise ; la haute qualité au retour du Wi-Fi.
+- Copie légère, puis haute qualité sans attendre (360p et HD) : tout arrivé environ 4 s après la fin de la prise, sans Wi-Fi.
+- Haute qualité seulement : 1,4 s de retard pendant la prise, tout arrivé 0,6 s après la fin. La 4G du jour portait environ 30 Mbit/s, bien plus que la veille : **en réseau lent, ce n'est toujours pas prouvé.**
+- La HD coûte 1 ms par image au téléphone, sans retard.
+- Pas fait : une minute par prise. Pas donnés : pourcentages de batterie, avis sur la netteté de la HD.
+
+### Étape 5 : « Je filme en un geste, téléphone verrouillé » *(en cours)*
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.
 **Validé si :** 5 départs sur 5, en moins de 3 secondes. Un bouton du téléphone n'est proposé que s'il filme vraiment.
@@ -167,7 +175,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 | 2 | étape 2, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon, environ 1,4 s manquante ; 3 min couché à faire à l'étape 3 | validé le 25/12/2026 |
 | 3 | étape 3, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon : coupure de 46 s et redémarrage, vidéos entières | validé le 25/12/2026 |
 | 3 bis | étape 3 bis, essai 1 ; ordinateur 1.4.0 | S25 Ultra, Android 17, ordinateur Windows | 26/12/2026 | bon ; avis à tout moment demandé en plus | validé le 26/12/2026 |
-| 4 | | | | | |
+| 4 | étape 4, essais 2 et 3 ; ordinateur 1.5.0 | S25 Ultra, Android 17, ordinateur Windows | 27 et 28/12/2026 | bon, après un premier essai raté (caméra) ; choix de ce qui part en 4G ajouté | validé le 28/12/2026 |
 | 5 | | | | | |
 | 6 | | | | | |
 | 7 | | | | | |
