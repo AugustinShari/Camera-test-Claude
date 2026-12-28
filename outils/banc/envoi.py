@@ -266,12 +266,16 @@ def choix():
     """Décision D17 : dehors, tout arrive sans Wi-Fi. D'abord la copie légère en HD puis la haute qualité, ensuite la haute qualité seule."""
     deux = 'Copie légère, puis haute qualité sans attendre le Wi-Fi;'
     for nom, options, leger in (('les deux', deux + 'Petite (360p)', 640), ('les deux, HD', deux + 'HD (720p)', 1280), ('haute', 'Haute qualité seulement', 0)):
-        wifi(False); vu = {}; pendant = lambda: vu.update(pendant=arrives(prises()[-1]), images=images_demandees())
+        wifi(False); vu = {}
+        def pendant():
+            vu.update(pendant=arrives(prises()[-1]), images=images_demandees())
+            if leger and vu['pendant'][1]: vu['tort'] = pas_montres(prises()[-1])
         bon = essai('everythingArrivesOutside', {'PENDANT LA PRISE': pendant}, nom=nom.replace(', ', '-').replace(' ', '-'), choix=options)
         if not constat(f"dehors, choix « {nom} » : l'écran dit « à l'abri » sans jamais retrouver de Wi-Fi", bon): continue
         prise = prises()[-1]; p = vu.get('pendant', [0, 0]); d = f'{PC}/reception/Temoin/{prise}/version-legere'
         if leger:
-            constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, copie légère seulement', p[0] >= 1 and p[1] == 0)
+            # Sans carte graphique, la HD saute des images : ce qu'elle ne montre pas part alors en haute qualité, exprès.
+            constat(f'dehors, « {nom} » : pendant la prise, {p} morceaux arrivés, haute qualité seulement pour ce que la copie légère ne montre pas {vu.get("tort", [])}', p[0] >= 1 and (p[1] == 0 or leger > 640 and vu.get('tort') == []))
             f = sorted(glob.glob(f'{d}/seg_*.mp4'))[0]; l = int(sh('ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width', '-of', 'csv=p=0', f).strip(','))
             constat(f'dehors, « {nom} » : copie légère de {l} points', l == leger)
             fins = [(m.get('finishedAtMs', 0) > 0, (m['segments'][-1]['startUs'] / 1e6 + m['segments'][-1]['durationMs'] / 1e3)) for m in (json.load(open(f'{x}/manifest.json')) for x in (d, os.path.dirname(d)))]

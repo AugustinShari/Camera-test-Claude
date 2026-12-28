@@ -14,9 +14,10 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 **Étape 5.** Réponses de la personne (28/12/2026), décision D18 : volet rapide et double appui sur la touche latérale ; prévoir aussi la touche Bixby (Galaxy S10) et les raccourcis de l'écran verrouillé ; vibration au départ ; l'image comme d'habitude ; prêt à refilmer.
 - [x] Écrit le 28/12/2026 : `QuickActivity` (fenêtre par-dessus l'écran verrouillé), `QuickTile`, `QuickButtons` (icône « Filmer »), `Buzz`, `QuickScreen`, `CameraWindow` (commun aux deux fenêtres).
 - [x] Relecture par deux agents, sécurité et fiabilité (28/12/2026) : onze défauts démontrés, dont un présent depuis l'étape 1 (mis en liste d'attente). Les autres sont corrigés. Les plus graves : la fenêtre rapide se fermait avant de filmer ; téléphone verrouillé, la tuile laissait arrêter une prise lancée dans Témoin ; un appui pendant la fin de la vidéo précédente était perdu.
-- [ ] Essais sur Android 11 et 17 virtuels : `rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`. Seul : tâche « Nouvelle application », entrée `seul` = `rapide`.
-- [ ] Essais longs. Vérification des corrections par un troisième agent (28/12/2026) : quatre petits défauts autour d'un appui fait juste après un arrêt, corrigés ; aucun chemin trouvé contre S2 et S5.
-- [ ] Version « étape 5, essai 1 » (`versionCode` 9) : **demander l'accord**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
+- [x] Vérification des corrections par un troisième agent (28/12/2026) : quatre petits défauts autour d'un appui fait juste après un arrêt, corrigés ; aucun chemin trouvé contre S2 et S5.
+- [x] Essais longs sur Android 11 et 17 virtuels, `ffc155a` (28/12/2026) : 360 vérifications sur 364, aucun plantage. Étape 5 : toutes bonnes (`rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`, et `QuickActivityTest` dans un Android imité). Les quatre lignes ratées sont ailleurs : trois par la caméra avant virtuelle (défaut connu, ci-dessous), une par la copie HD, trop lente sans carte graphique, donc complétée en haute qualité comme prévu ; l'essai a été précisé.
+  - De l'appui au bouton d'arrêt : 2,7 à 3,3 s sur Android 11 virtuel, 4,3 à 5,9 s sur Android 17 virtuel. **Les 3 secondes ne se jugent que sur le Galaxy.** Un seul essai, dix minutes : tâche « Nouvelle application », entrée `seul` = `rapide`.
+- [ ] Version « étape 5, essai 1 » (`versionCode` 9), prête : **accord demandé le 28/12/2026, attendre la réponse**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
 
 Ce que seul le Galaxy dira :
 - la touche latérale filme-t-elle sans déverrouiller ? D'après des guides, Samsung peut le demander pour une application autre que les siennes ;
@@ -61,7 +62,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Aucune.
+Accord pour signer et déposer « étape 5, essai 1 ».
 
 ## Travail non terminé
 Étape 5, voir les cases ci-dessus.
