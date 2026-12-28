@@ -93,8 +93,8 @@ class StageFiveTest {
         phone.photo("5-code-tape")
         device.pressHome()
         lock()
-        assertFalse("l'écran verrouillé est revenu", phone.sees(By.desc("Filmer")))
         phone.photo("6-ecran-verrouille")
+        assertFalse("l'écran verrouillé est revenu", phone.sees(By.pkg(context.packageName))) // la tuile dit aussi « Filmer »
     }
 
     /** Le vrai geste : l'icône touchée sur l'écran d'accueil, téléphone déverrouillé. */

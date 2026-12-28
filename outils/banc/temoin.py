@@ -165,7 +165,7 @@ def rapide():
             if verrou: verrouille()
             n = prises(); mot = 'verrouillé' if verrou else 'déverrouillé'
             constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', essai('', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest')); time.sleep(3)
-            dits = [x for x in re.findall(r'icône ouverte par .*', tous()) if 'shell' not in x and f'verrouillé : {str(verrou).lower()}' in x]
+            dits = [x for x in re.findall(r'icône ouverte par .*', tous()) if 'shell' not in x and 'launcher' not in x and f'verrouillé : {str(verrou).lower()}' in x]
             constat(f'S5, {mot} : l\'icône ouverte par une autre application ne filme pas {dits}, {prises() - n} prise de plus', len(dits) >= 2 and all('READY' in x for x in dits) and prises() == n)
     finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
 
