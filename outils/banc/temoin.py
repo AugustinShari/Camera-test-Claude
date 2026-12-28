@@ -144,6 +144,7 @@ def rapide():
         v = adb('shell', 'dumpsys vibrator_manager 2>/dev/null; dumpsys vibrator 2>/dev/null', ok=False)
         constat('le départ a vibré, même en mode silencieux', APP in v and 'ALARM' in v)
         constat('S2 : une prise lancée dans Témoin ne s\'arrête pas par la tuile, téléphone verrouillé', essai('aTakeStartedInTemoinKeepsItsLock', classe=cinq, nom='verrou'))
+        constat('Témoin rouvert sur le lecteur de carré, pendant une prise lancée par la tuile : l\'image ne se coupe pas', essai('comingBackToTheCodeReaderDoesNotCutTheTake', classe=cinq, nom='lecteur'))
         # Témoin fermé, comme après des heures : Android garde la tuile reliée une demi-minute après s'en être servi.
         verrouille(); time.sleep(40); adb('shell', f'am kill {APP}'); time.sleep(2)
         mort = not adb('shell', f'pidof {APP}', ok=False); adb('shell', 'cmd statusbar expand-settings'); time.sleep(4); photo('volet-ouvert')
@@ -152,6 +153,8 @@ def rapide():
         ms = re.findall(r'première image (\d+) ms', d); constat(f'Témoin fermé, téléphone verrouillé : la tuile filme, première image {ms} ms après l\'ouverture', bool(ms))
         n = prises(); arrete(0); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); photo('tuile-de-suite')
         constat('tuile touchée aussitôt après un arrêt : elle filme encore', prises() == n + 1); arrete()
+        restes = adb('shell', f'ps -T -p $(pidof {APP}) | grep -c AudioRecordingM', ok=False) # une surveillance par micro ouvert, rendue avec lui
+        constat(f'deux prises finies, le micro est rendu en entier ({restes} surveillance gardée)', restes.strip() == '0')
         coucher(); verrouille(); adb('shell', f'cmd statusbar click-tile {tuile}'); time.sleep(9); d = diag()
         constat('téléphone couché : la vidéo le sait dès le départ', bool(re.search('première image', d)) and bool(re.search(r'rotation de la vidéo (0|180)°', d))); adb('shell', f'am force-stop {APP}'); adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0')
         constat('créer l\'icône « Filmer » dans Réglages', essai('makeIcon', classe=cinq, nom='icone'))
