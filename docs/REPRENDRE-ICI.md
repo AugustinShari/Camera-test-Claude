@@ -13,7 +13,7 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Prochaine action
 **Étape 5.** Réponses de la personne (28/12/2026), décision D18 : volet rapide et double appui sur la touche latérale ; prévoir aussi la touche Bixby (Galaxy S10) et les raccourcis de l'écran verrouillé ; vibration au départ ; l'image comme d'habitude ; prêt à refilmer.
 - [x] Écrit le 28/12/2026 : `QuickActivity` (fenêtre par-dessus l'écran verrouillé), `QuickTile`, `QuickButtons` (icône « Filmer »), `Buzz`, `QuickScreen`, `CameraWindow` (commun aux deux fenêtres).
-- [x] Relecture par deux agents, sécurité et fiabilité (28/12/2026) : quatorze défauts, dont un présent depuis l'étape 1 (mis en liste d'attente). Les autres sont corrigés. Les plus graves : la fenêtre rapide se fermait avant de filmer ; téléphone verrouillé, la tuile laissait arrêter une prise lancée dans Témoin ; un appui pendant la fin de la vidéo précédente était perdu.
+- [x] Relecture par deux agents, sécurité et fiabilité (28/12/2026) : onze défauts démontrés, dont un présent depuis l'étape 1 (mis en liste d'attente). Les autres sont corrigés. Les plus graves : la fenêtre rapide se fermait avant de filmer ; téléphone verrouillé, la tuile laissait arrêter une prise lancée dans Témoin ; un appui pendant la fin de la vidéo précédente était perdu.
 - [ ] Essais sur Android 11 et 17 virtuels : `rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`. Seul : tâche « Nouvelle application », entrée `seul` = `rapide`.
 - [ ] Essais longs.
 - [ ] Version « étape 5, essai 1 » (`versionCode` 9) : **demander l'accord**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
