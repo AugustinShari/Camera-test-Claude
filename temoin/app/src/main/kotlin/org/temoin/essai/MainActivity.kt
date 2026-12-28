@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -104,7 +103,7 @@ class MainActivity : CameraWindow() {
             app.diagnostics.note("ordinateur", "changement demandé, empreinte ou code : $proof")
             // Sans verrouillage, ce téléphone n'a rien à demander : la confirmation déjà donnée suffit.
             if (proof != Proof.REFUSED) return@launch action()
-            Toast.makeText(this@MainActivity, R.string.link_refused, Toast.LENGTH_LONG).show()
+            say(getString(R.string.link_refused))
         }
     }
 
@@ -172,7 +171,7 @@ class MainActivity : CameraWindow() {
                         if (n < videos.size) " " + getString(R.string.delete_kept) else ""
                 }
             }
-            Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+            say(text)
         }
     }
 
@@ -195,7 +194,7 @@ class MainActivity : CameraWindow() {
 
     fun playFailed(video: Video, why: String) {
         app.diagnostics.note("lecture", "${video.take} : $why")
-        Toast.makeText(this, R.string.play_failed, Toast.LENGTH_LONG).show()
+        say(getString(R.string.play_failed))
     }
 
     /**

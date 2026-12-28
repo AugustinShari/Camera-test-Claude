@@ -175,7 +175,7 @@
     <string name="link_prove">Confirmez : vos vidéos iront sur cet ordinateur</string>
     <string name="unlink_prove">Confirmez le retrait de l\'ordinateur</string>
     <string name="link_refused">Rien n\'a été changé.</string>
-    <string name="covered">Une autre application couvre l\'écran : fermez-la pour utiliser Témoin.</string>
+    <string name="covered">Un message ou une autre application couvre l\'écran. Attendez un instant, ou fermez-la.</string>
     <string name="scan_text">Ouvrez Témoin sur l\'ordinateur, puis visez le carré affiché.</string>
     <string name="scan_wrong">Ce carré n\'est pas celui de Témoin.</string>
     <string name="scan_failed">La caméra ne répond pas. Fermez les autres applications, puis recommencez.</string>

@@ -3,6 +3,7 @@ package org.temoin.essai.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,26 +12,43 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.R
 
-/** Dit pourquoi les touchers sont refusés, tant qu'une autre application couvre l'écran (Android 11). */
+/** Ce que la fenêtre a à dire, par-dessus tout : un message bref, ou pourquoi elle refuse les touchers (Android 11). */
 @Composable
 fun Alone(window: CameraWindow, content: @Composable () -> Unit) = Box {
     content()
-    if (window.covered) Text(
-        stringResource(R.string.covered),
-        Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp)
-            .background(Colors.Record, RoundedCornerShape(16.dp)).padding(16.dp),
-        fontSize = 18.sp, fontWeight = FontWeight.Medium,
-    )
+    val said = window.said
+    LaunchedEffect(said) {
+        if (said == null) return@LaunchedEffect
+        delay(4_000)
+        window.heard()
+    }
+    if (window.covered) Above(stringResource(R.string.covered), Colors.Record)
+    else if (said != null) Above(said.text, Colors.Line)
 }
+
+@Composable
+private fun BoxScope.Above(text: String, color: Color) = Text(
+    text,
+    Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(16.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite }
+        .background(color, RoundedCornerShape(16.dp)).padding(16.dp),
+    fontSize = 18.sp, fontWeight = FontWeight.Medium,
+)
 
 /** Le carré lu est celui d'un autre ordinateur que le sien. */
 @Composable

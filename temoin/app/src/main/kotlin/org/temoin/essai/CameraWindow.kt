@@ -57,6 +57,17 @@ abstract class CameraWindow : ComponentActivity() {
     var covered by mutableStateOf(false)
         private set
 
+    class Said(val text: String)
+
+    /**
+     * Dit un instant, en haut. Pas par un message d'Android : il se poserait sur le bouton rouge, et Android 11 le
+     * compte comme une autre fenêtre ; le toucher serait refusé (vu le 28/12/2026).
+     */
+    var said by mutableStateOf<Said?>(null)
+        private set
+    protected fun say(text: String) { said = Said(text) }
+    fun heard() { said = null }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             // Une autre fenêtre est devant, percée elle aussi. Android l'empêche lui-même depuis sa version 13.

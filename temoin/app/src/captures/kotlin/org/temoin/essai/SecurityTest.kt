@@ -30,16 +30,19 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowToast
 import org.temoin.PairingCode
 import org.temoin.contrat.Journal
 import org.temoin.essai.take.Library
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Unfinished
+import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.Place
 import org.temoin.essai.ui.onScreen
 import java.io.File
 import java.time.Duration
+import java.time.LocalDateTime
 
 /** Relecture de sécurité du 28/12/2026, côté téléphone, dans un Android imité. */
 @RunWith(RobolectricTestRunner::class)
@@ -120,6 +123,16 @@ class SecurityTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertFalse("relier attend l'empreinte, lecteur prêt : $ready", app.sending.linked)
         }
+    }
+
+    /** Un message d'Android se poserait sur le bouton rouge : Android 11 refuserait alors de filmer. */
+    @Test fun whatTemoinSaysNeverCoversTheButton() {
+        val window = open("SETTINGS").get()
+        window.playFailed(Video("a", LocalDateTime.now(), File("a"), 0), "essai")
+        screen.onNodeWithText(app.getString(R.string.play_failed)).assertExists()
+        assertEquals(null, ShadowToast.getLatestToast())
+        screen.mainClock.advanceTimeBy(5_000)
+        screen.onNodeWithText(app.getString(R.string.play_failed)).assertDoesNotExist()
     }
 
     /** La question restait en mémoire, et prenait plus tard la place d'un autre écran. */
