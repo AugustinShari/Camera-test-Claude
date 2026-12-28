@@ -45,6 +45,11 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - **Jamais plus de deux images à la fois demandées à la caméra** (écran et vidéo). Une troisième est annoncée possible, acceptée, puis plus aucune image n'arrive et rien n'est filmé (essai réel du 27/12/2026). L'ancienne application fait cette demande : ne pas la reprendre. Essais : `LightCopyDeviceTest`, et `rue` dans `envoi.py`.
 - One UI met en veille les applications peu utilisées : à surveiller aux étapes 1 et 3, avec le diagnostic. L'ancienne version n'a jamais été essayée sur ce point.
 
+**Départ en un geste (étape 5)**
+- Ouvrir une icône ne prouve pas que c'est la personne : toute application le peut, et même téléphone verrouillé si elle a le droit de s'afficher par-dessus les autres. Seule l'origine donnée par Android compte. Essais : `OpeningTest`, `AnotherAppTest`.
+- « Ouvrir », touché après une mise à jour, prend la première icône de l'application : « Filmer » a une priorité plus basse, sinon une mise à jour ferait filmer. Essai : `StageFiveTest.makeIcon`.
+- Écran éteint juste après l'appui : ne pas attendre son retour, sinon la prise partirait à l'allumage suivant.
+
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
 - Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.

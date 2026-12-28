@@ -11,11 +11,16 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
 
 ## Prochaine action
-**Étape 5.** Ce que l'on sait avant de coder (recherche du 28/12/2026) :
-- **Tuile des réglages rapides** : Android ouvre sans déverrouiller une activité qui déclare `showWhenLocked` dès le manifeste (`QuickRecordTile` et `QuickRecordActivity` de l'ancienne application le font). Protégée par `BIND_QUICK_SETTINGS_TILE` : aucune autre application ne peut la déclencher (S5). Jamais essayée sur le Galaxy.
-- **Double appui sur la touche latérale**, « Ouvrir une application » : d'après des guides, Samsung demande de déverrouiller pour une application autre que les siennes. Non prouvé pour une activité `showWhenLocked` : seul le téléphone le dira. Ouvrir Témoin par son icône ne prouve pas que c'est la personne : ne filmer aussitôt que téléphone verrouillé.
-- Raccourcis de l'écran verrouillé : Samsung range les autres applications sous « Déverrouillage nécessaire ».
-- [ ] Quatre questions posées à la personne le 28/12/2026 : gestes voulus, vibration, écran pendant la prise, retour après l'arrêt.
+**Étape 5.** Réponses de la personne (28/12/2026), décision D18 : volet rapide et double appui sur la touche latérale ; prévoir aussi la touche Bixby (Galaxy S10) et les raccourcis de l'écran verrouillé ; vibration au départ ; l'image comme d'habitude ; prêt à refilmer.
+- [x] Écrit le 28/12/2026 : `QuickActivity` (fenêtre par-dessus l'écran verrouillé), `QuickTile`, `QuickButtons` (icône « Filmer »), `Buzz`, `QuickScreen`, `CameraWindow` (commun aux deux fenêtres).
+- [ ] Essais sur Android 11 et 17 virtuels : `rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`. Seul : tâche « Nouvelle application », entrée `seul` = `rapide`.
+- [ ] Relecture ciblée (sécurité de l'écran verrouillé), essais longs.
+- [ ] Version « étape 5, essai 1 » (`versionCode` 9) : **demander l'accord**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
+
+Ce que seul le Galaxy dira :
+- la touche latérale filme-t-elle sans déverrouiller ? D'après des guides, Samsung peut le demander pour une application autre que les siennes ;
+- l'icône « Filmer » apparaît-elle dans la liste de cette touche ? Aux raccourcis de l'écran verrouillé, Samsung range les autres applications sous « Déverrouillage nécessaire ».
+Un bouton qui ne filme pas vraiment sera retiré de l'écran « Bouton rapide ».
 
 **Étape 4, terminée.** Ce qui a été fait :
 
@@ -55,7 +60,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Réponses aux quatre questions de l'étape 5.
+Aucune.
 
 ## Travail non terminé
 Étape 5, voir les cases ci-dessus.
