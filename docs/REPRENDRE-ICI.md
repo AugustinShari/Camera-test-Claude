@@ -5,7 +5,7 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 ## Où l'on en est
 - **Étapes 0, 1, 2, 3, 3 bis et 4 validées** (dates et résultats dans `ETAPES.md`). Maquette acceptée : https://claude.ai/artifact/AR3ejspkzStMqnCndqyqqn (privée, elle appartient à la personne). Choix d'écran : décisions D9 à D13.
 - **Étape 5 en cours, « Je filme en un geste, téléphone verrouillé »**, ouverte le 28/12/2026 après « validé » pour l'étape 4.
-- En ligne depuis le 27/12/2026, 19:16 UTC : « étape 4, essai 3 » (`versionCode` 8), compilé depuis `3940dc8`, et ordinateur 1.5.0 inchangé, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- En ligne depuis le 28/12/2026, 22:17 UTC : « étape 5, essai 1 » (`versionCode` 9) et ordinateur 1.5.1, compilés depuis `396df8f`, https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Le logiciel Windows n'est modifié que pour la suppression des vidéos et son avis au téléphone (demandes de la personne).
 - La vidéo unique est assemblée par `Mp4Join` (`core`), sur le téléphone comme sur l'ordinateur.
 - Ancienne application gelée dans `app/`, commit `d71c0a8`. La publication est manuelle. En ligne : 0.9.1, signée avec la clé du propriétaire, toujours reliée à l'ordinateur.
@@ -29,8 +29,9 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
   - [x] Essais GitHub de `59bfbfb` : envoi 112 sur 112 sur Android 11 et sur Android 17 virtuels, dont `offlineUntilRestart` (bouton rouge couvert, corrigé par `1f67f36`). Vrai Windows : `TrashTest` 4 sur 4, installateur 1.5.1 fabriqué. Une seule erreur sur la prise de vue, la même sur les deux : la question du micro, maintenant reposée à l'ouverture, cachait « Filmer » au robot d'essai ; les autres lignes ratées en découlent (une prise de moins). Le robot y répond maintenant.
   - [x] Essais longs de `a38cc21` (robot corrigé), mêmes pièces que `59bfbfb` : tout bon sur Android 11 virtuel et pour l'envoi sur les deux. Android 17 : deux lignes ratées sur une seule prise, caméra avant virtuelle figée 1,5 s après le départ, avant l'extinction de l'écran, vue puis relancée par Témoin (défaut connu, ci-dessous).
   - La personne demande d'économiser son quota : **ne jamais relancer un agent qui a déjà rendu son compte rendu, et pas de relecture 5 sans son accord.**
-  - [ ] **À faire par la personne, sur GitHub** : « Required reviewers » dans *Settings › Environments › publication* (`outils/signature/LISEZMOI.md`). Sans cela, qui peut écrire dans le dépôt peut faire signer n'importe quoi.
-- [ ] Version « étape 5, essai 1 » (`versionCode` 9), **redemander l'accord après ces relectures**, puis publier par « Version d'essai à installer » : `accord` = les 40 caractères du commit accepté, `ordinateur` coché (1.5.1). **Juste après, inscrire la somme du nouvel installateur dans `outils/signature/ordinateur-en-ligne.txt`**, sinon la publication suivante sans « ordinateur » s'arrêtera.
+  - [x] « Required reviewers » activé par la personne sur l'environnement `publication` (constaté le 28/12/2026 : la signature a attendu sa validation). Chaque publication s'arrête donc à « waiting » : lui donner le lien de la tâche, ne jamais valider à sa place.
+- [x] Version « étape 5, essai 1 » et ordinateur 1.5.1 : accord donné le 28/12/2026, signature validée par la personne sur GitHub, fichiers déposés et attestés depuis `main`. Mise à jour 1.5.0 → 1.5.1 et avis envoyé par le programme installé : essayés sur un vrai Windows. Somme du nouvel installateur inscrite dans `outils/signature/ordinateur-en-ligne.txt`.
+- [ ] **Essai réel n° 1 de l'étape 5** (gestes dans `ETAPES.md`), puis lire le diagnostic avant toute correction.
 
 Ce que seul le Galaxy dira :
 - la touche latérale filme-t-elle sans déverrouiller ? D'après des guides, Samsung peut le demander pour une application autre que les siennes ;
@@ -75,10 +76,10 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord demandé le 28/12/2026 pour publier « étape 5, essai 1 » (`versionCode` 9) et l'ordinateur 1.5.1. Sans « oui », ne rien lancer.
+Essai réel n° 1 de l'étape 5 : fichier de diagnostic et récit de la personne.
 
 ## Travail non terminé
-Étape 5 : relectures de sécurité terminées et corrigées, essais longs bons, accord demandé. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
+Étape 5 : relectures de sécurité terminées et corrigées, version publiée, essai réel attendu. Tout le code écrit est enregistré et poussé.
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).
