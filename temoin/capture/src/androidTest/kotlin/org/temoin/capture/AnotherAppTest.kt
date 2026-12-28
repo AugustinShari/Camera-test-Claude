@@ -1,11 +1,13 @@
 package org.temoin.capture
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -17,9 +19,11 @@ class AnotherAppTest {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     @Test fun theQuickWindowIsClosed() {
-        assertThrows(SecurityException::class.java) {
+        val refused = assertThrows(RuntimeException::class.java) {
             context.startActivity(ask("org.temoin.essai.quick.QuickActivity").setAction("org.temoin.essai.FILMER"))
         }
+        // Android 17 répond qu'elle n'existe pas, les autres que c'est interdit.
+        assertTrue("$refused", refused is SecurityException || refused is ActivityNotFoundException)
     }
 
     @Test fun theIconOnlyOpensTemoin() {

@@ -29,6 +29,15 @@ class StageFiveTest {
         assertTrue("téléphone verrouillé", guard.isKeyguardLocked)
     }
 
+    private fun unlock() {
+        device.wakeUp()
+        device.executeShellCommand("cmd statusbar collapse")
+        device.executeShellCommand("wm dismiss-keyguard")
+        Thread.sleep(1_500)
+        if (guard.isKeyguardLocked) type("1234")
+        assertFalse("téléphone déverrouillé", guard.isKeyguardLocked)
+    }
+
     private fun type(code: String) {
         device.executeShellCommand("input text $code")
         device.executeShellCommand("input keyevent 66")
@@ -38,7 +47,10 @@ class StageFiveTest {
     /** La tuile, volet ouvert. Le banc l'a mise en première page. */
     private fun tile(): UiObject2 {
         device.executeShellCommand("cmd statusbar expand-settings")
-        return phone.need(By.pkg("com.android.systemui").descStartsWith("Filmer"))
+        val tile = By.pkg("com.android.systemui").descStartsWith("Filmer")
+        phone.need(tile)
+        Thread.sleep(1_500) // le volet descend encore : touché trop tôt, il ne répond pas
+        return phone.need(tile)
     }
 
     private fun stop() {
@@ -85,12 +97,22 @@ class StageFiveTest {
         phone.photo("6-ecran-verrouille")
     }
 
+    /** Le vrai geste : l'icône touchée sur l'écran d'accueil, téléphone déverrouillé. */
+    @Test fun theIconTouchedByThePersonFilms() {
+        unlock()
+        device.pressHome()
+        Thread.sleep(1_500)
+        val (x, h) = device.displayWidth / 2 to device.displayHeight
+        device.swipe(x, h * 8 / 10, x, h / 10, 15)
+        Thread.sleep(2_000)
+        phone.reach(By.text("Filmer")).click()
+        phone.need(By.descStartsWith("Arrêter la vidéo"))
+        stop()
+    }
+
     /** S2, relecture du 28/12/2026 : la tuile laissait arrêter, téléphone verrouillé, une prise lancée dans Témoin. */
     @Test fun aTakeStartedInTemoinKeepsItsLock() {
-        device.wakeUp()
-        device.executeShellCommand("wm dismiss-keyguard")
-        Thread.sleep(1_500)
-        type("1234")
+        unlock()
         phone.open()
         phone.need(By.desc("Filmer")).click()
         phone.need(By.descStartsWith("Arrêter la vidéo"))
@@ -101,19 +123,13 @@ class StageFiveTest {
         assertFalse("rien pour l'arrêter", phone.sees(By.descStartsWith("Arrêter la vidéo")))
         assertTrue("toujours verrouillé", guard.isKeyguardLocked)
         assertTrue("elle continue", phone.app.takes.state.value is TakeState.Recording)
-        device.executeShellCommand("cmd statusbar collapse")
-        device.executeShellCommand("wm dismiss-keyguard")
-        Thread.sleep(1_500)
-        type("1234")
+        unlock()
         stop()
     }
 
     /** Réglages, « Bouton rapide » : crée l'icône à donner à une touche. Le code est tapé d'abord. */
     @Test fun makeIcon() {
-        device.wakeUp()
-        device.executeShellCommand("wm dismiss-keyguard")
-        Thread.sleep(1_500)
-        type("1234")
+        unlock()
         phone.open()
         phone.need(By.text("Réglages")).click()
         phone.reach(By.text("Choisir mon bouton")).click()

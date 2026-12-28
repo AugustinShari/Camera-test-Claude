@@ -167,7 +167,10 @@ class QuickActivity : CameraWindow() {
         finish()
     }
 
-    /** L'icône a-t-elle été ouverte par le téléphone lui-même ? */
+    /**
+     * L'icône a-t-elle été ouverte par le téléphone lui-même ? Android ne nomme que les applications du système et
+     * l'écran d'accueil (déclaré dans le manifeste) ; les autres restent sans nom, donc refusées.
+     */
     private fun fromSystem(caller: String?): Boolean {
         if (caller == null) return false
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

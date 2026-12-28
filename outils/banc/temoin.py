@@ -157,9 +157,10 @@ def rapide():
         constat('créer l\'icône « Filmer » dans Réglages', essai('makeIcon', classe=cinq, nom='icone'))
         for nom, verrou in (('verrouillé', True), ('déverrouillé', False)):
             if verrou: verrouille()
-            else: adb('shell', 'input keyevent 224; wm dismiss-keyguard; sleep 1; input text 1234; input keyevent 66; sleep 2; input keyevent 3; sleep 2')
+            else: verrouille(); adb('shell', 'cmd statusbar collapse; wm dismiss-keyguard; sleep 2; input text 1234; input keyevent 66; sleep 2; input keyevent 3; sleep 2')
             n = prises(); adb('shell', f'am start -n {icone}'); time.sleep(8); d = diag()
             constat(f'icône ouverte par le téléphone, {nom} : elle filme ({re.findall(r'icône ouverte par .*', tous())[-1:]})', 'première image' in d and prises() == n + 1); arrete()
+        constat('icône touchée sur l\'écran d\'accueil : elle filme', essai('theIconTouchedByThePersonFilms', classe=cinq, nom='accueil'))
         for verrou in (False, True): # verrouillé, elle y arrive aussi si on l'autorise à s'afficher par-dessus les autres
             if verrou: verrouille()
             n = prises(); mot = 'verrouillé' if verrou else 'déverrouillé'
@@ -214,11 +215,11 @@ def main():
         adb('shell', 'settings put system accelerometer_rotation 0')
         constat('couché, caméra avant, rotation coupée dans les réglages', essai('filmScreenOffThenWatch', nom='avant', sens='couche', camera='avant'))
         adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
-        rapide()
         essai('killedWhileFilming', nom='tuee')
         adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
         prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)
         for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('tourne', True, 12), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
+        rapide()
     finally:
         j = garder()
     for nom, couche in (('droit', False), ('tourne', True), ('couche', True), ('avant', True)):
