@@ -184,9 +184,6 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 
 ## Liste d'attente
 
-**V1, à proposer avec l'étape 6**
-- Empêcher une autre application de dessiner par-dessus Témoin (`setHideOverlayWindows`, Android 12 et suivants). Un faux écran percé d'un trou pourrait faire toucher le bouton rouge, ou plus tard voir le code d'arrêt. Trouvé en relecture le 28/12/2026, présent depuis l'étape 1.
-
 **V2, dans cet ordre conseillé, une étape validée à la fois**
 1. Récepteur Témoin installé sur le NAS, si le modèle l'accepte ; sinon envoi vers le NAS comme aujourd'hui, signalé « copie effaçable ».
 2. Remplacement du serveur du logiciel d'ordinateur par un composant éprouvé.

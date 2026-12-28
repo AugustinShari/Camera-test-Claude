@@ -161,10 +161,12 @@ def rapide():
             n = prises(); adb('shell', f'am start -n {icone}'); time.sleep(8); d = diag()
             constat(f'icône ouverte par le téléphone, {nom} : elle filme ({re.findall(r'icône ouverte par .*', tous())[-1:]})', 'première image' in d and prises() == n + 1); arrete()
         constat('icône touchée sur l\'écran d\'accueil : elle filme', essai('theIconTouchedByThePersonFilms', classe=cinq, nom='accueil'))
+        adb('shell', 'appops set org.temoin.capture.test SYSTEM_ALERT_WINDOW allow; input keyevent 3'); time.sleep(2)
+        constat('S5 : un faux écran dessiné par une autre application par-dessus Témoin est effacé (Android 12 et suivants)', essai('aFakeScreenOverTemoinIsErased', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest'))
         for verrou in (False, True): # verrouillé, elle y arrive aussi si on l'autorise à s'afficher par-dessus les autres
             if verrou: verrouille()
             n = prises(); mot = 'verrouillé' if verrou else 'déverrouillé'
-            constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', essai('', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest')); time.sleep(3)
+            constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', all([essai(m, 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest') for m in ('theQuickWindowIsClosed', 'theIconOnlyOpensTemoin')])); time.sleep(3)
             dits = [x for x in re.findall(r'icône ouverte par .*', tous()) if 'shell' not in x and 'launcher' not in x and f'verrouillé : {str(verrou).lower()}' in x]
             constat(f'S5, {mot} : l\'icône ouverte par une autre application ne filme pas {dits}, {prises() - n} prise de plus', len(dits) >= 2 and all('READY' in x for x in dits) and prises() == n)
     finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)

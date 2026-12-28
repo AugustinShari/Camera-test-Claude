@@ -17,7 +17,11 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
 - [x] Vérification des corrections par un troisième agent (28/12/2026) : quatre petits défauts autour d'un appui fait juste après un arrêt, corrigés ; aucun chemin trouvé contre S2 et S5.
 - [x] Essais longs sur Android 11 et 17 virtuels, `ffc155a` (28/12/2026) : 360 vérifications sur 364, aucun plantage. Étape 5 : toutes bonnes (`rapide()` dans `outils/banc/temoin.py`, `StageFiveTest`, `AnotherAppTest`, et `QuickActivityTest` dans un Android imité). Les quatre lignes ratées sont ailleurs : trois par la caméra avant virtuelle (défaut connu, ci-dessous), une par la copie HD, trop lente sans carte graphique, donc complétée en haute qualité comme prévu ; l'essai a été précisé.
   - De l'appui au bouton d'arrêt : 2,7 à 3,3 s sur Android 11 virtuel, 4,3 à 5,9 s sur Android 17 virtuel. **Les 3 secondes ne se jugent que sur le Galaxy.** Un seul essai, dix minutes : tâche « Nouvelle application », entrée `seul` = `rapide`.
-- [ ] Version « étape 5, essai 1 » (`versionCode` 9), prête : **accord demandé le 28/12/2026, attendre la réponse**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
+- [ ] **Demande de la personne, 28/12/2026, avant tout accord : corriger la faille connue et faire relire tout le code plusieurs fois par cinq agents, la sécurité d'abord.**
+  - [x] Faux écran dessiné par une autre application par-dessus Témoin (présent depuis l'étape 1) : effacé, `CameraWindow.alone`, essai `AnotherAppTest.aFakeScreenOverTemoinIsErased` (pas encore lancé).
+  - [ ] Relecture 1, cinq agents, un domaine chacun, tout le code.
+  - [ ] Corrections, puis relecture 2 par cinq agents, et ainsi de suite jusqu'à ne plus rien trouver de sérieux.
+- [ ] Version « étape 5, essai 1 » (`versionCode` 9), **redemander l'accord après ces relectures**, puis publier par « Version d'essai à installer », `accord` coché, `ordinateur` non coché.
 
 Ce que seul le Galaxy dira :
 - la touche latérale filme-t-elle sans déverrouiller ? D'après des guides, Samsung peut le demander pour une application autre que les siennes ;
@@ -62,7 +66,7 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Accord pour signer et déposer « étape 5, essai 1 ».
+Aucune.
 
 ## Travail non terminé
 Étape 5, voir les cases ci-dessus.

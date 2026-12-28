@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Surface
 import androidx.activity.ComponentActivity
@@ -38,8 +39,18 @@ abstract class CameraWindow : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        alone()
         tilt = DeviceTilt(this)
         lifecycleScope.launch { app.takes.state.collect(::holdScreen) }
+    }
+
+    /**
+     * Rien d'une autre application par-dessus Témoin : un faux écran percé d'un trou ferait toucher le bouton rouge, ou
+     * verrait taper un code (S5). Avant Android 12, seul un toucher qui traverse ce faux écran peut être refusé.
+     */
+    private fun alone() {
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        window.decorView.filterTouchesWhenObscured = true
     }
 
     /** Pendant une prise, l'écran garde le sens du départ, comme la vidéo. */

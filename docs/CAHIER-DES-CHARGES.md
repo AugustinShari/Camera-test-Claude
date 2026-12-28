@@ -63,6 +63,8 @@ Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Der
 **Filmer en un geste** (décision D18), dans Réglages, « Bouton rapide » : ajouter « Filmer » au volet rapide, ou créer l'icône « Filmer » à donner à une touche du téléphone. Téléphone verrouillé, on voit l'image et la phrase d'état ; « Mes vidéos » et « Réglages » demandent le code du téléphone.
 Menaces : S2, téléphone pris verrouillé, et S5, autre application qui voudrait faire filmer. La personne voit la demande de code d'Android, ou Témoin ouvert mais immobile. Composants d'Android : `showWhenLocked`, `KeyguardManager`, `TileService`, et l'origine de la demande, `getReferrer`. Essai : étape 5. Limites : après un redémarrage, déverrouiller une première fois ; quelqu'un qui tient le téléphone verrouillé peut filmer, et arrêter une prise lancée en un geste.
 
+**Rien par-dessus Témoin** (demande du 28/12/2026). Menace S5 : une autre application, autorisée à s'afficher par-dessus les autres, dessine un faux écran percé d'un trou pour faire toucher le bouton rouge, ou voir un code. La personne voit simplement Témoin, sans rien devant ; les bulles d'autres applications disparaissent le temps qu'il est ouvert. Composant d'Android : `setHideOverlayWindows`. Essai : `AnotherAppTest.aFakeScreenOverTemoinIsErased`. Limite : Android 11 ne sait pas le faire ; seul un toucher qui traverse le faux écran y est refusé.
+
 **Supprimer une vidéo** (décision D15). L'application dit où est l'autre copie, ou « C'est la seule copie », puis demande toujours l'empreinte ou le code du téléphone.
 Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.
 
