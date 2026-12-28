@@ -55,6 +55,17 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Android (16 et 17 au moins, pas 11) ne nomme l'application qui ouvre l'icône que si elle est du système, ou déclarée dans `<queries>` (l'écran d'accueil). Sans nom : refusée. Une touche confiée à une application ajoutée par la personne ne filmera donc pas, elle demandera le code. Vu sur téléphone virtuel, 28/12/2026.
 - Écran éteint juste après l'appui : ne pas attendre son retour, sinon la prise partirait à l'allumage suivant.
 
+**Sécurité, relecture du 28/12/2026** (chaque point a son essai : `SecurityTest`, `DisappearedTest`, `SeizedPhoneTest`)
+- Oublier ce que l'ordinateur avait confirmé AVANT de recréer un dossier disparu, jamais après : une coupure entre les deux, et une vidéo sans son début passait pour entière.
+- « À l'abri » se dit de l'ordinateur relié, pas de celui d'avant.
+- Un refus répété du dossier lui-même (disque débranché) n'est pas « tout va bien, ce fichier-là ne lui plaît pas ».
+- Une longueur lue dans un fichier vidéo se vérifie avant de s'en servir : un seul fichier piégé bloquait l'assemblage de tous les autres.
+- Une vidéo déjà faite n'est jamais remplacée d'après sa seule durée : un faux plus long prenait sa place.
+- Windows ouvre un dossier par son nom court (« 2026-1~1 ») ou avec d'autres majuscules : comparer le nom obtenu au nom demandé.
+- `setHideOverlayWindows` n'efface pas une autre fenêtre transparente posée devant : refuser aussi les touchers quand Témoin n'est pas au premier plan.
+- Un incident réparé ne répare que lui-même.
+- `OutOfMemoryError` n'est pas une `Exception` : une prise très longue faisait tomber Témoin à chaque ouverture.
+
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
 - Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.

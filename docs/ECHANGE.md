@@ -64,6 +64,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 - Si la suite arrive plus tard, la vidéo est refaite.
 - Copie légère finie, et qui montre toute la prise : elle sert de vidéo en attendant la haute qualité. Arrêtée en route, elle ne passe pas pour toute la prise (depuis 1.5.0).
 - Les deux qualités arrivées en partie : la haute qualité reste la vidéo principale, sauf si l'autre montre nettement plus (cinq secondes, ou un tiers) ; la seconde est rangée à côté (depuis 1.5.0).
+- **Une vidéo déjà faite ne disparaît jamais de `Videos` et garde son nom** (D20, depuis 1.5.1), sauf si la nouvelle contient tous ses morceaux, ou si la haute qualité entière remplace une copie légère dont elle annonçait déjà les passages avant la coupure. Sinon, la nouvelle s'appelle « <prise> - arrivee ensuite.mp4 ».
 - `journal-reception.txt`, dans le dossier de la prise : heure d'arrivée et empreinte de chaque fichier. Il contient l'adresse du téléphone : ne pas le publier.
 
 ## 7. Ce que veut dire « à l'abri »
@@ -78,7 +79,9 @@ Un ancien logiciel ne connaît pas ces demandes : rien ne casse, le téléphone 
 - **« Cette vidéo est-elle toujours là ? »** `HEAD Temoin/<prise>/` → en-tête `X-Temoin-Prise: gardee` ou `absente`. Sans en-tête : inconnu, rien ne change. Demandé à l'ouverture de Témoin seulement, et seulement pour les vidéos encore sur le téléphone et arrivées sur **cet** ordinateur. Un téléphone volé n'apprend donc rien sur les autres : leur nom finit par 8 caractères tirés au sort.
 - **« Je ne l'ai plus. »** `PUT Temoin/<prise>/retiree-du-telephone.txt`. L'ordinateur avertit alors que sa copie est la seule connue. Menti par un voleur, cela ne fait que renforcer un avertissement. Rien n'est effacé à distance, jamais.
 - **« Renvoyer. »** Les morceaux n'existent plus : la liste finie, avec `complete` (`file`, `bytes`, `durationMs`, `sha256`), puis `Temoin/<prise>/<prise>.mp4`. Accepté seulement si l'ordinateur n'a aucun morceau de cette prise.
-- Dossier d'une prise recréé alors que des morceaux avaient été confirmés : ces confirmations ne valent plus rien, tout repart.
+- Dossier d'une prise recréé alors que des morceaux avaient été confirmés : ces confirmations ne valent plus rien, tout repart. Le téléphone pose donc la question « toujours là ? » **avant** de créer le dossier d'une prise : après, une coupure ferait passer pour entière une vidéo sans son début.
+- `404` ou `409` qui reste après avoir recréé les dossiers : l'ordinateur n'a plus où écrire (disque débranché). Le téléphone le traite comme muet, et réessaie vite.
+- Le nom demandé doit être le nom exact (majuscules, pas de nom court de Windows), sinon `403` (depuis 1.5.1).
 
 ## 9. Prévenir le téléphone à tout moment (ordinateur 1.5.0 et suivants)
 Norme « Web Push » (RFC 8030, 8291 et 8292), par le canal de Google déjà ouvert sur le téléphone.
