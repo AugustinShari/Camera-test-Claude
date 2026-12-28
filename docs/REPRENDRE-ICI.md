@@ -27,7 +27,7 @@ Mis à jour le 28/12/2026. À lire en premier dans toute nouvelle session. À co
   - [x] Essais GitHub de `9705469` : 313 bonnes, 2 ratées. Une vraie, Android 11 seulement : un message d'Android posé sur le bouton rouge faisait refuser le toucher ; corrigé (`1f67f36`), à revoir sur téléphone virtuel. L'autre : un départ en 8,5 s sur Android 17 virtuel, lent sans carte graphique.
   - [x] **Relecture 4, la dernière prévue**, cinq agents, sur `9705469` (28/12/2026) : 21 défauts différents, dont 1 important : sur l'ordinateur, un faux fichier entier envoyé par un voleur pouvait remplacer une vraie copie légère dont le dossier d'origine avait été effacé. Presque tous reproduits par un essai qui échouait (sauf trois textes), puis corrigés, sauf un écrit dans D20 (prise interrompue faite par la 1.5.0 : la vidéo est gardée, mais peut changer de nom). Essais rapides tous bons (ordinateur 146, envoi 69, application 163).
   - [x] Essais GitHub de `59bfbfb` : envoi 112 sur 112 sur Android 11 et sur Android 17 virtuels, dont `offlineUntilRestart` (bouton rouge couvert, corrigé par `1f67f36`). Vrai Windows : `TrashTest` 4 sur 4, installateur 1.5.1 fabriqué. Une seule erreur sur la prise de vue, la même sur les deux : la question du micro, maintenant reposée à l'ouverture, cachait « Filmer » au robot d'essai ; les autres lignes ratées en découlent (une prise de moins). Le robot y répond maintenant.
-  - [ ] Essais longs à relire avec ce robot corrigé (« Nouvelle application », `long`). S'ils sont bons : demander l'accord.
+  - [x] Essais longs de `a38cc21` (robot corrigé), mêmes pièces que `59bfbfb` : tout bon sur Android 11 virtuel et pour l'envoi sur les deux. Android 17 : deux lignes ratées sur une seule prise, caméra avant virtuelle figée 1,5 s après le départ, avant l'extinction de l'écran, vue puis relancée par Témoin (défaut connu, ci-dessous).
   - La personne demande d'économiser son quota : **ne jamais relancer un agent qui a déjà rendu son compte rendu, et pas de relecture 5 sans son accord.**
   - [ ] **À faire par la personne, sur GitHub** : « Required reviewers » dans *Settings › Environments › publication* (`outils/signature/LISEZMOI.md`). Sans cela, qui peut écrire dans le dépôt peut faire signer n'importe quoi.
 - [ ] Version « étape 5, essai 1 » (`versionCode` 9), **redemander l'accord après ces relectures**, puis publier par « Version d'essai à installer » : `accord` = les 40 caractères du commit accepté, `ordinateur` coché (1.5.1). **Juste après, inscrire la somme du nouvel installateur dans `outils/signature/ordinateur-en-ligne.txt`**, sinon la publication suivante sans « ordinateur » s'arrêtera.
@@ -75,10 +75,10 @@ Caméra avant figée sur Android 17 virtuel, environ une fois sur trois : compar
 Le connecteur Google Drive refuse les fichiers de plus de 10 Mo.
 
 ## En attente d'une réponse
-Aucune.
+Accord demandé le 28/12/2026 pour publier « étape 5, essai 1 » (`versionCode` 9) et l'ordinateur 1.5.1. Sans « oui », ne rien lancer.
 
 ## Travail non terminé
-Étape 5 : relectures de sécurité terminées et corrigées, essais longs à lire, puis accord à demander. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
+Étape 5 : relectures de sécurité terminées et corrigées, essais longs bons, accord demandé. Tout le code écrit est enregistré et poussé. Rien n'est signé ni publié depuis « étape 4, essai 3 ».
 
 ## Pour travailler
 - JDK 21, SDK Android dans `/opt/android-sdk` (à réinstaller dans une nouvelle session, voir `ancienne-base/AVANCEMENT.md`, « Comment reprendre »).
