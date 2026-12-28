@@ -66,6 +66,19 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Un incident réparé ne répare que lui-même.
 - `OutOfMemoryError` n'est pas une `Exception` : une prise très longue faisait tomber Témoin à chaque ouverture.
 
+**Sécurité, deuxième relecture, 28/12/2026** (essais : `OneVideoTest`, `MovedOrSlowTest`, `SecurityTest`, `BoundedTest`, `SeizedPhoneTest`, `DesktopTest`, `TrashTest`). Un tiers des défauts venait des corrections de la première.
+- Réserver sur le disque la taille **annoncée** d'un envoi bloque tous les autres pour quelques octets reçus. Regarder la vraie place, pendant l'écriture.
+- « Changer le mot de passe » doit aussi arrêter l'envoi déjà commencé par le téléphone volé.
+- Fermer la fenêtre du logiciel ne le quitte pas : deux Témoin ouverts ne partagent pas le même mot de passe. Un seul à la fois (`OnlyOne`).
+- Windows efface pour de bon, sans le dire, ce que sa corbeille ne peut pas garder.
+- Un dossier retenu comme « déjà créé » peut avoir disparu : au premier refus, tout oublier et recréer, dossier parent compris.
+- Une question posée avant un envoi doit avoir la même patience que lui, sinon plus rien ne part sur un réseau lent.
+- Ce qui est effacé au fil de l'eau doit être dit même si le travail est interrompu.
+- Un fichier inachevé se supprime **avant** de mesurer la place libre, sinon il s'interdit lui-même.
+- Compter les essais d'un travail avant de le faire compte aussi les fermetures ordinaires : demander à Android s'il y a vraiment eu un plantage.
+- Une caméra liée à la fenêtre se rouvre avant que l'écran ne change : la lâcher en partant, et regarder la prise avant de la reprendre.
+- Un drapeau « déjà dit » appartient à une prise, pas à l'application.
+
 **Envoi**
 - Le manifeste part d'un seul tenant : lu en entier avant l'envoi.
 - Un fichier en échec laisse passer les autres, mais l'ordre normal revient après une coupure.

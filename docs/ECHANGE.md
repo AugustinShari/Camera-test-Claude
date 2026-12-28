@@ -31,7 +31,7 @@ Temoin/test-connexion.txt                       l'essai du bouton « Vérifier �
 |---|---|
 | `MKCOL dossier/` | 201 créé ; 405 existe déjà ; 409 le dossier parent manque |
 | `PUT fichier`, avec sa taille | **201 ou 204 : gardé et écrit sur le disque**, la seule preuve d'arrivée ; 409 le dossier manque ; 400 liste mal formée ou coupée ; 401 mot de passe refusé ; 403 nom refusé ; 507 disque plein |
-| `HEAD /` | 200 ; en-tête `X-Temoin-Disque: plein` s'il ne reste plus de place |
+| `HEAD /` | 200 ; en-tête `X-Temoin-Disque: plein` s'il ne reste plus de place ; 503 si le dossier de réception a disparu (disque débranché), depuis la 1.5.1 |
 
 Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : le fichier reste à envoyer.
 
@@ -47,7 +47,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 - La liste de la copie légère a la même forme, avec `"variant": "light"`, sans `tracks`, et des noms de fichiers sans dossier.
 - `tracks` : les autres vidéos de la prise (`light`, copie légère). Annoncées **dès le premier morceau**, sinon l'ordinateur les met à part.
 - `startUs` : place du morceau dans la prise. `sha256` : empreinte du fichier. `chain` : empreinte qui dépend de tous les morceaux d'avant ; une rupture fait refuser la liste.
-- `finishedAtMs` : la prise est finie, rien ne s'ajoutera. `interrupted` : elle a été coupée, et refermée après coup.
+- `finishedAtMs` : la prise est finie, rien ne s'ajoutera. Prise envoyée après coup : sa liste part d'abord **sans** cette ligne, avant la copie légère, puis avec elle, après. Sinon l'ordinateur ne peut plus savoir que la haute qualité vient de la même prise. `interrupted` : elle a été coupée, et refermée après coup.
 - **Une nouvelle liste doit commencer exactement comme la précédente** (mêmes morceaux, mêmes valeurs), et une liste finie ne change plus. Sinon l'ordinateur la met à part.
 - 40 Mo au plus. Elle est lue en entier avant de partir : réécrite pendant l'envoi, elle arriverait coupée.
 
