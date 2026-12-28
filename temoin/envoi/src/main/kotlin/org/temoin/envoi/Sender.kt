@@ -36,6 +36,8 @@ class Sender(
     private val computer: Computer, private val outbox: Outbox, private val journal: Journal,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    init { computer.absent = outbox::recreated }
+
     /** Désigne l'ordinateur, sans rien dévoiler de lui. */
     val id get() = computer.id
     private val flow = MutableStateFlow(SendState())
@@ -85,9 +87,10 @@ class Sender(
      * Prises que l'ordinateur n'a plus, parmi celles qu'il avait confirmées. À demander application ouverte. [marks] :
      * seulement celles d'un avis, qui a pu tarder ; entre-temps la vidéo est peut-être revenue.
      */
-    suspend fun missing(marks: Set<String>? = null): Int = lose(
-        outbox.arrivedHere().filter { (marks == null || Notice.mark(it) in marks) && computer.holds(it) == false },
-    )
+    suspend fun missing(marks: Set<String>? = null): Int = outbox.arrivedHere()
+        .filter { marks == null || Notice.mark(it) in marks }
+        // Dite aussitôt, une par une : la personne est peut-être en train de supprimer celles « à l'abri ».
+        .sumOf { if (computer.holds(it) == false) lose(listOf(it)) else 0 }
 
     /** Avis reçu application fermée : ces prises n'y sont plus. Rien n'est demandé au réseau. */
     fun noticed(marks: Set<String>): Int = lose(outbox.arrivedHere().filter { Notice.mark(it) in marks })
@@ -173,8 +176,9 @@ class Sender(
             }
             val began = now()
             val before = computer.created
-            val answer = sendOrYield(parcel) ?: continue // une prise commence : elle passe devant
-            if (computer.created != before) outbox.recreated(parcel.take)
+            val answer = sendOrYield(parcel)
+            if (computer.created != before) outbox.recreated(parcel.take) // même abandonné en route
+            if (answer == null) continue // une prise commence : elle passe devant
             val arrival = outbox.answered(parcel, answer)
             if (answer == Answer.Kept) keptCount++
             note(parcel, answer, now() - began)

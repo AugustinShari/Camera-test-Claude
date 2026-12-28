@@ -89,7 +89,9 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
     /** « Vérifier » : comme [ask], et il garde bien ce qu'on lui envoie. */
     suspend fun check(): Answer {
         val there = ask()
-        return if (there != Answer.Kept) there else send("$ROOT/$TEST_FILE", Content.of("Témoin".toByteArray()))
+        if (there != Answer.Kept) return there
+        val a = send("$ROOT/$TEST_FILE", Content.of("Témoin".toByteArray()))
+        return if (a is Answer.Refused) Answer.Busy(a.code) else a // il n'a rien de spécial : tout serait refusé
     }
 
     /** Dépose [content] à [path]. [Answer.Kept] : reçu en entier et écrit sur le disque de l'ordinateur. */
@@ -103,8 +105,12 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         // Dossier disparu là-bas (vidé, ou un autre a été choisi) : tout recréer, une fois.
         folders.clear()
         makeFolders(folder).let { if (it != Answer.Kept) return it }
-        return put(path, content)
+        return put(path, content).orNowhere()
     }
+
+    /** Le dossier ne se crée même pas : disque débranché là-bas. Aucun fichier n'est en faute, et rien n'arrive. */
+    private fun Answer.orNowhere() =
+        if (this == Answer.Refused(404) || this == Answer.Refused(409)) Answer.Busy(409) else this
 
     /** Seuls 201 et 204 prouvent l'arrivée : un « 200 » peut venir d'une page web qui n'a rien gardé. */
     private suspend fun put(path: String, content: Content) = route.on { base ->
@@ -117,26 +123,36 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
         val parts = path.split('/')
         for (folder in parts.indices.map { parts.take(it + 1).joinToString("/") }) {
             if (folder in folders) continue
+            val take = folder.substringAfter('/', "").takeIf { it.isNotEmpty() && '/' !in it }
+            if (take != null) presence(take).let { (answer, there) ->
+                if (answer != Answer.Kept) return answer
+                // Avant de recréer : après, coupure ou application tuée, plus rien ne dirait que le début n'y est plus.
+                if (there == false) absent(take)
+            }
             val a = route.on { base ->
                 client.newCall(request(base, "$folder/").method("MKCOL", null).build())
                     .reply { r ->
-                        val take = folder.count { it == '/' } == 1
-                        if (r.code == 201 && take) created = folder.substringAfter('/') to created.second + 1
+                        if (r.code == 201 && take != null) created = take to created.second + 1
                         r.answer(r.code == 201 || r.code == 405) // 405 : il existe déjà
                     }
             }
-            if (a != Answer.Kept) return a
+            if (a != Answer.Kept) return a.orNowhere()
             folders += folder
         }
         return Answer.Kept
     }
 
-    /** Dernière prise dont le dossier a été créé là-bas (elle est nouvelle, ou tout y a disparu), et leur nombre. */
+    /** Cette prise n'est pas là-bas : rien de ce qui en avait été confirmé ne vaut encore. */
+    @Volatile internal var absent: (String) -> Unit = {}
+
+    /** Dernière prise dont le dossier a été créé là-bas, et leur nombre. Pour un logiciel d'avant la version 1.4.0. */
     @Volatile internal var created: Pair<String, Int> = "" to 0
         private set
 
     /** L'ordinateur a-t-il encore cette prise ? Null : il ne sait pas répondre, ou n'a pas répondu. */
-    suspend fun holds(take: String): Boolean? {
+    suspend fun holds(take: String): Boolean? = presence(take).second
+
+    private suspend fun presence(take: String): Pair<Answer, Boolean?> {
         var found: Boolean? = null
         val a = route.on { base ->
             asker.newCall(request(base, "$ROOT/$take/").head().build()).reply { r ->
@@ -148,7 +164,7 @@ class Computer(code: PairingCode, journal: Journal, tuner: SocketTuner) {
                 r.answer(r.code == 200)
             }
         }
-        return if (a == Answer.Kept) found else null
+        return a to found.takeIf { a == Answer.Kept }
     }
 
     /** « Ce téléphone n'a plus cette prise. » Ne crée aucun dossier : sans la prise là-bas, il n'y a rien à dire. */

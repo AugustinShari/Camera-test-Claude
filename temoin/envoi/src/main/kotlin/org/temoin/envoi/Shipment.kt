@@ -27,7 +27,10 @@ internal class Shipment(
      * Reste-t-il quelque chose qui devra partir un jour, maintenant ou en Wi-Fi ? Seule question qui permette d'oublier
      * une prise : « rien ne peut partir maintenant » peut changer l'instant d'après.
      */
-    fun unfinished() = !whole && (again.exists() || aside.busy(dir.name) || high.unsent(dir).any { it.second.exists() })
+    fun unfinished() = !whole && (again.exists() || aside.busy(dir.name) || onlyListLeft() ||
+        high.unsent(dir).any { it.second.exists() })
+
+    private fun onlyListLeft() = list.finished && list.pieces().isNotEmpty() && high.allKept()
 
     /** Jusqu'où tout est à l'abri depuis le début, dans une qualité ou dans l'autre. */
     fun safeUntilUs(): Long = cover.safeUntilUs()

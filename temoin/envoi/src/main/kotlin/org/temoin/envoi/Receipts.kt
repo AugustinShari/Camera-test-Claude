@@ -31,9 +31,13 @@ class Receipts(take: File, private val computer: String, private val journal: Jo
     /** L'ordinateur n'a plus cette prise : rien de ce qu'il avait confirmé ne compte encore. */
     fun forget() {
         kept.clear()
+        if (!file.exists()) return
         val others = lines(file.parentFile!!).filterNot { it.startsWith("$computer\t") }
         try {
-            if (others.isEmpty()) file.delete() else file.writeText(others.joinToString("\n", postfix = "\n"))
+            FileOutputStream(file).use { out -> // jusqu'au disque : téléphone éteint, elles ne doivent pas revenir
+                out.write(others.joinToString("") { "$it\n" }.toByteArray())
+                out.fd.sync()
+            }
         } catch (e: IOException) {
             journal.note("envoi", "anciennes confirmations non effacées", e)
         }
@@ -54,7 +58,10 @@ class Receipts(take: File, private val computer: String, private val journal: Jo
         /** La personne a demandé de la renvoyer, et ce n'est pas fini. */
         fun again(take: File): Boolean = File(take, Shipment.AGAIN).exists()
 
-        /** Cette prise est-elle en entier sur un ordinateur de la personne ? */
+        /** [computer] a-t-il toute cette prise ? */
+        fun whole(take: File, computer: String): Boolean = "$computer\t$WHOLE" in lines(take)
+
+        /** Cette prise est-elle, ou a-t-elle été, en entier sur un ordinateur de la personne ? */
         fun whole(take: File): Boolean = lines(take).any { it.endsWith("\t$WHOLE") }
 
         private fun lines(take: File) = File(take, NAME).let { if (it.exists()) it.readLines() else emptyList() }
