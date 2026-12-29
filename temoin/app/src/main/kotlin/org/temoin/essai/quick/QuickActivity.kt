@@ -71,6 +71,7 @@ class QuickActivity : CameraWindow() {
         val state = app.takes.state.value
         app.diagnostics.note("départ rapide", "$by, téléphone verrouillé : ${guard.isKeyguardLocked} : $what, $state")
         if (pending) return // déjà demandée, elle va partir
+        if (what == Opening.FILM && state.filming) app.first.forReal()
         if (what == Opening.FILM && state is TakeState.Recording) buzz.started() // ça filme déjà
         when {
             // Lancée dans Témoin : pour la voir et l'arrêter, il faut déverrouiller (S2).

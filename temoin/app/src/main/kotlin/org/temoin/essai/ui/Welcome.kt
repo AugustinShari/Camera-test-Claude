@@ -52,7 +52,7 @@ fun Welcome(window: MainActivity, page: Page, onPage: (Page?) -> Unit, onScan: (
         Page.TRIAL -> {
             val trial by app.first.trial.collectAsStateWithLifecycle()
             val state by app.takes.state.collectAsStateWithLifecycle()
-            TrialPage(trial, state, shelter, window::filmTrial, next)
+            TrialPage(trial, state, shelter, window::filmTrial, next, onScan)
         }
         Page.QUICK -> {
             val quick by app.quick.state.collectAsStateWithLifecycle()
@@ -64,10 +64,11 @@ fun Welcome(window: MainActivity, page: Page, onPage: (Page?) -> Unit, onScan: (
 @Composable
 private fun Permissions(window: MainActivity, next: () -> Unit) {
     var asked by remember { mutableStateOf(false) }
+    val ready = remember { window.cameraAllowed && !window.mute }
     // Répondu, ou réglé dans les réglages d'Android : la caméra est là, continuer. Le micro refusé se redit en filmant.
     LaunchedEffect(window.answered, window.cameraAllowed) { if (asked && window.cameraAllowed) next() }
     PermissionsPage(
-        window.cameraRefused && !window.cameraAllowed,
+        window.cameraRefused && !window.cameraAllowed, ready,
         onAsk = {
             asked = true
             if (window.cameraAllowed && !window.mute) next() else window.askPermissions()
@@ -79,10 +80,15 @@ private fun Permissions(window: MainActivity, next: () -> Unit) {
     )
 }
 
-/** [refused] : Android ne pose plus la question, il faut ses réglages. */
+/** [refused] : Android ne pose plus la question, il faut ses réglages. [ready] : tout est déjà autorisé. */
 @Composable
-fun PermissionsPage(refused: Boolean, onAsk: () -> Unit, onSettings: () -> Unit) = WelcomePage(
-    Page.PERMISSIONS, R.string.permission_title, if (refused) R.string.permission_refused else R.string.permission_text,
+fun PermissionsPage(refused: Boolean, ready: Boolean, onAsk: () -> Unit, onSettings: () -> Unit) = WelcomePage(
+    Page.PERMISSIONS, if (ready) R.string.welcome_ready else R.string.permission_title,
+    when {
+        refused -> R.string.permission_refused
+        ready -> R.string.welcome_ready_text
+        else -> R.string.permission_text
+    },
     Offers(if (refused) Offer(R.string.permission_settings, onSettings) else Offer(R.string.permission_go, onAsk)),
     { Logo() },
 )
@@ -104,16 +110,26 @@ fun ComputerPage(shelter: Shelter, checking: Boolean, offers: ComputerOffers) {
     val good = shelter.link == Link.GOOD && !checking
     val asking = checking || shelter.link == Link.UNKNOWN
     WelcomePage(
-        Page.COMPUTER, if (good) R.string.welcome_linked else status.text,
+        Page.COMPUTER, if (good) R.string.welcome_linked else title(shelter, status),
         if (good) R.string.welcome_linked_text else remedy(shelter, status),
         when {
             good -> Offers(Offer(R.string.permission_go, offers.next))
             asking -> Offers(later = later)
+            shelter.refused -> Offers(Offer(R.string.welcome_rescan, offers.scan), later = later)
             else ->
                 Offers(Offer(R.string.computer_check, offers.check), Offer(R.string.welcome_rescan, offers.scan), later)
         },
         { Seal(status.icon, status.color, if (good) Colors.OnGood else Colors.OnWait) },
     )
+}
+
+/** « Il » se comprend dans Réglages, sous « Mon ordinateur » ; ici, il faut le nommer. */
+private fun title(shelter: Shelter, status: Status) = when (shelter.link) {
+    Link.SILENT -> if (shelter.online) R.string.welcome_silent_title else R.string.welcome_offline_title
+    Link.PASSWORD -> R.string.welcome_password_title
+    Link.STRANGER -> R.string.welcome_stranger_title
+    Link.FULL -> R.string.welcome_full_title
+    else -> status.text
 }
 
 /** Quoi faire, avec les boutons d'ici : « Retirer » n'existe que dans Réglages. */
@@ -125,7 +141,9 @@ private fun remedy(shelter: Shelter, status: Status) = when (shelter.link) {
 }
 
 @Composable
-fun TrialPage(trial: Trial, state: TakeState, shelter: Shelter, onFilm: () -> Unit, onNext: () -> Unit) {
+fun TrialPage(
+    trial: Trial, state: TakeState, shelter: Shelter, onFilm: () -> Unit, onNext: () -> Unit, onScan: () -> Unit,
+) {
     val go = Offers(Offer(R.string.permission_go, onNext))
     val later = Offer(R.string.welcome_later, onNext)
     if (trial is Trial.Running || state.busy) return WelcomePage(
@@ -152,9 +170,14 @@ fun TrialPage(trial: Trial, state: TakeState, shelter: Shelter, onFilm: () -> Un
         )
         else -> {
             val status = status(shelter, false)
-            WelcomePage(Page.TRIAL, R.string.trial_waiting, R.string.trial_waiting_text, go,
-                { Seal(Icons.Clock, Colors.Wait, Colors.OnWait) }) {
-                Line(status.icon, status.text, status.color)
+            val lost = shelter.refused // rien ne repartira tout seul
+            WelcomePage(
+                Page.TRIAL, R.string.trial_waiting,
+                if (lost) R.string.trial_refused_text else R.string.trial_waiting_text,
+                if (lost) Offers(Offer(R.string.welcome_rescan, onScan), later = later) else go,
+                { Seal(if (lost) Icons.Warning else Icons.Clock, Colors.Wait, Colors.OnWait) },
+            ) {
+                Line(status.icon, title(shelter, status), status.color)
                 Text(stringResource(remedy(shelter, status)), fontSize = 16.sp, lineHeight = 22.sp)
             }
         }

@@ -60,6 +60,7 @@ class MainActivity : CameraWindow() {
         val asked = demand()
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) wanted = place(asked)
+        if (wanted == null) app.first.begin(allowed(), app.sending.linked)
         setContent { TemoinTheme { Alone(this) { TemoinScreens(this) } } }
     }
 
@@ -192,7 +193,7 @@ class MainActivity : CameraWindow() {
     fun shareInstaller() {
         val text = getString(R.string.installer_text, getString(R.string.installer_page))
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        startActivity(Intent.createChooser(send, getString(R.string.welcome_installer)))
+        startActivity(Intent.createChooser(send, getString(R.string.installer_title)))
     }
 
     /** La vidéo d'essai du premier lancement, comme avec le bouton rouge. */

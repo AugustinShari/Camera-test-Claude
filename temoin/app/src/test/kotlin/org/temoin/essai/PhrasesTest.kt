@@ -81,7 +81,10 @@ class PhrasesTest {
         assertEquals(Phrase(Tone.GOOD, R.string.done_light), phrase(done, street))
         assertFalse("le téléphone peut s'éteindre", stillSending(done, street))
         assertEquals(R.string.done_later, phrase(done, going.copy(link = Link.SILENT))!!.text)
-        assertEquals(R.string.done, phrase(done, Shelter(null))!!.text)
+        assertEquals("sans ordinateur, rien ne part",
+            Phrase(Tone.ALERT, R.string.done), phrase(done, Shelter(null)))
+        for (link in listOf(Link.PASSWORD, Link.STRANGER)) assertEquals("rien ne repartira tout seul",
+            Phrase(Tone.ALERT, R.string.done_refused), phrase(done, going.copy(link = link)))
     }
 
     /** Micro non autorisé : dit avant de filmer, sauf si l'ordinateur demande un geste. */

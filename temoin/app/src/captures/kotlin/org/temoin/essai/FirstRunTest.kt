@@ -25,6 +25,8 @@ import org.temoin.PairingCode
 import org.temoin.essai.first.FirstRun
 import org.temoin.essai.first.Page
 import org.temoin.essai.first.Trial
+import org.temoin.essai.first.updated
+import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
 import java.time.Duration
@@ -89,9 +91,11 @@ class FirstRunTest {
     @Test fun closedInTheMiddleItGoesOnWhereItWas() {
         assertEquals(Page.PERMISSIONS, Page.first(allowed = false, linked = false))
         allow()
-        open()
+        val window = open()
         see(R.string.welcome_computer).assertExists()
         app.sending.link(computer)
+        window.pause().stop().destroy()
+        app.first.show(null) // Android a fermé Témoin : la page n'est gardée qu'en mémoire
         open()
         see(R.string.trial_title).assertExists()
         app.sending.unlink()
@@ -176,11 +180,70 @@ class FirstRunTest {
         see(R.string.limit_proof).assertExists()
         see(R.string.help_welcome_open).performScrollTo()
         touch(R.string.help_welcome_open)
-        see(R.string.permission_title).assertExists()
+        see(R.string.welcome_ready).assertExists() // Android n'a plus rien à demander : ne pas l'annoncer
         window.get().onBackPressedDispatcher.onBackPressed()
         later()
         see(R.string.help_welcome_open).assertExists()
         assertFalse("revoir n'oblige pas à recommencer", app.first.needed)
+    }
+
+    /** Tuile posée avant la première ouverture : sans autorisation, elle ouvre Témoin sur Filmer, pas sur les pages. */
+    @Test fun filmingWithoutThePagesCountsToo() {
+        allow()
+        open("FILM")
+        atFilm()
+        app.impose(TakeState.Recording(1))
+        app.impose(TakeState.Done("a"))
+        later()
+        assertFalse(app.first.needed)
+    }
+
+    /** Fenêtre laissée sur une page, prise faite par la tuile : au retour, c'est de cette vidéo que l'on parle. */
+    @Test fun aRealTakeBehindTheScreenClosesThePages() {
+        allow()
+        val window = open()
+        see(R.string.welcome_computer).assertExists()
+        window.pause().stop()
+        app.impose(TakeState.Recording(1))
+        later()
+        app.impose(TakeState.Done("b"))
+        later()
+        window.restart().start().resume()
+        later()
+        atFilm()
+        see(R.string.done).assertExists()
+        assertFalse(app.first.needed)
+    }
+
+    /** « Ça filme déjà », a dit la vibration : la vidéo ne doit plus s'arrêter seule. */
+    @Test fun theQuickButtonTurnsTheTrialIntoARealTake() {
+        allow()
+        app.first.film { app.impose(TakeState.Starting()) }
+        app.impose(TakeState.Recording(1))
+        later(1_000)
+        Robolectric.buildActivity(QuickActivity::class.java, QuickActivity.film(app)).setup()
+        later(10_000)
+        assertEquals(TakeState.Recording(1), app.takes.state.value)
+        assertEquals(Trial.None, app.first.trial.value)
+    }
+
+    /** Finir les pages n'efface que ce qui est dit de la vidéo d'essai. */
+    @Test fun thePagesOnlySpeakOfTheirOwnVideo() {
+        app.first.film { app.impose(TakeState.Starting()) }
+        app.impose(TakeState.Done("essai"))
+        assertTrue(app.first.tells(TakeState.Done("essai")))
+        assertFalse(app.first.tells(TakeState.Done("autre", storageFull = true)))
+        app.first.finish()
+        assertFalse(app.first.tells(TakeState.Done("essai")))
+    }
+
+    @Test fun anUpdateMeansSomeoneUsesIt() {
+        val info = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
+        info.firstInstallTime = 5
+        info.lastUpdateTime = 5
+        assertFalse(app.updated)
+        info.lastUpdateTime = 6
+        assertTrue(app.updated)
     }
 
     /** Il part par le partage d'Android : rien d'autre que l'adresse de la page. */

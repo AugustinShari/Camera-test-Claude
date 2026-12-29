@@ -8,6 +8,8 @@
     <string name="camera_back">Arrière</string>
     <string name="camera_front">Avant</string>
     <string name="stop">Arrêter la vidéo : garder le doigt appuyé</string>
+    <string name="camera_back_name">Caméra arrière</string>
+    <string name="camera_front_name">Caméra avant</string>
     <string name="stop_hint">Gardez le doigt appuyé pour arrêter</string>
     <string name="stop_short">La vidéo continue. Pour arrêter, gardez le doigt appuyé.</string>
     <string name="no_computer">Aucun ordinateur relié : rien ne sera envoyé</string>
@@ -33,6 +35,7 @@
     <string name="done_light_later">Dernière vidéo : à l\'abri en copie légère. La haute qualité attend sur ce téléphone.</string>
     <string name="done_sending">Dernière vidéo : envoi en cours, gardez le téléphone allumé</string>
     <string name="done_later">Dernière vidéo : pas encore à l\'abri, l\'envoi reprendra</string>
+    <string name="done_refused">Dernière vidéo : pas à l\'abri. Reliez à nouveau l\'ordinateur.</string>
     <string name="done_full">Téléphone plein : la vidéo s\'est arrêtée. Ce qui est filmé est gardé.</string>
     <string name="problem_camera">L\'image s\'est coupée : elle revient toute seule</string>
     <string name="problem_sound">Le son s\'est coupé : l\'image continue</string>
@@ -56,19 +59,27 @@
     <string name="welcome_page">Page %1$d sur %2$d</string>
     <string name="welcome_later">Plus tard</string>
     <string name="welcome_start">Commencer</string>
-    <string name="welcome_computer">Ouvrez Témoin sur l\'ordinateur, onglet «\u00A0Relier un téléphone\u00A0», puis scannez le carré affiché.</string>
+    <string name="welcome_computer">Ouvrez Témoin sur votre ordinateur Windows, onglet «\u00A0Relier un téléphone\u00A0», puis scannez le carré affiché.</string>
     <string name="welcome_scan">Scanner</string>
     <string name="welcome_rescan">Scanner à nouveau</string>
-    <string name="welcome_installer">Installer Témoin sur l\'ordinateur</string>
+    <string name="welcome_installer">Pas encore installé ? M\'envoyer le lien</string>
     <string name="installer_text">Témoin pour l\'ordinateur Windows, à ouvrir sur l\'ordinateur : %1$s</string>
     <string name="installer_page" translatable="false">https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai</string>
+    <string name="welcome_ready">Témoin filme et met à l\'abri</string>
+    <string name="welcome_ready_text">Votre vidéo part sur votre ordinateur pendant que vous filmez. La caméra et le micro sont déjà autorisés.</string>
+    <string name="welcome_silent_title">Votre ordinateur ne répond pas</string>
+    <string name="welcome_offline_title">Ce téléphone n\'a pas de réseau</string>
+    <string name="welcome_password_title">Votre ordinateur refuse ce téléphone</string>
+    <string name="welcome_stranger_title">Un autre appareil a pris la place de votre ordinateur</string>
+    <string name="welcome_full_title">Votre ordinateur est plein</string>
+    <string name="installer_title">Installer Témoin sur l\'ordinateur</string>
     <string name="welcome_linked">Ordinateur relié</string>
     <string name="welcome_linked_text">Il répond. Vos vidéos y arriveront pendant que vous filmez.</string>
     <string name="welcome_silent">Allumez-le, ouvrez-y Témoin, et mettez ce téléphone sur le même Wi-Fi.</string>
     <string name="welcome_offline">Rallumez le Wi-Fi, celui de l\'ordinateur.</string>
     <string name="welcome_password">Scannez à nouveau son carré.</string>
     <string name="welcome_stranger">Rien ne lui est envoyé. Scannez le carré de votre ordinateur.</string>
-    <string name="welcome_wait">Un instant : Témoin l\'appelle.</string>
+    <string name="welcome_wait">Un instant : Témoin cherche votre ordinateur.</string>
     <string name="trial_seconds">5 s</string>
     <string name="trial_title">Faire une vidéo d\'essai</string>
     <string name="trial_text">Témoin filme 5 secondes et vérifie qu\'elles arrivent sur votre ordinateur.</string>
@@ -81,7 +92,9 @@
     <string name="trial_arrived_text">Votre vidéo d\'essai est à l\'abri sur votre ordinateur.</string>
     <string name="trial_arrived_light">Votre vidéo d\'essai est à l\'abri en copie légère. La haute qualité partira en Wi-Fi.</string>
     <string name="trial_waiting">Pas encore arrivée</string>
-    <string name="trial_waiting_text">Elle est gardée sur ce téléphone, et partira toute seule.</string>
+    <string name="trial_waiting_text">Elle est gardée ici, et partira toute seule.</string>
+    <string name="trial_refused_text">Elle est gardée ici, et ne partira qu\'une fois l\'ordinateur relié à nouveau.</string>
+    <string name="trial_hint">Vidéo d\'essai : elle s\'arrête toute seule</string>
     <string name="trial_failed">La vidéo d\'essai a raté</string>
     <string name="welcome_quick">Ajouter le bouton rapide</string>
     <string name="welcome_quick_text">Il lance la vidéo en un geste, même téléphone verrouillé.</string>
@@ -124,6 +137,8 @@
     <string name="video_soon">Pas encore prête ici : Témoin la termine.</string>
     <string name="video_no_room">Pas encore terminée ici : libérez de la place, puis rouvrez Témoin.</string>
     <string name="video_too_long">Trop longue pour être réunie sur ce téléphone. Tout ce qui est filmé est gardé.</string>
+    <string name="video_light_only">À l\'abri en copie légère seulement</string>
+    <string name="video_refused">Pas à l\'abri : reliez à nouveau l\'ordinateur</string>
     <string name="video_here">Pas à l\'abri : sur ce téléphone seulement</string>
     <plurals name="missing">
         <item quantity="one">%d vidéo n\'est plus sur votre ordinateur</item>

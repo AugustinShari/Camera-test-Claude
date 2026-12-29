@@ -187,7 +187,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 ### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul » *(en cours)*
 Ouverte le 29/12/2026 à la demande de la personne, avant le « validé » de l'étape 6 : les deux restent à valider, chacune pour elle-même.
 Mes vidéos, premier lancement en quatre pages. *(F10, F11)*
-**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider. Témoin étant déjà installé, ouvrir pour lui Réglages, « Aide », « Revoir les quatre pages ».
+**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider. Témoin étant déjà installé, ouvrir pour lui Réglages, « Aide », « Revoir les quatre pages ». **Avant de lui donner le téléphone, retirer le code d'arrêt** (Réglages, « Code d'arrêt ») : sinon il ne pourra pas arrêter sa vidéo, ce qui est voulu (S6). Le remettre ensuite.
 **Validé si :** la seule copie n'a pas pu être retirée sans l'empreinte et, en moins de 10 minutes, le proche filme, relit et sait dire si sa vidéo est à l'abri.
 
 ### Fin de la V1
@@ -222,6 +222,9 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 10. Relecture du 29/12/2026 : vibrer quand l'image reste coupée plusieurs secondes (aujourd'hui, seule une phrase le dit).
 11. Même relecture : « Accès à la caméra » coupé dans le volet d'Android pendant une prise. D'après sa documentation, Android envoie alors des images noires sans erreur, et Témoin ne le verrait pas. À essayer sur le téléphone, puis à dire à l'écran.
 12. Refuser un doigt ajouté au téléphone après la création du code d'arrêt : fermerait le passage à qui connaît le code du téléphone, mais aussi le dernier recours de la personne (29/12/2026).
+13. Relecture du 29/12/2026, à décider avec la personne : « À l'abri jusqu'à 01:12 » peut se lire comme une heure ; proposé, « Déjà à l'abri : 01:12 ». Phrase fixée par le cahier des charges.
+14. Même relecture : dire quoi faire dans les alertes rouges de Filmer (« Aucun ordinateur relié : reliez-le dans Réglages »), et ouvrir les réglages en touchant celle du micro.
+15. Même relecture : monter « Aide » dans Réglages, raccourcir ses cadres, et mettre « Partager le diagnostic » en dernier dans « Mes vidéos ».
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).

@@ -10,14 +10,14 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Deux étapes attendent la personne**, à sa demande : la 6, « Mon code protège l'arrêt » (F12, S6), dont l'essai n° 2 reste à faire, et la **7, « Je retrouve mes vidéos, et un proche y arrive seul »** (F10, F11, D24), en cours d'écriture.
-- En ligne depuis le 29/12/2026, 13:23 UTC : « étape 6, essai 1 » (`versionCode` 10), compilée depuis `fc7017f`, et ordinateur Windows 1.5.1, inchangé. Version, clé et attestation relues sur le fichier déposé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- En ligne depuis le 29/12/2026, 23:16 UTC : « étape 6, essai 2 » (`versionCode` 11), compilée depuis `8e2badb`, et ordinateur Windows 1.5.1, inchangé. Version, clé et attestation relues sur le fichier déposé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - Essai réel n° 1 de l'étape 6, le 29/12/2026 : bon, deux changements demandés (voir `ETAPES.md`). **« étape 6, essai 2 »** (`versionCode` 11) les contient : empreinte demandée d'abord (D23), vibration pour toute prise (D22).
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. **Mise en ligne de « étape 6, essai 2 »**, accordée le 29/12/2026, compilée depuis `8e2badb` : la tâche https://github.com/AugustinShari/Camera-test-Claude/actions/runs/52632047422 attend que la personne la valide elle-même. Ensuite, vérifier la page (`versionCode` 11), la clé et l'attestation. **Ne rien envoyer sur `main` d'ici là.**
-2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, essais imités bons. Restent les téléphones virtuels (court, puis long) et une relecture (trois agents au plus, accord du 29/12/2026). Puis demander l'accord de publier : **il n'existe pas encore pour cette version.**
-3. Son essai n° 2 de l'étape 6, puis l'essai de l'étape 7 (`ETAPES.md`), chacun avec son diagnostic. Une étape n'est finie que lorsqu'elle écrit « validé ».
+1. Son essai n° 2 de l'étape 6 sur « étape 6, essai 2 » (`ETAPES.md`), puis son diagnostic.
+2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, relue par deux agents (29/12/2026), défauts sérieux corrigés, le reste en liste d'attente (13 à 15). Restent les téléphones virtuels, court puis long, sur la version corrigée. Puis demander l'accord de publier : **il n'existe pas encore pour cette version.**
+3. L'essai de l'étape 7 (`ETAPES.md`), avec son diagnostic. Une étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
@@ -43,7 +43,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Sa validation de la mise en ligne, sur GitHub (point 1). En attendant, son téléphone garde « étape 6, essai 1 ».
+Rien. Son essai n° 2 de l'étape 6, quand elle le voudra.
 
 ## Travail non terminé
 Étape 7, voir le point 2.

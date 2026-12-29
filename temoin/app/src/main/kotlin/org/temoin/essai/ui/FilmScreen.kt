@@ -42,9 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,11 +69,11 @@ class FilmActions(
     val settings: () -> Unit = {},
 )
 
-/** Filmer, et savoir si c'est sauvé. [image] : l'aperçu de la caméra. */
+/** Filmer, et savoir si c'est sauvé. [trial] : la vidéo d'essai, qui s'arrête seule. [image] : l'aperçu. */
 @Composable
 fun FilmScreen(
     state: TakeState, shelter: Shelter, facing: Facing, facings: List<Facing>, actions: FilmActions,
-    image: @Composable () -> Unit,
+    trial: Boolean = false, image: @Composable () -> Unit,
 ) {
     var shorts by remember { mutableIntStateOf(0) }
     LaunchedEffect(shorts) {
@@ -90,20 +93,22 @@ fun FilmScreen(
     // L'image est au même endroit du code dans les deux sens : tourner le téléphone la déplace sans la recréer.
     val side = if (lying) WindowInsetsSides.End else WindowInsetsSides.Bottom
     val edge = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(side))
+    // Écriture agrandie : la consigne pour arrêter prend deux lignes, et doit rester entière.
+    val bar = (96 + 40 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
     Box(Modifier.fillMaxSize().background(Colors.Back)) {
-        val room = if (lying) edge.padding(end = 160.dp) else edge.padding(bottom = 136.dp)
+        val room = if (lying) edge.padding(end = 160.dp) else edge.padding(bottom = bar)
         Picture(state, shelter, facing, facings, shorts > 0, lying, actions, room.fillMaxSize(), image)
         if (lying) {
             Column(
                 Modifier.align(Alignment.CenterEnd).then(edge).fillMaxHeight().width(160.dp).padding(vertical = 24.dp),
                 Arrangement.SpaceBetween, Alignment.CenterHorizontally,
-            ) { Controls(state, true, actions) { shorts++ } }
+            ) { Controls(state, true, trial, actions) { shorts++ } }
         } else {
             Row(
-                Modifier.align(Alignment.BottomCenter).then(edge).fillMaxWidth().height(136.dp)
+                Modifier.align(Alignment.BottomCenter).then(edge).fillMaxWidth().height(bar)
                     .padding(horizontal = 16.dp),
                 Arrangement.SpaceBetween, Alignment.CenterVertically,
-            ) { Controls(state, false, actions) { shorts++ } }
+            ) { Controls(state, false, trial, actions) { shorts++ } }
         }
     }
 }
@@ -131,7 +136,9 @@ private fun BoxScope.Overlaid(
         Arrangement.spacedBy(12.dp),
     ) {
         phrase(state, shelter, filmed)?.let { p ->
-            StatusBand(p.tone, p.until?.let { stringResource(p.text, clockText(it)) } ?: stringResource(p.text))
+            // Lue à voix haute quand elle change ; avec une durée, elle changerait à chaque seconde.
+            val spoken = if (p.until == null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+            StatusBand(p.tone, p.until?.let { stringResource(p.text, clockText(it)) } ?: stringResource(p.text), spoken)
         }
         if (state is TakeState.Recording) Elapsed(filmed)
     }
@@ -174,9 +181,11 @@ private fun FacingChoice(facing: Facing, onChoose: (Facing) -> Unit, modifier: M
     Row(modifier.background(Colors.Back, CircleShape).padding(4.dp)) {
         for (f in Facing.entries) {
             val on = f == facing
+            val name = stringResource(if (f == Facing.BACK) R.string.camera_back_name else R.string.camera_front_name)
             Box(
                 Modifier.clip(CircleShape).background(if (on) Colors.Text else Colors.Back)
-                    .selectable(on, role = Role.RadioButton) { onChoose(f) }.size(96.dp, 48.dp),
+                    .selectable(on, role = Role.RadioButton) { onChoose(f) }
+                    .semantics { contentDescription = name }.size(96.dp, 48.dp),
                 Alignment.Center,
             ) {
                 Text(
@@ -190,14 +199,17 @@ private fun FacingChoice(facing: Facing, onChoose: (Facing) -> Unit, modifier: M
 
 /** Dans une ligne (téléphone droit) ou une colonne (couché) : le bouton rouge reste sous le même pouce. */
 @Composable
-private fun Controls(state: TakeState, lying: Boolean, actions: FilmActions, onShort: () -> Unit) {
+private fun Controls(
+    state: TakeState, lying: Boolean, trial: Boolean, actions: FilmActions, onShort: () -> Unit,
+) {
     if (state is TakeState.Recording) {
         Column(
             if (lying) Modifier.fillMaxHeight() else Modifier.fillMaxWidth(),
             Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
             StopButton(stringResource(R.string.stop), onShort, actions.stop)
-            Text(stringResource(R.string.stop_hint), Modifier.widthIn(max = if (lying) 132.dp else 380.dp),
+            val hint = if (trial) R.string.trial_hint else R.string.stop_hint
+            Text(stringResource(hint), Modifier.widthIn(max = if (lying) 132.dp else 380.dp),
                 fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 20.sp)
         }
         return
@@ -224,7 +236,7 @@ private fun StartButton(enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun Way(icon: ImageVector, text: String, enabled: Boolean, onClick: () -> Unit) = Column(
-    Modifier.width(104.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
+    Modifier.widthIn(min = 104.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp))
         .clickable(enabled, role = Role.Button, onClick = onClick),
     Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
 ) {

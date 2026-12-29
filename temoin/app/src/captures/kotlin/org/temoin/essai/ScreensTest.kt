@@ -5,12 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -161,8 +164,8 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun permissionRefused() = show("12-autorisation-refusee") { PermissionScreen(true, {}, {}) }
 
     @Test fun help() = show("18-aide") { HelpScreen({}, {}, {}) }
-    @Test fun welcomePermissions() = show("19-page-1") { PermissionsPage(false, {}, {}) }
-    @Test fun welcomeRefused() = show("19-page-1-refusee") { PermissionsPage(true, {}, {}) }
+    @Test fun welcomePermissions() = show("19-page-1") { PermissionsPage(false, false, {}, {}) }
+    @Test fun welcomeRefused() = show("19-page-1-refusee") { PermissionsPage(true, false, {}, {}) }
     private fun computer(name: String, link: Link?) =
         show("19-page-2-$name") { ComputerPage(Shelter(link), false, ComputerOffers()) }
     @Test fun welcomeComputer() = computer("sans", null)
@@ -170,7 +173,7 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun welcomeLinked() = computer("reliee", Link.GOOD)
     @Test fun welcomeSilent() = computer("muette", Link.SILENT)
     private fun trial(name: String, trial: Trial, shelter: Shelter = Shelter(Link.GOOD)) =
-        show("19-page-3-$name") { TrialPage(trial, TakeState.Ready, shelter, {}, {}) }
+        show("19-page-3-$name") { TrialPage(trial, TakeState.Ready, shelter, {}, {}, {}) }
     @Test fun trialFirst() = trial("avant", Trial.None)
     @Test fun trialSending() = trial("envoi", Trial.Filmed("a"))
     @Test fun trialArrived() = trial("arrivee", Trial.Filmed("a"), Shelter(Link.GOOD, arrived = setOf("a")))
@@ -178,6 +181,27 @@ class ScreensTest(private val sense: String, private val size: String) {
         trial("legere", Trial.Filmed("a"), Shelter(Link.GOOD, waitsWifi = true, light = setOf("a")))
     @Test fun trialWaiting() = trial("attend", Trial.Filmed("a"), Shelter(Link.SILENT))
     @Test fun trialFailed() = trial("ratee", Trial.Failed(Failure.CAMERA))
+    @Test fun trialRefused() = trial("refusee", Trial.Filmed("a"), Shelter(Link.PASSWORD))
+    @Test fun welcomeAgain() = show("19-page-1-revue") { PermissionsPage(false, true, {}, {}) }
+    @Test fun welcomePassword() = computer("refus", Link.PASSWORD)
+    @Test fun trialFilming() = show("20-essai-en-cours") {
+        FilmScreen(TakeState.Recording(0), Shelter(Link.GOOD), Facing.BACK, Facing.entries, FilmActions(), true) {}
+    }
+
+    /** Écriture d'Android au plus grand : la consigne pour arrêter et les boutons restent entiers. */
+    private fun big(name: String, content: @Composable () -> Unit) = show("21-grand-$name") {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, 2f), content = content)
+    }
+    private fun bigFilm(name: String, state: TakeState) = big(name) {
+        FilmScreen(state, Shelter(Link.GOOD), Facing.BACK, Facing.entries, FilmActions()) {}
+    }
+    @Test fun bigReady() = bigFilm("pret", TakeState.Ready)
+    @Test fun bigFilming() = bigFilm("filme", TakeState.Recording(0))
+    @Test fun bigComputer() = big("page-2") { ComputerPage(Shelter(null), false, ComputerOffers()) }
+    @Test fun bigSilent() =
+        big("page-3") { TrialPage(Trial.Filmed("a"), TakeState.Ready, Shelter(Link.SILENT), {}, {}, {}) }
+
     @Test fun welcomeQuick() = show("19-page-4") { QuickPage(false, {}, {}) }
     @Test fun welcomeQuickThere() = show("19-page-4-pose") { QuickPage(true, {}, {}) }
     @Test fun welcomeQuickByHand() = show("19-page-4-a-la-main") { QuickPage(false, null, {}) }

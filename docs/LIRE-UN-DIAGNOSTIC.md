@@ -41,6 +41,7 @@ Le code n'y est jamais écrit, ni sa longueur.
 | `vidéo d'essai : Filmed(…)` | filmée ; son arrivée se lit aux lignes `envoi` de cette prise | `Failed(…)` : la raison est dedans |
 | `fin de la vidéo d'essai` | arrêtée seule après 5 s | absent : arrêtée à la main avant |
 | `premier lancement \| terminé`, puis plus jamais de `page` | montré une seule fois | des pages chez qui l'utilisait déjà : D24 est rompue |
+| `la vidéo d'essai devient une vraie prise` | bouton rapide touché pendant l'essai | |
 | `premier lancement \| revu` | rouvert depuis l'aide | |
 
 ## Touche latérale et icône « Filmer »

@@ -6,7 +6,7 @@ usage : envoi.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVE
         ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :desktop:classes
 Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
 """
-import glob, json, os, re, subprocess, sys, threading, time
+import glob, json, os, re, shutil, subprocess, sys, threading, time
 from urllib.parse import unquote
 
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))

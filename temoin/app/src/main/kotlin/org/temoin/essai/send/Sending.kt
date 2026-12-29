@@ -40,6 +40,9 @@ data class Shelter(
     /** Le micro n'est pas autorisé : à dire avant de filmer. */
     val mute: Boolean = false,
 ) {
+    /** L'ordinateur ne veut plus de ce téléphone, ou n'est plus le même : rien ne repartira sans relier à nouveau. */
+    val refused get() = link == Link.PASSWORD || link == Link.STRANGER
+
     /** Tout ce qui pouvait partir de cette prise maintenant est arrivé. */
     fun done(take: String) = take in arrived || waitsWifi && take in light
 }

@@ -71,10 +71,11 @@ private fun sending(s: Shelter, filmedMs: Long, withoutSound: Boolean): Phrase =
 private fun after(state: TakeState.Done, s: Shelter): Phrase = when {
     state.take in s.arrived -> Phrase(Tone.GOOD, R.string.done_safe)
     s.link != null && s.done(state.take) -> Phrase(Tone.GOOD, R.string.done_light)
-    s.link == null -> Phrase(Tone.WAIT, R.string.done)
+    s.link == null -> Phrase(Tone.ALERT, R.string.done)
     state.take in s.light && stillSending(state, s) -> Phrase(Tone.GOOD, R.string.done_light_next)
     state.take in s.light -> Phrase(Tone.WAIT, R.string.done_light_later)
     stillSending(state, s) -> Phrase(Tone.WAIT, R.string.done_sending)
+    s.refused -> Phrase(Tone.ALERT, R.string.done_refused)
     else -> Phrase(Tone.WAIT, R.string.done_later)
 }
 
