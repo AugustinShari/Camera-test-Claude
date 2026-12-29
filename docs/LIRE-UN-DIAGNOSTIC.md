@@ -28,9 +28,9 @@ Le code n'y est jamais écrit, ni sa longueur.
 | `code d'arrêt \| demandé` | appui long compris, clavier montré | absent : aucun code créé, ou appui trop court |
 | `mauvais code n° N, attente S s`, sans `état \| Finishing` juste après | rien n'est arrêté | un `Finishing` aussitôt : S6 est rompue, regarder `StopAsk` |
 | `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
-| `empreinte à la place du code : GIVEN` | doigt accepté ; code du téléphone si `demandé à sa place` précède | `REFUSED` : la prise continue, lire la ligne d'avant |
-| `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué, le code du téléphone doit suivre |
-| `empreinte \| doigt non reconnu`, quatre fois | puis `code du téléphone demandé à sa place` | sans cette suite, quatre refus dans la même question : regarder `Owner.FINGERS` |
+| `empreinte à la place du code : GIVEN` | doigt accepté | `REFUSED` ou `NO_FINGER` : la prise continue, lire la ligne d'avant |
+| `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué |
+| `empreinte \| code du téléphone donné à la place du doigt` | absent | cet Android accepte le code là où seul le doigt est demandé ; Témoin l'a refusé |
 | `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 
 ## Touche latérale et icône « Filmer »

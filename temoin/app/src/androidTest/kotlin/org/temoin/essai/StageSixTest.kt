@@ -175,22 +175,30 @@ class StageSixTest {
         Thread.sleep(3_000)
     }
 
-    /** Lecteur bloqué par trop de mauvais doigts : le code du téléphone, et lui seulement, le remplace. */
-    @Test fun aBlockedReaderAsksForThePhoneCode() {
+    /**
+     * Qui connaît le code du téléphone n'arrête pas la vidéo avec, même après avoir bloqué le lecteur. Android 11 rend
+     * la main ; Android 17 prend lui-même ce code pour débloquer le lecteur, puis redemande le doigt.
+     */
+    @Test fun thePhoneCodeNeverStops() {
         phone.unlock()
         phone.open()
         phone.tap(By.desc("Filmer"))
         hold()
         phone.tap(By.text(text(R.string.code_finger)))
         phone.need(question)
-        // Un champ à remplir ; ou, depuis Android 17, un clavier de chiffres dans la question d'empreinte elle-même.
-        val field = By.clazz("android.widget.EditText")
-        val pad = By.pkg("com.android.systemui").text(Pattern.compile("(?i).*\\bPIN\\b.*"))
-        repeat(8) { if (!phone.sees(field) && !phone.sees(pad)) finger(2) } // un toucher se perd parfois
+        repeat(8) { if (phone.sees(question)) finger(2) } // un toucher se perd parfois
         phone.tell("lecteur-bloque")
+        assertFalse("le lecteur est bloqué", phone.sees(question))
         assertTrue("bloquer le lecteur n'arrête rien", filming)
-        if (phone.sees(field)) phone.type("1234") else phonePad("1234")
-        phone.tell("code-tape")
-        finished("le code du téléphone, lecteur bloqué")
+        if (phone.sees(By.pkg("com.android.systemui").text(Pattern.compile("(?i).*\\bPIN\\b.*")))) {
+            phonePad("1234")
+            phone.tell("code-tape")
+            assertTrue("le code du téléphone n'arrête rien", filming)
+            phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_cancel)))
+            Thread.sleep(1_500)
+        }
+        assertFalse("aucun autre passage", phone.sees(By.clazz("android.widget.EditText")))
+        keys("4826")
+        finished("le code d'arrêt, lecteur bloqué")
     }
 }

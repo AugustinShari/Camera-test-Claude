@@ -177,10 +177,10 @@
     <string name="code_remove">Retirer</string>
     <string name="code_prove">Confirmez : vous choisissez le code d\'arrêt</string>
     <string name="code_remove_prove">Confirmez le retrait du code d\'arrêt</string>
-    <string name="code_no_lock">Rien n\'a été changé : activez d\'abord le verrouillage du téléphone (empreinte ou code).</string>
+    <string name="code_no_finger">Rien n\'a été changé : l\'empreinte ne peut pas servir pour l\'instant. Enregistrez un doigt dans les réglages du téléphone, ou réessayez plus tard.</string>
     <string name="code_new">Choisissez un code d\'arrêt</string>
     <string name="code_again">Tapez-le encore une fois</string>
-    <string name="code_new_text">De 4 à 8 chiffres. Prenez-en un autre que celui du téléphone.</string>
+    <string name="code_new_text">De 4 à 8 chiffres. Prenez-en un autre que celui du téléphone. Oublié, seule votre empreinte arrêtera la vidéo.</string>
     <string name="code_different">Les deux codes sont différents. Recommencez.</string>
     <string name="code_created">Le code protège maintenant l\'arrêt.</string>
     <string name="code_not_written">Le code n\'a pas pu être gardé. Libérez de la place, puis recommencez.</string>
@@ -192,7 +192,7 @@
     <string name="code_wait">Trop de mauvais codes. Réessayez dans %1$s.</string>
     <string name="code_finger">Arrêter avec mon empreinte</string>
     <string name="code_stop_prove">Arrêter la vidéo</string>
-    <string name="code_only">Ce téléphone n\'a plus de verrouillage : seul votre code d\'arrêt arrête la vidéo.</string>
+    <string name="code_only">L\'empreinte ne peut pas servir pour l\'instant : seul votre code d\'arrêt arrête la vidéo.</string>
     <string name="code_back">Continuer à filmer</string>
     <string name="code_cancel">Annuler</string>
     <string name="code_ok">OK</string>

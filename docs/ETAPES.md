@@ -172,7 +172,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 
 ### Étape 6 : « Mon code protège l'arrêt » *(en cours)*
 *(F12, S6)*
-**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, quatre mauvais doigts, puis le code du téléphone.
+**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, six mauvais doigts : si le téléphone demande son propre code, le donner ; la vidéo doit continuer.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
 **À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
@@ -212,6 +212,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 9. Plus de discrétion que la vibration : écran noir pendant la prise, notification plus neutre. À revoir après la V1 (réponse du 29/12/2026). Le point vert d'Android ne peut pas être caché.
 10. Relecture du 29/12/2026 : vibrer quand l'image reste coupée plusieurs secondes (aujourd'hui, seule une phrase le dit).
 11. Même relecture : « Accès à la caméra » coupé dans le volet d'Android pendant une prise. D'après sa documentation, Android envoie alors des images noires sans erreur, et Témoin ne le verrait pas. À essayer sur le téléphone, puis à dire à l'écran.
+12. Refuser un doigt ajouté au téléphone après la création du code d'arrêt : fermerait le passage à qui connaît le code du téléphone, mais aussi le dernier recours de la personne (29/12/2026).
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).

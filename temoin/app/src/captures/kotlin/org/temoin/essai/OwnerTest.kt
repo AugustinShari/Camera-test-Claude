@@ -45,7 +45,7 @@ class SilentPrompt {
     }
 }
 
-/** D23 : l'empreinte, et le code du téléphone seulement quand elle ne peut pas servir. Android imité. */
+/** D23 : pour le code d'arrêt, l'empreinte et rien d'autre. Android imité. */
 @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], shadows = [SilentPrompt::class])
@@ -72,41 +72,59 @@ class OwnerTest {
 
     private fun Question.refuse(times: Int) = repeat(times) { answer.onAuthenticationFailed() }.also { later() }
     private fun Question.error(code: Int) = answer.onAuthenticationError(code, "").also { later() }
-    private fun Question.accept() {
-        answer.onAuthenticationSucceeded(Shadow.newInstanceOf(BiometricPrompt.AuthenticationResult::class.java))
+    private fun Question.accept(how: Int = BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC) {
+        val type = BiometricPrompt.AuthenticationResult::class.java
+        val crypto = BiometricPrompt.CryptoObject::class.java
+        answer.onAuthenticationSucceeded(
+            type.getDeclaredConstructor(crypto, Int::class.java).apply { isAccessible = true }.newInstance(null, how),
+        )
         later()
     }
 
-    /** Vu le 29/12/2026 : Android 17 garde la question, prend le code du téléphone, puis redemande le doigt. */
-    @Test fun android17NeverSaysTheReaderIsBlocked() {
+    /** Choix de la personne : qui connaît le code du téléphone n'arrête pas la vidéo avec. */
+    private fun neverThePhoneCode() = assertTrue(questions.all { it.ways == finger })
+
+    @Test fun badFingersNeverOpenAnythingElse() {
         val proof = ask()
-        questions.single().refuse(4)
-        assertTrue("la question d'empreinte est retirée", questions[0].signal.isCanceled)
-        assertEquals("le code du téléphone est demandé", listOf(finger, phoneCode), questions.map { it.ways })
-        questions[0].error(BiometricPrompt.BIOMETRIC_ERROR_CANCELED) // écho de notre propre retrait
+        questions.single().refuse(20)
+        neverThePhoneCode()
         assertFalse(proof.isCompleted)
-        questions[1].accept()
+        questions[0].accept()
         assertEquals(Proof.GIVEN, proof.getCompleted())
     }
 
-    @Test fun olderAndroidSaysIt() {
+    /** Un Android qui, lecteur bloqué, dirait « réussi » avec le code du téléphone. */
+    @Test fun aSuccessByThePhoneCodeIsRefused() {
         val proof = ask()
-        questions.single().error(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT)
-        assertEquals(listOf(finger, phoneCode), questions.map { it.ways })
-        questions[1].error(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
+        questions.single().accept(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         assertEquals(Proof.REFUSED, proof.getCompleted())
     }
 
-    @Test fun aFewBadFingersAreNotEnough() {
-        val proof = ask()
-        questions.single().refuse(3)
-        assertFalse(questions[0].signal.isCanceled)
+    @Test fun aBlockedReaderProvesNothing() {
+        for (error in 1..15) {
+            questions.clear()
+            val proof = ask()
+            questions.single().error(error)
+            assertEquals("erreur $error", 1, questions.size)
+            neverThePhoneCode()
+            assertEquals("erreur $error", if (error in listOf(1, 7, 9, 11, 12)) Proof.NO_FINGER else Proof.REFUSED,
+                proof.getCompleted())
+        }
+    }
+
+    @Test fun withoutAFingerNothingIsAsked() {
+        Shadow.extract<ShadowBiometricManager>(activity.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(false)
+        assertEquals(Proof.NO_FINGER, ask().getCompleted())
+        assertTrue(questions.isEmpty())
+    }
+
+    /** Supprimer une vidéo, changer d'ordinateur : l'un ou l'autre, comme avant. */
+    @Test fun elsewhereThePhoneCodeIsStillAllowed() {
+        val proof = GlobalScope.async(Dispatchers.Main) { Owner(activity).prove("Supprimer") }
+        later()
+        assertEquals(finger or phoneCode, questions.single().ways)
         questions[0].accept()
         assertEquals(Proof.GIVEN, proof.getCompleted())
-        val second = ask()
-        questions[1].refuse(3)
-        questions[1].error(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
-        assertEquals(Proof.REFUSED, second.getCompleted())
-        assertEquals("jamais le code du téléphone", listOf(finger, finger), questions.map { it.ways })
     }
 }

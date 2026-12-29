@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Intent
+import android.hardware.biometrics.BiometricManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Looper
@@ -33,11 +34,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowBiometricManager
 import org.robolectric.shadows.ShadowCameraCharacteristics
 import org.temoin.capture.Problem
 import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.stop.Answer
-import org.temoin.essai.stop.fingerUnusable
 import org.temoin.essai.take.TakeState
 import java.time.Duration
 
@@ -238,30 +239,26 @@ class StopAskTest {
         assertFalse("l'écran Filmer, lui, se capture", secret())
     }
 
-    /** Sans verrouillage, n'importe qui poserait un code, et l'oublier serait sans remède. */
-    @Test fun aPhoneWithoutLockCannotHaveACode() {
-        guard.setIsDeviceSecure(false)
+    /** Sans empreinte, n'importe qui poserait un code, et l'oublier serait sans remède. */
+    @Test fun aPhoneWithoutFingerCannotHaveACode() {
+        guard.setIsDeviceSecure(true)
+        Shadow.extract<ShadowBiometricManager>(app.getSystemService(BiometricManager::class.java))
+            .setCanAuthenticate(false)
         val window = open().get()
         window.chooseCode()
         later()
         assertFalse(window.choosingCode)
-        see(R.string.code_no_lock).assertExists()
+        see(R.string.code_no_finger).assertExists()
         app.stopCode.create("4826")
         window.removeCode()
         later()
-        assertTrue("verrouillage retiré après coup : le code reste", app.stopCode.exists.value)
+        assertTrue("empreintes retirées après coup : le code reste", app.stopCode.exists.value)
         app.impose(TakeState.Recording(0))
         hold()
         see(R.string.code_finger).performScrollTo().performClick()
         later()
         assertTrue("rien n'est prouvé, rien ne s'arrête", filming)
         see(R.string.code_only).assertExists()
-    }
-
-    /** Le code du téléphone ne remplace l'empreinte que si le lecteur ne peut pas servir, jamais pour un refus. */
-    @Test fun thePhoneCodeOnlyReplacesABlockedReader() {
-        val blocked = listOf(1, 7, 9, 11, 12)
-        for (error in 1..15) assertEquals("erreur $error", error in blocked, fingerUnusable(error))
     }
 
     @Test fun aNewCodeIsTypedTwice() {

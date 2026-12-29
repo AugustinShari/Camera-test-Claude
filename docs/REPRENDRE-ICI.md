@@ -16,8 +16,8 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 
 ## Prochaine action
 1. Code d'arrêt sur téléphones virtuels (`seul` = `code`, commit `4129596`) : **tout réussi, Android 11 et 17**, lecteur bloqué compris. La relecture par deux agents est faite et corrigée. Ses limites sont au cahier (D23), ses idées dans la liste d'attente.
-2. Essai long bon sur Android 11 et 17 (`9b9ef85`, `versionCode` 10, « étape 6, essai 1 »). Une ligne ratée venait de l'outil d'essai ; corrigée et rejouée avec succès (`21bad9e`, application inchangée). **Reste : l'accord de la personne**, puis fusionner la demande n° 1 dans `main` et publier (voir plus bas), sans `ordinateur`.
-3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; quatre mauvais doigts, puis le code du téléphone (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
+2. Refaire l'essai long sur le code sans secours, puis fusionner la demande n° 1 dans `main` et publier (voir plus bas), sans `ordinateur`.
+3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; six mauvais doigts, puis le code du téléphone s'il est demandé : la vidéo doit continuer (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
@@ -42,7 +42,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Son accord pour mettre en ligne « étape 6, essai 1 ». Et : garder ou non le code du téléphone comme secours après quatre mauvais doigts (expliqué le 29/12/2026, conseil : garder).
+Rien. Le 29/12/2026 : **accord donné** pour mettre en ligne « étape 6, essai 1 », après avoir retiré le code du téléphone comme secours (fait). Il ne reste que sa validation sur la page GitHub.
 
 ## Travail non terminé
 Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité et sur téléphones virtuels, jamais sur un vrai téléphone.

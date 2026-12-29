@@ -91,7 +91,7 @@ class StopAsk(private val window: CameraWindow) {
                     stop("empreinte", take)
                 }
                 Proof.REFUSED -> say(R.string.code_goes_on, take)
-                Proof.NO_LOCK -> say(R.string.code_only, take)
+                Proof.NO_LOCK, Proof.NO_FINGER -> say(R.string.code_only, take)
             }
         }
     }

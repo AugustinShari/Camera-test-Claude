@@ -16,7 +16,7 @@ fin de prise : Library.finish → OneVideo → TakeVideo → une seule vidéo su
 | Déroulement d'une prise, états, échecs | `app/take/TakeState.kt` (transitions), `TakeController.kt` (300 lignes : rien à y ajouter sans en sortir), `TakeService.kt` |
 | Vidéos, états « à l'abri », place, suppression, reprise après coupure | `app/take/Library.kt`, `OneVideo.kt` (place, plantages), `Later.kt` (réveils) |
 | Départ en un geste (étape 5) | `app/quick/` : `QuickTile` (volet), `QuickActivity` (fenêtre sur écran verrouillé), `Opening` (qui a le droit de filmer), `QuickButtons` (icône), `Buzz` (vibration et son choix, D22) ; écran `ui/QuickScreen.kt` |
-| Code d'arrêt (étape 6, D23) | `app/stop/` : `StopCode` (trace brouillée, attente qui grandit), `StopAsk` (la demande, liée à une seule prise), `FingerErrors` (quand le code du téléphone remplace le doigt) ; écran `ui/CodeScreen.kt` |
+| Code d'arrêt (étape 6, D23) | `app/stop/` : `StopCode` (trace brouillée, attente qui grandit), `StopAsk` (la demande, liée à une seule prise), `FingerErrors` (quand le lecteur ne peut pas servir ; le code du téléphone ne remplace jamais le doigt) ; écran `ui/CodeScreen.kt` |
 | Fenêtres, autorisations, messages, empreinte | `app/CameraWindow.kt` (commun), `MainActivity.kt`, `Owner.kt` |
 | Écrans et phrases | `app/ui/` : `TemoinScreens` (lequel montrer), `Phrases` (une seule phrase d'état), `FilmScreen`, `VideosScreen`, `SettingsScreen` ; textes dans `strings.xml` |
 | Caméra | `capture/CameraLink.kt` (ouverture, panne), `Recorder.kt` (enchaînement), `VideoEncoder.kt`, `Sound.kt` |
