@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Looper
 import android.os.Vibrator
+import android.view.MotionEvent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import org.junit.Assert.assertEquals
@@ -84,6 +85,24 @@ class StillTrueTest {
         app.impose(TakeState.Recording(0))
         app.takes.onProblem(Problem.STORAGE_FULL)
         assertEquals(900, buzz.milliseconds)
+    }
+
+    /** « J'ai touché Filmer et rien n'est parti » : le toucher est-il arrivé jusqu'à Témoin ? (essai du 29/12/2026) */
+    @Test fun theFirstTouchOfEachOpeningIsWrittenDown() {
+        val window = open()
+        fun touch() = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 1f, 1f, 0)
+            .let { window.get().dispatchTouchEvent(it); it.recycle() }
+        fun written(): Int {
+            app.diagnostics.flush()
+            return checkNotNull(app.filesDir.resolve("diagnostics").listFiles()).flatMap { it.readLines() }
+                .count { "| écran | premier toucher" in it }
+        }
+        assertEquals(0, written())
+        repeat(3) { touch() }
+        assertEquals("une ligne par ouverture, pas une par toucher", 1, written())
+        window.pause().stop().restart().start().resume()
+        touch()
+        assertEquals(2, written())
     }
 
     /** « Envoi en cours, gardez le téléphone allumé » restait, pour une vidéo que la personne venait de supprimer. */
