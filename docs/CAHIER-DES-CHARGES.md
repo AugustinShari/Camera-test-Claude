@@ -69,7 +69,7 @@ Menaces : S2, téléphone pris verrouillé, et S5, autre application qui voudrai
 Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.
 
 **Protéger l'arrêt par un code** (décision D23), dans Réglages, « Code d'arrêt ». L'appui long ouvre un clavier par-dessus l'image, qui continue d'être filmée.
-Menace : S6, quelqu'un de pressé qui a le téléphone en main. La personne voit « Mauvais code : la vidéo continue », puis le temps à attendre. Composants d'Android : `BiometricPrompt`, `PBKDF2WithHmacSHA256`. Essai : étape 6. Limites : éteindre le téléphone ou forcer l'arrêt de Témoin termine toujours la vidéo, ce qui est déjà parti reste à l'abri ; quelqu'un qui connaît le code du téléphone peut bloquer le lecteur d'empreinte par de mauvais doigts, puis arrêter avec ce code.
+Menace : S6, quelqu'un de pressé qui a le téléphone en main. La personne voit « Mauvais code » et « La vidéo continue », puis le temps à attendre ; si l'image ou le son est coupé, le clavier le dit à la place. Le clavier ne se laisse ni capturer ni partager (S5, `FLAG_SECURE`). Composants d'Android : `BiometricPrompt`, `PBKDF2WithHmacSHA256`. Essai : étape 6. Limites : éteindre le téléphone ou forcer l'arrêt de Témoin termine toujours la vidéo, ce qui est déjà parti reste à l'abri ; quelqu'un qui connaît le code du téléphone peut bloquer le lecteur d'empreinte par de mauvais doigts, puis arrêter avec ce code ; ouvrir l'appareil photo, même téléphone verrouillé, coupe l'image tant qu'il reste ouvert ; sur un téléphone dont Android juge la reconnaissance du visage aussi sûre que l'empreinte (certains Pixel ; a priori pas le Galaxy), le visage de la personne arrête aussi.
 
 **Règles d'écriture.** Une action principale et 25 mots d'explication au plus par écran. Aucun « bientôt ». Aucun code d'erreur : dire la conséquence, puis quoi faire. Aucun réglage à deux endroits.
 **Mots choisis.** Vidéo, à l'abri, mon ordinateur, copie légère, haute qualité, bouton rapide.
@@ -100,7 +100,7 @@ Menace : S6, quelqu'un de pressé qui a le téléphone en main. La personne voit
 | S6 | Quelqu'un de pressé veut arrêter la prise | un appui simple n'arrête rien, et le code est demandé s'il a été créé |
 
 **Ce que l'application ne promet pas**, écrit dans l'application et sur la page de téléchargement :
-- empêcher d'éteindre le téléphone ou de forcer l'arrêt de l'application : le code d'arrêt n'y peut rien ;
+- empêcher d'éteindre le téléphone, de forcer l'arrêt de l'application ou de lui prendre la caméra en ouvrant l'appareil photo : le code d'arrêt n'y peut rien ;
 - sauver les secondes pas encore envoyées, ni envoyer sans réseau ;
 - distinguer le voleur du téléphone tant que l'ordinateur n'a encore fait aucune vidéo de la prise, moins de deux minutes après la coupure : les dernières secondes, si seule leur copie légère était arrivée, peuvent alors être recouvertes par de fausses images dans « Videos ». Les vraies restent dans le dossier d'origine, « Temoin » ;
 - cacher qu'on filme : le point vert et la notification d'Android restent visibles ;

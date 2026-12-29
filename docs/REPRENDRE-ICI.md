@@ -15,7 +15,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Faire réussir l'essai du code d'arrêt sur téléphone virtuel (tâche « Nouvelle application », `seul` = `code` : `StageSixTest`). Puis la relecture par deux agents, sécurité et fiabilité, sur le seul code d'arrêt (accord du 29/12/2026).
+1. Faire réussir l'essai du code d'arrêt sur téléphone virtuel (tâche « Nouvelle application », `seul` = `code` : `StageSixTest`). Android 11 : tout réussi. Android 17 : seul « lecteur bloqué, le code du téléphone arrête » a raté une fois, cause cherchée. La relecture par deux agents est **faite** ; ses corrections sont dans le code, ses limites au cahier (D23) et ses idées dans la liste d'attente.
 2. Essais longs sur téléphones virtuels, puis « étape 6, essai 1 » (`versionCode` 10), avec son accord.
 3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide. Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 
@@ -45,7 +45,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 Rien. Réponses du 29/12/2026 : code de 4 à 8 chiffres, empreinte proposée à sa place à chaque arrêt ; après cinq mauvais codes, attente de 30 s à 5 min ; code oublié : empreinte, puis code du téléphone si le lecteur est bloqué.
 
 ## Travail non terminé
-Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité seulement. La vraie question d'empreinte n'a encore été posée nulle part.
+Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité et sur téléphones virtuels, jamais sur un vrai téléphone.
 
 ## Message pour ouvrir une nouvelle session
 ```

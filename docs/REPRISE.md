@@ -114,3 +114,6 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Retirer du téléphone ne concerne que le dossier interne de Témoin.
 
 **NAS (V2)** : TerraMaster TOS 7, WebDAV en HTTPS, port 474. Vu en vrai avec la 0.2 : certificat inconnu, puis erreur 404 (mauvais dossier), puis connexions fermées en cours d'envoi.
+- Une question d'empreinte peut ne jamais recevoir de réponse : elle ne doit rien bloquer d'autre (`aQuestionWithoutAnswerDoesNotBlockTheCode`).
+- Un réglage mal écrit, téléphone plein, est quand même changé en mémoire : remettre l'ancien avant de dire non (`aCodeThatWasNotWrittenIsNotTheCode`).
+- Un écran posé par-dessus « Filmer » doit redire l'alerte qu'il cache (`theKeypadSaysWhatIsWrong`).

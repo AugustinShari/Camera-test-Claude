@@ -24,11 +24,13 @@ Puis seulement les lignes autour de l'heure en cause. En tête de fichier : vers
 Le code n'y est jamais écrit, ni sa longueur.
 | Chercher | Bon | Sinon |
 |---|---|---|
-| `code d'arrêt \| créé` | le code existe | `pas écrit` : téléphone plein ? |
+| `code d'arrêt \| créé` | le code existe | absent : création abandonnée |
 | `code d'arrêt \| demandé` | appui long compris, clavier montré | absent : aucun code créé, ou appui trop court |
 | `mauvais code n° N, attente S s`, sans `état \| Finishing` juste après | rien n'est arrêté | un `Finishing` aussitôt : S6 est rompue, regarder `StopAsk` |
 | `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
-| `empreinte à la place du code : …` | dit si le doigt, ou le code du téléphone, a été accepté | refusée ou abandonnée : la prise continue |
+| `empreinte à la place du code : GIVEN` | doigt accepté ; code du téléphone si `demandé à sa place` précède | `REFUSED` : la prise continue, lire la ligne d'avant |
+| `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué, le code du téléphone doit suivre |
+| `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 
 ## Touche latérale et icône « Filmer »
 La ligne dit qui a ouvert l'icône : `icône ouverte par X`.
