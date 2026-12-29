@@ -36,6 +36,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 
 ## Défauts connus, à ne pas rechercher de nouveau
 - **Caméra avant figée sur Android 17 virtuel**, environ une fois sur trois : la caméra virtuelle s'arrête 1 à 2 s après le départ, avec l'ancien code comme avec le nouveau. Témoin la voit en 9 s et la relance. Donne deux lignes ratées, « avant : … s » et « avant : son de … ».
+- **Copie légère trouée sur Android 17 virtuel** (vu le 29/12/2026, `c6f440f`) : l'encodeur virtuel saute des secondes ; Témoin envoie la haute qualité de ces seuls passages (voulu, `ECHANGE.md`) et l'ordinateur dit « incomplète » jusqu'au Wi-Fi. L'outil d'essai l'accepte si les morceaux envoyés sont bien ceux qui manquaient.
 - Départ rapide plus lent que 3 s sur Android 17 virtuel, sans carte graphique : ne se juge que sur le Galaxy.
 - Après un redémarrage, rien ne part avant le premier déverrouillage. « Forcer l'arrêt » bloque les avis jusqu'à l'ouverture suivante.
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.

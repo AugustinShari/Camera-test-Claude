@@ -212,10 +212,13 @@ def pas_montres(prise):
 def legere(nom, vu):
     """Une prise faite sans Wi-Fi : visible sur l'ordinateur pendant qu'on filme, puis complète en petite image, sans rien de la haute qualité."""
     prise = prises()[-1]; e = etat(prise, 'LIGHT'); a = arrives(prise)
-    constat(f"{nom} : pendant la prise, {vu.get('pendant')} morceaux légers déjà sur l'ordinateur, et rien de la haute qualité", vu.get('pendant', [0])[0] >= 3 and vu['pendant'][1] == 0)
+    # L'encodeur virtuel saute parfois des secondes de la copie légère : la haute qualité de ces seuls passages part quand même (ECHANGE.md, partie des
+    # réseaux comptés), et l'ordinateur dit « incomplète » tant que le reste attend le Wi-Fi (29/12/2026). Un morceau que la copie montrait reste un raté.
+    comble = 0 < a[1] <= 2 and not pas_montres(prise)
+    constat(f"{nom} : pendant la prise, {vu.get('pendant')} morceaux légers déjà sur l'ordinateur, et rien de la haute qualité, sauf ce qu'ils ne montrent pas", vu.get('pendant', [0])[0] >= 3 and (vu['pendant'][1] == 0 or comble))
     # Piège du 27/12/2026 : le S25 Ultra accepte trois images à la fois, puis n'en donne aucune. Rien n'était filmé.
     constat(f"{nom} : jamais plus de deux images demandées à la caméra ({vu.get('images')})", vu.get('images') in (1, 2))
-    if constat(f"{nom} : vidéo complète en copie légère sur l'ordinateur ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'LIGHT'):
+    if constat(f"{nom} : vidéo complète en copie légère sur l'ordinateur ({e.get('etat')} : {e.get('detail')})", e.get('etat') == 'LIGHT' or comble and e.get('etat') == 'PARTIAL' and 'La vidéo est en version légère' in e.get('detail', '')):
         constat(f'{nom} : petite image ({largeur(prise)} points), haute qualité pas encore partie, sauf ce qu\'elle ne montre pas {a}', largeur(prise) <= 640 and a[1] <= 2 and not pas_montres(prise) and lisible(f'{PC}/reception/Videos/{prise}.mp4'))
     return prise
 
