@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -120,8 +121,9 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun quickBoth() = quick("16-rapide-samsung", Quick(tile = true, icon = true), true)
     @Test fun quickAwake() = show("16-rapide-pret") { QuickScreen(Quick(tile = true), QuickActions(awake = {}), {}) }
     @Test fun quickOther() = quick("16-rapide-autre", Quick(icon = true), false)
-    private fun code(name: String, wrong: Boolean = false, wait: Int = 0) =
-        show(name) { StopCodeScreen(wrong, wait, false, {}, {}, {}) }
+    private fun code(name: String, wrong: Boolean = false, wait: Int = 0, alert: Int? = null) =
+        show(name) { StopCodeScreen(alert?.let { stringResource(it) }, wrong, wait, false, {}, {}, {}) }
+    @Test fun codeAlert() = code("17-code-image-coupee", wrong = true, alert = R.string.problem_camera)
     @Test fun codeAsked() = code("17-code")
     @Test fun codeWrong() = code("17-code-mauvais", wrong = true)
     @Test fun codeWait() = code("17-code-attente", wait = 28)

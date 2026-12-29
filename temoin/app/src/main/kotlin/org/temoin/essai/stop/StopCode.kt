@@ -1,6 +1,7 @@
 package org.temoin.essai.stop
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.SystemClock
 import android.provider.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,26 +33,43 @@ class StopCode(
     private val flow = MutableStateFlow(saved.contains(TRACE))
     val exists: StateFlow<Boolean> = flow.asStateFlow()
 
-    /** Faux si le téléphone n'a pas pu l'écrire : Témoin rouvert, l'ancien vaudrait de nouveau. */
+    /** Faux si le téléphone n'a pas pu l'écrire : l'ancien, s'il y en a un, vaut toujours. */
     @Synchronized fun create(code: String): Boolean {
         require(code.length in LENGTH && code.all { it in '0'..'9' })
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
-        val done = saved.edit().putString(SALT, hex(salt)).putString(TRACE, hex(trace(code, salt)))
-            .remove(FAILURES).commit()
+        val done = write { putString(SALT, hex(salt)).putString(TRACE, hex(trace(code, salt))).remove(FAILURES) }
         journal.note("code d'arrêt", if (done) "créé" else "pas écrit : téléphone plein ?")
         flow.value = saved.contains(TRACE)
         return done
     }
 
-    @Synchronized fun remove() {
-        saved.edit().clear().commit()
-        journal.note("code d'arrêt", "retiré")
-        flow.value = false
+    /** Faux si le téléphone n'a pas pu l'écrire : le code protège toujours l'arrêt. */
+    @Synchronized fun remove(): Boolean {
+        val done = write { clear() }
+        journal.note("code d'arrêt", if (done) "retiré" else "pas retiré : téléphone plein ?")
+        flow.value = saved.contains(TRACE)
+        return done
+    }
+
+    /** Android change la mémoire avant le disque : si l'écriture rate, remettre en mémoire ce qui y était. */
+    private fun write(change: SharedPreferences.Editor.() -> SharedPreferences.Editor): Boolean {
+        val before = HashMap(saved.all)
+        if (saved.edit().change().commit()) return true
+        val back = saved.edit().clear()
+        for ((name, value) in before) when (value) {
+            is String -> back.putString(name, value)
+            is Int -> back.putInt(name, value)
+            is Long -> back.putLong(name, value)
+        }
+        back.commit()
+        return false
     }
 
     /** Secondes à attendre avant le prochain essai. Zéro : essai permis. Lu par l'écran : n'attend jamais [attempt]. */
     fun waitSeconds(): Int {
-        val since = if (saved.getInt(BOOT, -1) == boot()) saved.getLong(LAST, 0) else 0
+        val last = saved.getLong(LAST, 0)
+        // Plus loin que maintenant : elle date d'avant un redémarrage qu'Android n'a pas compté.
+        val since = if (saved.getInt(BOOT, -1) == boot() && last <= now()) last else 0
         return ((since + pause(saved.getInt(FAILURES, 0)) - now() + 999) / 1000).coerceAtLeast(0).toInt()
     }
 

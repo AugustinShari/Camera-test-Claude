@@ -10,6 +10,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -17,12 +18,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.temoin.capture.Facing
+import org.temoin.capture.Problem
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
 import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
+import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 
 enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC }
@@ -126,11 +129,14 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
-    if (window.stopping.open(state)) StopCode(window)
+    // Son alerte passe devant : le clavier cache la phrase d'état.
+    val problem = (state as? TakeState.Recording)?.problem
+    val alert = phrase(state, shelter).takeIf { problem != null && problem != Problem.NO_SOUND }
+    if (window.stopping.open(state)) StopCode(window, alert?.let { stringResource(it.text) })
 }
 
 @Composable
-private fun StopCode(window: CameraWindow) {
+private fun StopCode(window: CameraWindow, alert: String?) {
     val stopping = window.stopping
     BackHandler(onBack = stopping::close)
     val wait by produceState(window.app.stopCode.waitSeconds()) {
@@ -139,7 +145,7 @@ private fun StopCode(window: CameraWindow) {
             delay(200)
         }
     }
-    StopCodeScreen(stopping.wrong, wait, stopping.busy, stopping::type, stopping::finger, stopping::close)
+    StopCodeScreen(alert, stopping.wrong, wait, stopping.busy, stopping::type, stopping::finger, stopping::close)
 }
 
 @Composable

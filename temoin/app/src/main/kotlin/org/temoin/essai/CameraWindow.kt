@@ -119,6 +119,7 @@ abstract class CameraWindow : ComponentActivity() {
     override fun onStop() {
         tilt.stop()
         stopping.close() // à l'allumage suivant, l'image et la phrase d'état d'abord
+        heard()
         app.watched(this, false)
         app.diagnostics.note("écran", "quitté ou éteint")
         super.onStop()

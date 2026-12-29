@@ -38,8 +38,11 @@ class Owner(private val activity: Activity) {
             if (!fingerUnusable(answer)) return Proof.REFUSED
             delay(500) // Android ferme encore la première question : il refuserait la seconde
         }
+        note("code du téléphone demandé à sa place")
         return if (ask(title, Authenticators.DEVICE_CREDENTIAL) == GIVEN) Proof.GIVEN else Proof.REFUSED
     }
+
+    private fun note(text: String) { (activity.application as TemoinApp).diagnostics.note("empreinte", text) }
 
     private fun secure() = activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
@@ -50,7 +53,11 @@ class Owner(private val activity: Activity) {
             waiting.invokeOnCancellation { signal.cancel() }
             val answer = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = end(GIVEN)
-                override fun onAuthenticationError(code: Int, message: CharSequence) = end(code)
+                override fun onAuthenticationFailed() = note("doigt non reconnu")
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    if (waiting.isActive) note("sans réponse, erreur $code d'Android")
+                    end(code)
+                }
                 private fun end(result: Int) { if (waiting.isActive) waiting.resume(result) }
             }
             val question = BiometricPrompt.Builder(activity).setTitle(title).setAllowedAuthenticators(ways)

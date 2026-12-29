@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.temoin.contrat.Journal
 import org.temoin.essai.stop.Answer
 import org.temoin.essai.stop.StopCode
+import java.io.File
 
 /** Le code d'arrêt (F12, S6) : un mauvais code n'arrête rien, et on ne peut pas tous les essayer. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,6 +52,42 @@ class StopCodeTest {
         code().remove()
         assertFalse(code().exists.value)
         assertEquals(Answer.WRONG, code().attempt("4826"))
+    }
+
+    /** Le dossier des réglages remplacé par un fichier : plus rien ne s'écrit, comme sur un téléphone plein. */
+    private fun full(action: () -> Unit) {
+        val folder = File(phone.applicationInfo.dataDir, "shared_prefs")
+        val aside = File(phone.applicationInfo.dataDir, "a-cote")
+        assertTrue(folder.renameTo(aside) && folder.createNewFile())
+        try { action() } finally { assertTrue(folder.delete() && aside.renameTo(folder)) }
+    }
+
+    /** Android change la mémoire avant le disque : l'écriture ratée, le nouveau code vaudrait sans qu'on le sache. */
+    @Test fun aCodeThatWasNotWrittenIsNotTheCode() {
+        val code = code()
+        full { assertFalse(code.create("4826")) }
+        assertFalse("aucun code avant, aucun après", code.exists.value)
+        assertTrue(code.create("4826"))
+        full { assertFalse(code.create("7391")) }
+        assertEquals("l'ancien vaut toujours", Answer.GOOD, code.attempt("4826"))
+        assertEquals(Answer.WRONG, code.attempt("7391"))
+    }
+
+    @Test fun aCodeThatCouldNotBeRemovedIsStillThere() {
+        val code = code()
+        code.create("4826")
+        full { assertFalse(code.remove()) }
+        assertTrue(code.exists.value)
+        assertEquals(Answer.GOOD, code.attempt("4826"))
+    }
+
+    /** Compteur de démarrages absent : l'heure gardée peut être celle d'avant, des jours plus loin. */
+    @Test fun aWaitNeverLastsDays() {
+        now = 900_000_000
+        code().create("4826")
+        repeat(5) { code().attempt("0000") }
+        now = 40_000
+        assertEquals(0, code().waitSeconds())
     }
 
     /** Cinq essais libres, puis une attente qui grandit ; fermer Témoin ne la raccourcit pas. */

@@ -1,6 +1,8 @@
 package org.temoin.essai.ui
 
 import android.content.res.Configuration
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +39,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,22 +48,26 @@ import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
 import org.temoin.essai.stop.StopCode
 
-/** Arrêter la prise : le code, ou l'empreinte à sa place (F12). [wait] : secondes avant le prochain essai. */
+/**
+ * Arrêter la prise : le code, ou l'empreinte à sa place (F12). [wait] : secondes avant le prochain essai.
+ * [alert] : ce qui ne va pas dans la prise, à dire au lieu de « La vidéo continue ».
+ */
 @Composable
 fun StopCodeScreen(
-    wrong: Boolean, wait: Int, busy: Boolean, onCode: (String) -> Unit, onFinger: () -> Unit, onBack: () -> Unit,
-) {
-    val (tone, text) = when {
-        wait > 0 -> Tone.WAIT to stringResource(R.string.code_wait, waitText(wait))
-        wrong -> Tone.ALERT to stringResource(R.string.code_wrong)
-        else -> Tone.PLAIN to stringResource(R.string.code_goes_on)
-    }
-    Halves(R.string.code_title, {
-        StatusBand(tone, text, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite })
-        MainButton(stringResource(R.string.code_finger), Modifier.fillMaxWidth(), onFinger)
-        SecondButton(stringResource(R.string.code_back), Modifier.fillMaxWidth(), onBack)
-    }) { Keypad(!busy && wait == 0, onCode) }
-}
+    alert: String?, wrong: Boolean, wait: Int, busy: Boolean,
+    onCode: (String) -> Unit, onFinger: () -> Unit, onBack: () -> Unit,
+) = Halves(R.string.code_title, {
+    val live = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+    if (wait > 0) {
+        // Lu à voix haute, le temps ne change que toutes les trente secondes, au lieu de parler sans arrêt.
+        val said = AnnotatedString(stringResource(R.string.code_wait, waitText((wait + 29) / 30 * 30)))
+        StatusBand(Tone.WAIT, stringResource(R.string.code_wait, waitText(wait)), Modifier.fillMaxWidth()
+            .clearAndSetSemantics { text = said; liveRegion = LiveRegionMode.Polite })
+    } else if (wrong) StatusBand(Tone.ALERT, stringResource(R.string.code_wrong), live)
+    StatusBand(if (alert == null) Tone.PLAIN else Tone.ALERT, alert ?: stringResource(R.string.code_goes_on), live)
+    MainButton(stringResource(R.string.code_finger), Modifier.fillMaxWidth(), onFinger)
+    SecondButton(stringResource(R.string.code_back), Modifier.fillMaxWidth(), onBack)
+}) { Keypad(!busy && wait == 0, onCode) }
 
 /** Choisir un code, tapé deux fois : une faute de frappe ne se verrait qu'au moment d'arrêter. */
 @Composable
@@ -84,6 +93,7 @@ fun NewCodeScreen(onCode: (String) -> Unit, onBack: () -> Unit) {
 /** L'explication au-dessus du clavier ; à côté, téléphone couché. Rien de ce qui est dessous ne se touche. */
 @Composable
 private fun Halves(title: Int, words: @Composable ColumnScope.() -> Unit, keypad: @Composable () -> Unit) {
+    Secret()
     val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val all = Modifier.fillMaxSize().background(Colors.Back).pointerInput(Unit) {}.safeDrawingPadding()
     val gap = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
@@ -103,6 +113,16 @@ private fun Halves(title: Int, words: @Composable ColumnScope.() -> Unit, keypad
             Column(Modifier.fillMaxWidth(), gap, content = said)
             keypad()
         }
+    }
+}
+
+/** Ni capture ni partage d'écran tant que l'on tape : chaque touche s'éclaire sous le doigt (S5). */
+@Composable
+private fun Secret() {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 }
 

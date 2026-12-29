@@ -124,8 +124,7 @@ class MainActivity : CameraWindow() {
 
     fun chooseCode() = byFinger(R.string.code_prove) { choosingCode = true }
     fun removeCode() = byFinger(R.string.code_remove_prove) {
-        app.stopCode.remove()
-        say(getString(R.string.code_removed))
+        say(getString(if (app.stopCode.remove()) R.string.code_removed else R.string.code_not_removed))
     }
 
     /** [code] null : la personne y renonce, l'ancien reste. */

@@ -173,7 +173,7 @@ class StageSixTest {
         hold()
         phone.need(By.text(text(R.string.code_finger))).click()
         phone.need(question)
-        repeat(5) { if (device.findObject(By.clazz("android.widget.EditText")) == null) finger(2) }
+        repeat(8) { if (!phone.sees(By.clazz("android.widget.EditText"))) finger(2) } // un toucher se perd parfois
         phone.need(By.clazz("android.widget.EditText"))
         phone.photo("7-code-du-telephone")
         assertTrue("bloquer le lecteur n'arrête rien", filming)

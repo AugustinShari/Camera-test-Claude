@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertFalse
@@ -32,6 +33,7 @@ class PhoneRobot(val name: String) {
             Thread.sleep(200)
         }
         photo("absent")
+        ask("ABSENT ${read()}") // les questions d'Android ne se laissent pas photographier
         error("introuvable à l'écran : $what")
     }
 
@@ -50,6 +52,14 @@ class PhoneRobot(val name: String) {
             Thread.sleep(500)
         }
         return need(what, 1_000)
+    }
+
+    /** Ce que l'écran donne à lire, avec la nature de chaque élément. */
+    private fun read() = device.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull {
+        try {
+            val text = it.text ?: it.contentDescription
+            if (text == null && !it.isFocused) null else "${it.className.substringAfterLast('.')}=$text"
+        } catch (e: StaleObjectException) { null } // l'écran vient de changer
     }
 
     fun photo(step: String) { device.executeShellCommand("screencap -p /data/local/tmp/essai/$name-$step.png") }

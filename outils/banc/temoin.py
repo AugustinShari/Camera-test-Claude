@@ -194,8 +194,10 @@ def code():
         constat('S6, dans Témoin : un mauvais code n\'arrête rien ; mon empreinte, puis le bon code arrêtent', essai('inTemoin', classe=six, nom='code'))
         constat('S6, téléphone verrouillé : la même chose', essai('lockedWithTheCodeThenMyFinger', classe=six, nom='code'))
         constat('lecteur bloqué : le code du téléphone arrête', essai('aBlockedReaderAsksForThePhoneCode', classe=six, nom='code'))
+        j = adb('logcat', '-d', '-v', 'time', ok=False).splitlines()
+        print('\n'.join('      ' + l[:260] for l in j if re.search('TemoinEssai|[Ll]ockout|onAuthenticationFailed|AuthSession', l))[-9000:])
         d = adb('shell', f'cat /data/data/{APP}/files/diagnostics/*', ok=False)
-        dits = re.findall(r"code d'arrêt \| .*", d); print('      ' + '\n      '.join(dits))
+        dits = re.findall(r"(?:code d'arrêt|empreinte) \| .*", d); print('      ' + '\n      '.join(dits))
         constat('le diagnostic raconte le code sans le dire', 'bon code' in d and not re.search('4826|1111', ' '.join(dits)))
     finally: fini.set(); t.join(); adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
 
