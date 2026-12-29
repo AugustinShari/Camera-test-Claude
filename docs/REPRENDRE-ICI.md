@@ -15,7 +15,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. « étape 6, essai 2 » : essai long (`abd9f58`) et essai complet (`888d577`, même application) bons sur Android 11 et 17, sauf la caméra avant virtuelle figée une fois (défaut connu) et des erreurs de l'outil d'essai, corrigées. **Accord demandé le 29/12/2026** ; ensuite, fusionner la demande n° 2 et publier (voir plus bas), sans `ordinateur`.
+1. « étape 6, essai 2 » : essai long (`abd9f58`) et essai complet (`888d577`, même application) bons sur Android 11 et 17, sauf la caméra avant virtuelle figée une fois (défaut connu) et des erreurs de l'outil d'essai, corrigées. **Réponse de la personne le 29/12/2026 : « Intégrer sans publier ».** Intégrée à `main`, pas en ligne. Ne publier (voir plus bas, sans `ordinateur`) qu'après un nouvel accord.
 2. Son essai n° 2 (`ETAPES.md`), puis son diagnostic. L'étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
@@ -42,7 +42,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Son accord pour mettre en ligne « étape 6, essai 2 ».
+Quand elle le voudra : son accord pour mettre en ligne « étape 6, essai 2 ». En attendant, son téléphone garde « étape 6, essai 1 ».
 
 ## Travail non terminé
 Aucun dans le code.
