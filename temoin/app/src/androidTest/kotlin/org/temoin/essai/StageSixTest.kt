@@ -165,6 +165,16 @@ class StageSixTest {
         finished("mon empreinte, verrouillé")
     }
 
+    private fun phonePad(code: String) {
+        fun key(digit: Char) = By.pkg("com.android.systemui").text("$digit")
+        for (digit in code) phone.need(key(digit)).click()
+        Thread.sleep(500)
+        phone.tell("chiffres-tapes")
+        val enter = device.findObject(By.pkg("com.android.systemui").desc(Pattern.compile("(?i)enter|ok|confirm|done")))
+        if (enter != null) enter.click() else device.executeShellCommand("input keyevent 66")
+        Thread.sleep(3_000)
+    }
+
     /** Lecteur bloqué par trop de mauvais doigts : le code du téléphone, et lui seulement, le remplace. */
     @Test fun aBlockedReaderAsksForThePhoneCode() {
         phone.unlock()
@@ -173,11 +183,14 @@ class StageSixTest {
         hold()
         phone.need(By.text(text(R.string.code_finger))).click()
         phone.need(question)
-        repeat(8) { if (!phone.sees(By.clazz("android.widget.EditText"))) finger(2) } // un toucher se perd parfois
-        phone.need(By.clazz("android.widget.EditText"))
-        phone.photo("7-code-du-telephone")
+        // Un champ à remplir ; ou, depuis Android 17, un clavier de chiffres dans la question d'empreinte elle-même.
+        val field = By.clazz("android.widget.EditText")
+        val pad = By.pkg("com.android.systemui").text(Pattern.compile("(?i).*\\bPIN\\b.*"))
+        repeat(8) { if (!phone.sees(field) && !phone.sees(pad)) finger(2) } // un toucher se perd parfois
+        phone.tell("lecteur-bloque")
         assertTrue("bloquer le lecteur n'arrête rien", filming)
-        phone.type("1234")
+        if (phone.sees(field)) phone.type("1234") else phonePad("1234")
+        phone.tell("code-tape")
         finished("le code du téléphone, lecteur bloqué")
     }
 }

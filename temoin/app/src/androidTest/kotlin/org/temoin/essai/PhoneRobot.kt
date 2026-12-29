@@ -33,7 +33,7 @@ class PhoneRobot(val name: String) {
             Thread.sleep(200)
         }
         photo("absent")
-        ask("ABSENT ${read()}") // les questions d'Android ne se laissent pas photographier
+        tell("absent")
         error("introuvable à l'écran : $what")
     }
 
@@ -54,7 +54,9 @@ class PhoneRobot(val name: String) {
         return need(what, 1_000)
     }
 
-    /** Ce que l'écran donne à lire, avec la nature de chaque élément. */
+    /** Les questions d'Android ne se laissent pas photographier : ce que l'écran donne à lire, au journal. */
+    fun tell(step: String) = read().chunked(12).forEach { ask("LU $step $it") }
+
     private fun read() = device.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull {
         try {
             val text = it.text ?: it.contentDescription
