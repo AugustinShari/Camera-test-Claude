@@ -15,7 +15,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Faire réussir l'essai du code d'arrêt sur téléphone virtuel (tâche « Nouvelle application », `seul` = `code` : `StageSixTest`). Android 11 : tout réussi. Android 17 : seul « lecteur bloqué, le code du téléphone arrête » a raté une fois, cause cherchée. La relecture par deux agents est **faite** ; ses corrections sont dans le code, ses limites au cahier (D23) et ses idées dans la liste d'attente.
+1. Faire réussir l'essai du code d'arrêt sur téléphone virtuel (tâche « Nouvelle application », `seul` = `code` : `StageSixTest`). Android 11 : tout réussi. Android 17 : « lecteur bloqué, le code du téléphone arrête » ratait, car Android 17 redemande le doigt après le code ; corrigé (quatre refus comptés par `Owner`), **à confirmer sur Android 17 virtuel**. La relecture par deux agents est **faite** ; ses corrections sont dans le code, ses limites au cahier (D23) et ses idées dans la liste d'attente.
 2. Essais longs sur téléphones virtuels, puis « étape 6, essai 1 » (`versionCode` 10), avec son accord.
 3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide. Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 

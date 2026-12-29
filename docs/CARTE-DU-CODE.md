@@ -74,7 +74,7 @@ Un envoi sur `main` sans `[skip ci]` dans le message lance les deux tâches et a
 | Assemblage ordinaire, corbeille | `AssemblerTest`, `TrashTest`, `DesktopTest` |
 | Coupures, dossiers disparus, ordinateur changé | `temoin/envoi` : `DisappearedTest`, `BadNetworkTest`, `MovedOrSlowTest`, `LightCopyTest` (`Bench` = vrai ordinateur, `Pipe` = réseau que l'on coupe) |
 | Vidéo unique, place, morceaux | `OneVideoTest` |
-| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `SecurityTest`, `StillTrueTest` ; `app.impose(état)` remplace la caméra |
+| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `OwnerTest`, `SecurityTest`, `StillTrueTest` ; `app.impose(état)` remplace la caméra |
 | Vrai système Android | `temoin/app/src/androidTest` : `StageOneTest`, `StageTwoTest`, `StageFiveTest`, `StageSixTest`, conduits par `outils/banc/temoin.py` et `envoi.py` |
 
 Écrire l'essai d'abord, le voir échouer pour la bonne raison, puis corriger.

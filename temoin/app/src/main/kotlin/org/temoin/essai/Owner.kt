@@ -26,7 +26,7 @@ class Owner(private val activity: Activity) {
 
     /**
      * L'empreinte. Le code du téléphone, qu'un proche peut connaître, ne la remplace que si le lecteur ne peut pas
-     * servir : absent, sans doigt enregistré, ou bloqué après trop d'essais (décision D23).
+     * servir : absent, sans doigt enregistré, ou près d'être bloqué après trop d'essais (décision D23).
      */
     suspend fun proveByFinger(title: String): Proof {
         if (!secure()) return Proof.NO_LOCK
@@ -50,10 +50,16 @@ class Owner(private val activity: Activity) {
     private suspend fun ask(title: String, ways: Int): Int =
         suspendCancellableCoroutine { waiting ->
             val signal = CancellationSignal()
+            var refused = 0
             waiting.invokeOnCancellation { signal.cancel() }
             val answer = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = end(GIVEN)
-                override fun onAuthenticationFailed() = note("doigt non reconnu")
+                override fun onAuthenticationFailed() {
+                    note("doigt non reconnu")
+                    if (ways != Authenticators.BIOMETRIC_STRONG || ++refused < FINGERS || !waiting.isActive) return
+                    end(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT)
+                    signal.cancel()
+                }
                 override fun onAuthenticationError(code: Int, message: CharSequence) {
                     if (waiting.isActive) note("sans réponse, erreur $code d'Android")
                     end(code)
@@ -72,5 +78,12 @@ class Owner(private val activity: Activity) {
 
     private companion object {
         const val GIVEN = 0 // aucune erreur d'Android ne porte ce numéro
+
+        /**
+         * Doigts refusés avant de passer au code du téléphone. Android bloque le lecteur au cinquième.
+         * Android 11 le dit ; Android 17 demande lui-même le code, débloque le lecteur, puis redemande le doigt : qui
+         * n'a plus de doigt lisible n'en sortirait jamais (vu le 29/12/2026, téléphones virtuels).
+         */
+        const val FINGERS = 4
     }
 }

@@ -30,6 +30,7 @@ Le code n'y est jamais écrit, ni sa longueur.
 | `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
 | `empreinte à la place du code : GIVEN` | doigt accepté ; code du téléphone si `demandé à sa place` précède | `REFUSED` : la prise continue, lire la ligne d'avant |
 | `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué, le code du téléphone doit suivre |
+| `empreinte \| doigt non reconnu`, quatre fois | puis `code du téléphone demandé à sa place` | sans cette suite, quatre refus dans la même question : regarder `Owner.FINGERS` |
 | `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 
 ## Touche latérale et icône « Filmer »

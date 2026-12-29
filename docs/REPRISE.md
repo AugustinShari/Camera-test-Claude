@@ -115,6 +115,7 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 
 **Code d'arrêt**
 - Une question d'empreinte peut ne jamais recevoir de réponse : elle ne doit rien bloquer d'autre (`aQuestionWithoutAnswerDoesNotBlockTheCode`).
+- Android 17 ne dit plus que le lecteur d'empreinte est bloqué : il prend le code du téléphone, puis redemande le doigt. Compter soi-même les refus (`android17NeverSaysTheReaderIsBlocked`).
 - Un réglage mal écrit, téléphone plein, est quand même changé en mémoire : remettre l'ancien avant de dire non (`aCodeThatWasNotWrittenIsNotTheCode`).
 - Un écran posé par-dessus « Filmer » doit redire l'alerte qu'il cache (`theKeypadSaysWhatIsWrong`).
 
