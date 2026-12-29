@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
+import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
@@ -36,15 +38,21 @@ class SettingsActions(
     val tailscale: () -> Unit = {},
     val mobile: () -> Unit = {},
     val quick: () -> Unit = {},
+    val vibrate: (Vibration) -> Unit = {},
+    val code: () -> Unit = {},
+    val noCode: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
 )
 
-/** [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié. */
+/**
+ * [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié.
+ * [code] : un code d'arrêt existe.
+ */
 @Composable
 fun SettingsScreen(
     version: String, shelter: Shelter, checking: Boolean, outside: Outside?, choice: MobileChoice,
-    actions: SettingsActions,
+    vibration: Vibration, code: Boolean, actions: SettingsActions,
 ) = Column(
     Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
 ) {
@@ -55,6 +63,20 @@ fun SettingsScreen(
         Text(stringResource(R.string.quick), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.quick_text), fontSize = 16.sp)
         SecondButton(stringResource(R.string.quick_open), Modifier.fillMaxWidth(), actions.quick)
+    }
+    StopCodeCard(code, actions)
+    Panel {
+        Heading(R.string.vibration)
+        Column(Modifier.selectableGroup()) {
+            for (option in Vibration.entries) {
+                val (title, text) = when (option) {
+                    Vibration.ALWAYS -> R.string.vibration_always to R.string.vibration_always_text
+                    Vibration.FAILURE -> R.string.vibration_failure to R.string.vibration_failure_text
+                    Vibration.NEVER -> R.string.vibration_never to R.string.vibration_never_text
+                }
+                Choice(stringResource(title), stringResource(text), option == vibration) { actions.vibrate(option) }
+            }
+        }
     }
     Panel {
         Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)

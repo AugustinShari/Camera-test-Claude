@@ -15,9 +15,23 @@ Puis seulement les lignes autour de l'heure en cause. En tête de fichier : vers
 | `téléphone verrouillé : true` | essai fait dans les bonnes conditions | `false` : essai déverrouillé, à refaire |
 | `première image N ms après l'appui` | N < 3 000 | regarder ce qui sépare `Starting`, `encodeur`, `caméra liée` et `première image` |
 | `état \| Recording` puis `Finishing`, `Done` | la prise va au bout | `Failed(…)` : la raison est dedans |
+| `vibration \| courte` ou `longue` | ça filme, ou rien n'est filmé | « tue par le choix » : la personne l'a voulu (D22) |
 | `départ rapide \| abandonné` | absent | écran éteint trop tôt, ou prise précédente encore en cours |
 
 **Attention :** l'appui lui-même n'est pas daté. N part de l'ouverture de la fenêtre, ou du démarrage de Témoin s'il était fermé. Le temps que met Android avant n'y est pas : croire aussi le compte à voix haute de la personne.
+
+## Étape 6 : le code d'arrêt
+Le code n'y est jamais écrit, ni sa longueur.
+| Chercher | Bon | Sinon |
+|---|---|---|
+| `code d'arrêt \| créé` | le code existe | absent : création abandonnée |
+| `code d'arrêt \| demandé` | appui long compris, clavier montré | absent : aucun code créé, ou appui trop court |
+| `mauvais code n° N, attente S s`, sans `état \| Finishing` juste après | rien n'est arrêté | un `Finishing` aussitôt : S6 est rompue, regarder `StopAsk` |
+| `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
+| `empreinte à la place du code : GIVEN` | doigt accepté | `REFUSED` ou `NO_FINGER` : la prise continue, lire la ligne d'avant |
+| `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué |
+| `empreinte \| code du téléphone donné à la place du doigt` | absent | cet Android accepte le code là où seul le doigt est demandé ; Témoin l'a refusé |
+| `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 
 ## Touche latérale et icône « Filmer »
 La ligne dit qui a ouvert l'icône : `icône ouverte par X`.

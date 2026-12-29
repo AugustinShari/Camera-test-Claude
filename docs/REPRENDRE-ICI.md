@@ -1,30 +1,29 @@
 # Reprendre ici
 
-Mis à jour le 28/12/2026. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
+Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
 
 ## Quoi lire, et rien de plus
 1. Ce fichier.
 2. Pour lire l'essai de la personne : `LIRE-UN-DIAGNOSTIC.md`.
 3. Pour toucher au code : `CARTE-DU-CODE.md` (où est quoi, règles à ne pas défaire, commandes), puis seulement les fichiers désignés.
-4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D21) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
+4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D23) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
 
 ## Où l'on en est
-- Étapes 0, 1, 2, 3, 3 bis et 4 **validées**. **Étape 5 en cours : « Je filme en un geste, téléphone verrouillé ».**
+- Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Étape 6 en cours : « Mon code protège l'arrêt »** (F12, S6).
 - En ligne depuis le 28/12/2026, 22:17 UTC : « étape 5, essai 1 » (`versionCode` 9) et ordinateur Windows 1.5.1, compilés depuis `396df8f`. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- Quatre relectures de sécurité par cinq agents (28/12/2026) : tout est corrigé, sauf les limites écrites dans le cahier (partie 7 et D20). Pièges appris : fin de `REPRISE.md`.
-- Essais sur Android 11 et 17 virtuels et sur un vrai Windows : bons, sauf la caméra avant virtuelle (défaut connu, plus bas). **Rien de l'étape 5 n'a encore été essayé sur un vrai téléphone.**
+- **Dans « étape 6, essai 1 » :** le code d'arrêt (D23) et le choix de la vibration (D22). Jamais essayés sur un vrai téléphone.
+- Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-La personne essaie la version le 29/12/2026. Attendre son récit et son **fichier de diagnostic**, le lire avant toute correction, citer la ligne qui explique le défaut.
-- **Bon et « validé » écrit :** noter le résultat dans `ETAPES.md`, mettre `DIAGRAMMES.md` à jour, ouvrir l'étape 6 (« Mon code protège l'arrêt », F12 et S6).
-- **Raté :** corriger avec un essai qui échoue d'abord, puis « étape 5, essai 2 » (`versionCode` 10), et redemander l'accord.
-- **La touche latérale demande le code ou ne propose pas « Filmer » :** retirer ce bouton de l'écran « Bouton rapide » (il n'est proposé que s'il filme vraiment), garder le volet rapide.
+1. Essai long de `4f67f34` (« étape 6, essai 1 », `versionCode` 10) : tout bon sur Android 11, et sur Android 17 sauf deux lignes de la **caméra avant virtuelle figée** (défaut connu, signature relue ; code de la caméra inchangé depuis `396df8f`). Code d'arrêt : tout bon sur les deux.
+2. **Publication lancée le 29/12/2026 avec son accord**, sans `ordinateur`. Tant qu'elle attend sa validation, ne rien pousser sur `main` : la signature serait refusée. Ensuite : vérifier la page et l'attestation, puis inscrire ici la mise en ligne.
+3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; six mauvais doigts, puis le code du téléphone s'il est demandé : la vidéo doit continuer (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 
-Ce que seul le Galaxy dira : moins de 3 s ; touche latérale sans déverrouiller ; « Filmer » dans la liste de cette touche ; nom du réglage « Toujours prêt » ; 30 s de caméra avant, écran éteint au milieu.
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
 ## Économiser le quota (demande de la personne, 28/12/2026)
 - Elle passe l'effort à « Élevé ». Le pourcentage restant n'est pas visible d'ici.
+- Vibration : aucun agent. Étape 6 : une seule relecture, par deux agents (réponses du 29/12/2026).
 - **Pas d'agents ni de relecture à plusieurs sans son accord** : cinq agents ont consommé 20 % du quota. Ne jamais relancer un agent qui a rendu son compte rendu ; enregistrer chaque compte rendu dès qu'il arrive.
 - Laisser GitHub faire les essais longs : ils ne coûtent rien. Attendre leur fin par une commande en arrière-plan, sans surveiller.
 - Ne jamais afficher un journal entier : `outils/reprise/` ne montre que ce qui a raté.
@@ -43,12 +42,12 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Essai réel n° 1 de l'étape 5 : fichier de diagnostic et récit de la personne.
+Rien. Le 29/12/2026 : **accord donné** pour mettre en ligne « étape 6, essai 1 », après avoir retiré le code du téléphone comme secours (fait). Il ne reste que sa validation sur la page GitHub.
 
 ## Travail non terminé
-Aucun. Tout est enregistré et poussé.
+Aucun dans le code. L'étape 6 attend l'essai de la personne.
 
 ## Message pour ouvrir une nouvelle session
 ```
-Lis CLAUDE.md puis docs/REPRENDRE-ICI.md, et seulement les documents qu'il indique. Voici mon essai de l'étape 5 :
+Lis CLAUDE.md puis docs/REPRENDRE-ICI.md, et seulement les documents qu'il indique. Voici mon essai de l'étape 6 :
 ```

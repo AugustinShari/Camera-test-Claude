@@ -148,7 +148,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 - La HD coûte 1 ms par image au téléphone, sans retard.
 - Pas fait : une minute par prise. Pas donnés : pourcentages de batterie, avis sur la netteté de la HD.
 
-### Étape 5 : « Je filme en un geste, téléphone verrouillé » *(en cours)*
+### Étape 5 : « Je filme en un geste, téléphone verrouillé » *(validée le 29/12/2026)*
 *(F3, S5)*
 **Essai :** verrouiller, lancer 5 fois en comptant à voix haute.
 **Validé si :** 5 départs sur 5, en moins de 3 secondes. Un bouton du téléphone n'est proposé que s'il filme vraiment.
@@ -156,10 +156,25 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 **Préparation, dans Réglages, « Bouton rapide » :** « Toujours prêt », puis ajouter « Filmer » au volet rapide ; créer l'icône « Filmer », puis la donner au double appui de la touche latérale (décision D18).
 **Gestes :** téléphone verrouillé, 5 départs par le volet rapide, puis 5 par la touche latérale, dont un téléphone couché et un écran éteint. Après un arrêt, toucher « Mes vidéos » : le téléphone doit demander le code. Noter si la touche latérale demande de déverrouiller avant de filmer.
 
-### Étape 6 : « Mon code protège l'arrêt »
+**Essai réel n° 1, le 29/12/2026, Galaxy S25 Ultra et ordinateur Windows** (« étape 5, essai 1 », ordinateur 1.5.1) : **bon**, diagnostic du téléphone et quatre rapports de l'ordinateur lus, « validé tel quel » choisi par la personne
+
+| Prise | Départ | Première image, après l'ouverture de Témoin | Durée | Constat |
+|---|---|---|---|---|
+| 11:34:29 | volet rapide, déverrouillé | 1,2 s | 9,2 s | ✅ 5 morceaux sur 5 |
+| 11:35:01 | volet rapide, déverrouillé | 0,6 s | 2,9 s | ✅ 2 sur 2 |
+| 11:35:20 | volet rapide, **verrouillé** | 0,6 s | 6,9 s | ✅ 4 sur 4 |
+| 11:35:55, caméra avant, couché | dans Témoin | 0,7 s | 23,9 s, écran éteint trois fois | ✅ 12 sur 12, l'image continue |
+
+- 1 image perdue par prise, aucun trou dans le son, tout arrivé 0,1 à 0,2 s après la fin de chaque prise.
+- D'après la personne : téléphone verrouillé, le volet rapide lance Témoin et filme directement.
+- **Pas prouvé :** un seul départ verrouillé dans le diagnostic, sur les cinq prévus ; aucun départ par la touche latérale (aucune ligne « icône ouverte par »), alors que l'icône existe depuis 11:30:21. À essayer avec l'étape 6 ; si elle ne filme pas, retirer ce bouton de l'écran.
+- Demande de la personne : pouvoir couper la vibration, pour rester discret. Décision D22, livrée avec l'étape 6.
+
+### Étape 6 : « Mon code protège l'arrêt » *(en cours)*
 *(F12, S6)*
-**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code.
+**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, six mauvais doigts : si le téléphone demande son propre code, le donner ; la vidéo doit continuer.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
+**À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
 ### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul »
 Mes vidéos, premier lancement en quatre pages. *(F10, F11)*
@@ -179,7 +194,7 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 | 3 | étape 3, essai 1 | S25 Ultra, Android 17, ordinateur Windows | 25/12/2026 | bon : coupure de 46 s et redémarrage, vidéos entières | validé le 25/12/2026 |
 | 3 bis | étape 3 bis, essai 1 ; ordinateur 1.4.0 | S25 Ultra, Android 17, ordinateur Windows | 26/12/2026 | bon ; avis à tout moment demandé en plus | validé le 26/12/2026 |
 | 4 | étape 4, essais 2 et 3 ; ordinateur 1.5.0 | S25 Ultra, Android 17, ordinateur Windows | 27 et 28/12/2026 | bon, après un premier essai raté (caméra) ; choix de ce qui part en 4G ajouté | validé le 28/12/2026 |
-| 5 | | | | | |
+| 5 | étape 5, essai 1 ; ordinateur 1.5.1 | S25 Ultra, Android 17, ordinateur Windows | 29/12/2026 | bon par le volet rapide, un départ verrouillé prouvé ; touche latérale à vérifier à l'étape 6 | validé le 29/12/2026 |
 | 6 | | | | | |
 | 7 | | | | | |
 
@@ -194,6 +209,10 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 6. Logiciel pour Mac et Linux (déjà compilé, jamais essayé).
 7. Google Drive, avec chiffrement obligatoire et clé de secours que l'application fait relire.
 8. Allumer Tailscale tout seul au début d'une prise hors du Wi-Fi, puis l'éteindre : des utilisateurs disent qu'il use la batterie, laissé allumé. À décider d'après le pourcentage mesuré sur le téléphone de référence.
+9. Plus de discrétion que la vibration : écran noir pendant la prise, notification plus neutre. À revoir après la V1 (réponse du 29/12/2026). Le point vert d'Android ne peut pas être caché.
+10. Relecture du 29/12/2026 : vibrer quand l'image reste coupée plusieurs secondes (aujourd'hui, seule une phrase le dit).
+11. Même relecture : « Accès à la caméra » coupé dans le volet d'Android pendant une prise. D'après sa documentation, Android envoie alors des images noires sans erreur, et Témoin ne le verrait pas. À essayer sur le téléphone, puis à dire à l'écran.
+12. Refuser un doigt ajouté au téléphone après la création du code d'arrêt : fermerait le passage à qui connaît le code du téléphone, mais aussi le dernier recours de la personne (29/12/2026).
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).

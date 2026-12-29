@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.temoin.capture.CameraInfo
+import org.temoin.essai.stop.StopAsk
 import org.temoin.essai.take.DeviceTilt
 import org.temoin.essai.take.TakeState
 
@@ -30,6 +31,7 @@ abstract class CameraWindow : ComponentActivity() {
     protected lateinit var tilt: DeviceTilt
         private set
     private var held = false
+    val stopping = StopAsk(this)
     var cameraAllowed by mutableStateOf(false)
         protected set
 
@@ -70,7 +72,7 @@ abstract class CameraWindow : ComponentActivity() {
      */
     var said by mutableStateOf<Said?>(null)
         private set
-    protected fun say(text: String) { said = Said(text) }
+    fun say(text: String) { said = Said(text) }
     fun heard() { said = null }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -116,6 +118,8 @@ abstract class CameraWindow : ComponentActivity() {
 
     override fun onStop() {
         tilt.stop()
+        stopping.close() // à l'allumage suivant, l'image et la phrase d'état d'abord
+        heard()
         app.watched(this, false)
         app.diagnostics.note("écran", "quitté ou éteint")
         super.onStop()

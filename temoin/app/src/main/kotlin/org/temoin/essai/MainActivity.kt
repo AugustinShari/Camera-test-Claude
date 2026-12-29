@@ -113,9 +113,47 @@ class MainActivity : CameraWindow() {
             val proof = Owner(this@MainActivity).prove(getString(why))
             app.diagnostics.note("ordinateur", "changement demandé, empreinte ou code : $proof")
             // Sans verrouillage, ce téléphone n'a rien à demander : la confirmation déjà donnée suffit.
-            if (proof != Proof.REFUSED) return@launch action()
+            if (proof == Proof.GIVEN || proof == Proof.NO_LOCK) return@launch action()
             say(getString(R.string.link_refused))
         }
+    }
+
+    /** L'empreinte vient d'être donnée : un nouveau code d'arrêt peut être tapé. */
+    var choosingCode by mutableStateOf(false)
+        private set
+
+    fun chooseCode() = byFinger(R.string.code_prove) { choosingCode = true }
+    fun removeCode() = byFinger(R.string.code_remove_prove) {
+        say(getString(if (app.stopCode.remove()) R.string.code_removed else R.string.code_not_removed))
+    }
+
+    /** [code] null : la personne y renonce, l'ancien reste. */
+    fun newCode(code: String?) {
+        if (!choosingCode) return
+        choosingCode = false
+        if (code == null) return
+        lifecycleScope.launch {
+            val done = withContext(Dispatchers.Default) { app.stopCode.create(code) }
+            say(getString(if (done) R.string.code_created else R.string.code_not_written))
+        }
+    }
+
+    /** Sans empreinte enregistrée, n'importe qui poserait un code, et l'oublier serait sans remède : refusé. */
+    private fun byFinger(why: Int, action: () -> Unit) {
+        lifecycleScope.launch {
+            val proof = Owner(this@MainActivity).proveByFinger(getString(why))
+            app.diagnostics.note("code d'arrêt", "changement demandé, empreinte : $proof")
+            when (proof) {
+                Proof.GIVEN -> action()
+                Proof.REFUSED -> say(getString(R.string.link_refused))
+                Proof.NO_LOCK, Proof.NO_FINGER -> say(getString(R.string.code_no_finger))
+            }
+        }
+    }
+
+    override fun onStop() {
+        choosingCode = false // quelqu'un d'autre pourrait reprendre le téléphone : redemander l'empreinte
+        super.onStop()
     }
 
     private val leave = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
@@ -174,7 +212,7 @@ class MainActivity : CameraWindow() {
             app.diagnostics.note("suppression", "${videos.size} demandées, empreinte ou code : $proof")
             val text = when (proof) {
                 Proof.NO_LOCK -> getString(R.string.delete_no_lock)
-                Proof.REFUSED -> getString(R.string.delete_refused)
+                Proof.REFUSED, Proof.NO_FINGER -> getString(R.string.delete_refused)
                 Proof.GIVEN -> {
                     val n = withContext(Dispatchers.IO) { app.takes.delete(videos) }
                     changes++

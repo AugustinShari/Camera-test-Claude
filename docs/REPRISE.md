@@ -113,4 +113,10 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Aucune autorisation propre à l'app dans le manifeste Android : elle bloquerait la mise à jour depuis la 0.9.0.
 - Retirer du téléphone ne concerne que le dossier interne de Témoin.
 
+**Code d'arrêt**
+- Une question d'empreinte peut ne jamais recevoir de réponse : elle ne doit rien bloquer d'autre (`aQuestionWithoutAnswerDoesNotBlockTheCode`).
+- Android 17 ne dit plus que le lecteur d'empreinte est bloqué : il prend le code du téléphone, puis redemande le doigt. Un « réussi » obtenu par ce code est refusé (`aSuccessByThePhoneCodeIsRefused`).
+- Un réglage mal écrit, téléphone plein, est quand même changé en mémoire : remettre l'ancien avant de dire non (`aCodeThatWasNotWrittenIsNotTheCode`).
+- Un écran posé par-dessus « Filmer » doit redire l'alerte qu'il cache (`theKeypadSaysWhatIsWrong`).
+
 **NAS (V2)** : TerraMaster TOS 7, WebDAV en HTTPS, port 474. Vu en vrai avec la 0.2 : certificat inconnu, puis erreur 404 (mauvais dossier), puis connexions fermées en cours d'envoi.

@@ -10,6 +10,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -17,11 +18,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.temoin.capture.Facing
+import org.temoin.capture.Problem
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
+import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
+import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 
 enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC }
@@ -47,6 +51,7 @@ fun TemoinScreens(window: MainActivity) {
         if (!state.filming) return@LaunchedEffect
         place = Place.FILM
         playing = null
+        window.newCode(null)
     }
     // Laissée sans réponse, la question sur l'autre ordinateur ne revient pas plus tard, à la place d'un autre écran.
     LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
@@ -57,6 +62,10 @@ fun TemoinScreens(window: MainActivity) {
         video != null -> PlayerScreen(video, ::back) { why ->
             window.playFailed(video, why)
             back()
+        }
+        window.choosingCode && !state.filming -> {
+            BackHandler { window.newCode(null) }
+            NewCodeScreen(window::newCode) { window.newCode(null) }
         }
         here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
@@ -100,6 +109,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     var facing by rememberSaveable { mutableStateOf(Facing.BACK) }
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
     // Lancée ailleurs, une prise peut filmer de l'autre côté : c'est elle que l'on montre, puis on reste sur elle.
@@ -109,20 +119,41 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val actions = FilmActions(
         choose = { facing = it },
         start = { camera?.let(window::film) },
-        stop = { takes.stop("appui long") },
+        stop = window.stopping::held,
         seen = takes::seen,
         videos = onVideos,
         settings = onSettings,
+        tick = vibration == Vibration.ALWAYS,
     )
+    // Par-dessus l'image, qui reste en place : l'ôter la couperait un instant dans la vidéo.
     FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
+    // Son alerte passe devant : le clavier cache la phrase d'état.
+    val problem = (state as? TakeState.Recording)?.problem
+    val alert = phrase(state, shelter).takeIf { problem != null && problem != Problem.NO_SOUND }
+    if (window.stopping.open(state)) StopCode(window, alert?.let { stringResource(it.text) })
+}
+
+@Composable
+private fun StopCode(window: CameraWindow, alert: String?) {
+    val stopping = window.stopping
+    BackHandler(onBack = stopping::close)
+    val wait by produceState(window.app.stopCode.waitSeconds()) {
+        while (true) {
+            if (!stopping.busy) value = window.app.stopCode.waitSeconds()
+            delay(200)
+        }
+    }
+    StopCodeScreen(alert, stopping.wrong, wait, stopping.busy, stopping::type, stopping::finger, stopping::close)
 }
 
 @Composable
 private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) -> Unit) {
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+    val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
+    val code by window.app.stopCode.exists.collectAsStateWithLifecycle()
     val actions = SettingsActions(
         back = onBack,
         link = { onPlace(Place.SCAN) },
@@ -131,6 +162,9 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         tailscale = window::openTailscale,
         mobile = { onPlace(Place.MOBILE) },
         quick = { onPlace(Place.QUICK) },
+        vibrate = window.app.buzz::choose,
+        code = window::chooseCode,
+        noCode = window::removeCode,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
     )
@@ -143,7 +177,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
             }
         }
     }
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, actions)
+    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, code, actions)
 }
 
 @Composable

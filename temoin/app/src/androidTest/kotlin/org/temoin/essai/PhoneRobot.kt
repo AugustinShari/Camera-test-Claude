@@ -1,6 +1,7 @@
 package org.temoin.essai
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
@@ -9,8 +10,11 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import java.util.regex.Pattern
 
 /** Les gestes d'une personne sur le téléphone virtuel. [name] : nom donné aux images des écrans. */
@@ -18,6 +22,7 @@ class PhoneRobot(val name: String) {
     private val tools = InstrumentationRegistry.getInstrumentation()
     val device: UiDevice = UiDevice.getInstance(tools)
     val app get() = tools.targetContext.applicationContext as TemoinApp
+    val guard: KeyguardManager = tools.targetContext.getSystemService(KeyguardManager::class.java)
 
     fun need(what: BySelector, ms: Long = 15_000): UiObject2 {
         val limit = SystemClock.uptimeMillis() + ms
@@ -28,7 +33,19 @@ class PhoneRobot(val name: String) {
             Thread.sleep(200)
         }
         photo("absent")
+        tell("absent")
         error("introuvable à l'écran : $what")
+    }
+
+    /** Touche. L'écran s'est redessiné entre-temps : retrouver l'élément, puis le toucher. */
+    fun tap(what: BySelector, ms: Long? = null, scroll: Boolean = false) {
+        repeat(5) {
+            try {
+                val found = if (scroll) reach(what) else need(what)
+                return if (ms == null) found.click() else found.click(ms)
+            } catch (e: StaleObjectException) { ask("élément périmé : $what") }
+        }
+        error("toujours périmé : $what")
     }
 
     fun sees(what: BySelector): Boolean {
@@ -48,10 +65,54 @@ class PhoneRobot(val name: String) {
         return need(what, 1_000)
     }
 
+    /** Les questions d'Android ne se laissent pas photographier : ce que l'écran donne à lire, au journal. */
+    fun tell(step: String) = read().chunked(12).forEach { ask("LU $step $it") }
+
+    private fun read() = device.findObjects(By.pkg(Pattern.compile(".*"))).mapNotNull {
+        try {
+            val text = it.text ?: it.contentDescription
+            if (text == null && !it.isFocused) null else "${it.className.substringAfterLast('.')}=$text"
+        } catch (e: StaleObjectException) { null } // l'écran vient de changer
+    }
+
     fun photo(step: String) { device.executeShellCommand("screencap -p /data/local/tmp/essai/$name-$step.png") }
 
     /** Demande un geste au banc d'essai (outils/banc), qui surveille ce journal. */
     fun ask(gesture: String) { Log.i("TemoinEssai", gesture) }
+
+    /** Verrouille par le code 1234, que le banc a posé, puis rallume l'écran. */
+    fun lock() {
+        device.sleep()
+        Thread.sleep(1_500)
+        device.wakeUp()
+        Thread.sleep(1_000)
+        assertTrue("téléphone verrouillé", guard.isKeyguardLocked)
+    }
+
+    fun unlock() {
+        device.wakeUp()
+        device.executeShellCommand("cmd statusbar collapse")
+        device.executeShellCommand("wm dismiss-keyguard")
+        Thread.sleep(1_500)
+        if (guard.isKeyguardLocked) type("1234")
+        assertFalse("téléphone déverrouillé", guard.isKeyguardLocked)
+    }
+
+    /** Au clavier du téléphone, pas à celui de Témoin. */
+    fun type(code: String) {
+        device.executeShellCommand("input text $code")
+        device.executeShellCommand("input keyevent 66")
+        Thread.sleep(2_000)
+    }
+
+    /** La tuile, volet ouvert. Le banc l'a mise en première page. */
+    fun tile(): UiObject2 {
+        device.executeShellCommand("cmd statusbar expand-settings")
+        val tile = By.pkg("com.android.systemui").descStartsWith("Filmer")
+        need(tile)
+        Thread.sleep(1_500) // le volet descend encore : touché trop tôt, il ne répond pas
+        return need(tile)
+    }
 
     fun wake() {
         device.wakeUp()

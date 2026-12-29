@@ -36,7 +36,7 @@ import org.temoin.essai.ui.TemoinTheme
  */
 class QuickActivity : CameraWindow() {
     private val guard by lazy { getSystemService(KeyguardManager::class.java) }
-    private val buzz by lazy { Buzz(this) }
+    private val buzz get() = app.buzz
 
     /** Une prise est demandée, et n'a pas encore commencé. */
     private var pending = false

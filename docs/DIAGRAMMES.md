@@ -53,9 +53,8 @@ flowchart TB
     classDef encours fill:#ffe3b3,stroke:#b45309,color:#111827,stroke-width:3px
     classDef valide fill:#c7f0d2,stroke:#15803d,color:#111827,stroke-width:3px
 
-    class code afaire
-    class filmer,arreter,diag,envoyer,maison,qr,recevoir,assembler,rattraper,videos,dehors valide
-    class lancer encours
+    class filmer,arreter,diag,envoyer,maison,qr,recevoir,assembler,rattraper,videos,dehors,lancer valide
+    class code encours
     class etat afaire
 ```
 
@@ -96,7 +95,7 @@ flowchart TB
     aCode -->|oui| saisie{"Vous entrez<br/>le code"}
     saisie -->|bon code| fin
     saisie -->|mauvais code| continue
-    saisie -->|code oublié| doigt["Votre empreinte digitale"] --> fin
+    saisie -->|à la place du code, ou s'il est oublié| doigt["Votre empreinte digitale"] --> fin
 
     fin -->|prêt à recommencer| accueil
     choix -->|retrouver| liste["<b>Mes vidéos</b>"]
@@ -109,6 +108,7 @@ flowchart TB
     choix -->|régler| reglages["<b>Réglages</b>"]
     reglages --> r1["Mon ordinateur :<br/>relier, vérifier, retirer"]
     reglages --> r2["Bouton rapide"]
+    reglages --> r4["Vibration : toujours,<br/>seulement si rien n'est filmé, ou jamais"]
     reglages --> r3["Code d'arrêt : créer ou changer,<br/>avec votre empreinte digitale"]
     reglages --> partager
 
@@ -124,7 +124,7 @@ flowchart TB
 
     class accueil,prise,liste,reglages ecran
     class premiere,relier,choix,reseau,geste2,aCode,saisie,abri question
-    class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3 action
+    class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3,r4 action
     class debut,geste,regarder depart
     class vert bon
     class orange attente

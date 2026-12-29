@@ -79,8 +79,9 @@ fun QuickScreen(quick: Quick, actions: QuickActions, onBack: () -> Unit) = Colum
 private fun Title(@StringRes text: Int) =
     Text(stringResource(text), fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
+/** C'est fait. */
 @Composable
-private fun Ready(@StringRes text: Int) =
+fun Ready(@StringRes text: Int) =
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Shield, null, Modifier.size(22.dp), Colors.Good)
         Text(stringResource(text), color = Colors.Good, fontSize = 17.sp, fontWeight = FontWeight.Medium)

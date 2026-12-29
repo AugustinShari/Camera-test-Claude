@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -22,6 +23,7 @@ import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
 import org.temoin.essai.quick.Quick
+import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.Mobile
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
@@ -35,6 +37,7 @@ import org.temoin.essai.ui.DeleteScreen
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
+import org.temoin.essai.ui.NewCodeScreen
 import org.temoin.essai.ui.PermissionScreen
 import org.temoin.essai.ui.ScanScreen
 import org.temoin.essai.ui.Seen
@@ -43,6 +46,7 @@ import org.temoin.essai.ui.MobileScreen
 import org.temoin.essai.ui.QuickActions
 import org.temoin.essai.ui.QuickScreen
 import org.temoin.essai.ui.SettingsScreen
+import org.temoin.essai.ui.StopCodeScreen
 import org.temoin.essai.ui.StrangerScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
@@ -99,8 +103,9 @@ class ScreensTest(private val sense: String, private val size: String) {
         )
         VideosScreen(videos, true, VideoActions())
     }
-    private fun settings(name: String, shelter: Shelter, outside: Outside? = null) = show(name) {
-        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), SettingsActions())
+    private fun settings(name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false) = show(name) {
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
+            SettingsActions())
     }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
@@ -116,6 +121,14 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun quickBoth() = quick("16-rapide-samsung", Quick(tile = true, icon = true), true)
     @Test fun quickAwake() = show("16-rapide-pret") { QuickScreen(Quick(tile = true), QuickActions(awake = {}), {}) }
     @Test fun quickOther() = quick("16-rapide-autre", Quick(icon = true), false)
+    private fun code(name: String, wrong: Boolean = false, wait: Int = 0, alert: Int? = null) =
+        show(name) { StopCodeScreen(alert?.let { stringResource(it) }, wrong, wait, false, {}, {}, {}) }
+    @Test fun codeAlert() = code("17-code-image-coupee", wrong = true, alert = R.string.problem_camera)
+    @Test fun codeAsked() = code("17-code")
+    @Test fun codeWrong() = code("17-code-mauvais", wrong = true)
+    @Test fun codeWait() = code("17-code-attente", wait = 28)
+    @Test fun codeNew() = show("17-code-nouveau") { NewCodeScreen({}, {}) }
+    @Test fun codeThere() = settings("17-code-reglages", Shelter(null), code = true)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
         Shelter(Link.GOOD, take = "a", light = setOf("a")))
     @Test fun arrivedLight() = film("6-copie-legere", TakeState.Done("a"),

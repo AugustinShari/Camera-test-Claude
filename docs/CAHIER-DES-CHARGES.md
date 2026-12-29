@@ -29,7 +29,7 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 | F9 | Une seule vidéo par prise sur l'ordinateur | un double-clic suffit pour la lire |
 | F10 | Dire clairement si la vidéo est à l'abri | la personne répond juste sans aide |
 | F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées ; la seule copie ne se retire qu'avec l'empreinte digitale |
-| F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; code oublié : l'empreinte digitale permet toujours d'arrêter |
+| F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; l'empreinte digitale peut remplacer le code à chaque arrêt, donc aussi quand il est oublié (D23) |
 | F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
 Par défaut : 1080p, 30 images par seconde, envoi par morceaux de 2 secondes, copie légère en 720p. La vidéo du téléphone n'a pas d'autre qualité ; seul ce qui part en 4G ou 5G se choisit (D17).
@@ -45,7 +45,7 @@ Faux arrêt, changement de caméra pendant la prise, deux caméras à la fois, d
 |---|---|---|
 | Filmer | filmer, et savoir si c'est sauvé | image de la caméra, bouton rouge, avant/arrière, **une** phrase d'état, accès aux deux autres écrans. Pendant la prise, seuls restent l'image, l'état, la durée et l'arrêt |
 | Mes vidéos | retrouver | date, durée, image, un état, « Lire », « Retirer du téléphone » |
-| Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, code d'arrêt, partager le diagnostic, aide |
+| Réglages | relier et régler | mon ordinateur (état, vérifier, retirer), bouton rapide, vibration, code d'arrêt, partager le diagnostic, aide |
 | Premier lancement | être prêt en une fois | quatre pages : autorisations, relier l'ordinateur, vidéo d'essai de 5 secondes « bien arrivée », bouton rapide |
 
 La phrase d'état, pendant la prise, est l'une de celles-ci :
@@ -67,6 +67,9 @@ Menaces : S2, téléphone pris verrouillé, et S5, autre application qui voudrai
 
 **Supprimer une vidéo** (décision D15). L'application dit où est l'autre copie, ou « C'est la seule copie », puis demande toujours l'empreinte ou le code du téléphone.
 Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `BiometricPrompt` d'Android. Essai : étape « Supprimer ». Limite : désinstaller l'application reste possible sans empreinte.
+
+**Protéger l'arrêt par un code** (décision D23), dans Réglages, « Code d'arrêt ». L'appui long ouvre un clavier par-dessus l'image, qui continue d'être filmée.
+Menace : S6, quelqu'un de pressé qui a le téléphone en main. La personne voit « Mauvais code » et « La vidéo continue », puis le temps à attendre ; si l'image ou le son est coupé, le clavier le dit à la place. Le clavier ne se laisse ni capturer ni partager (S5, `FLAG_SECURE`). Composants d'Android : `BiometricPrompt`, `PBKDF2WithHmacSHA256`. Essai : étape 6. Limites : éteindre le téléphone ou forcer l'arrêt de Témoin termine toujours la vidéo, ce qui est déjà parti reste à l'abri ; quelqu'un qui connaît le code du téléphone peut ajouter son propre doigt dans les réglages d'Android, puis arrêter avec ; c'est aussi le recours de la personne, code oublié et doigt illisible ; ouvrir l'appareil photo, même téléphone verrouillé, coupe l'image tant qu'il reste ouvert ; sur un téléphone dont Android juge la reconnaissance du visage aussi sûre que l'empreinte (certains Pixel ; a priori pas le Galaxy), le visage de la personne arrête aussi.
 
 **Règles d'écriture.** Une action principale et 25 mots d'explication au plus par écran. Aucun « bientôt ». Aucun code d'erreur : dire la conséquence, puis quoi faire. Aucun réglage à deux endroits.
 **Mots choisis.** Vidéo, à l'abri, mon ordinateur, copie légère, haute qualité, bouton rapide.
@@ -97,7 +100,7 @@ Menace : téléphone pris par quelqu'un, ou geste trop rapide. Composant : `Biom
 | S6 | Quelqu'un de pressé veut arrêter la prise | un appui simple n'arrête rien, et le code est demandé s'il a été créé |
 
 **Ce que l'application ne promet pas**, écrit dans l'application et sur la page de téléchargement :
-- empêcher d'éteindre le téléphone ou de forcer l'arrêt de l'application : le code d'arrêt n'y peut rien ;
+- empêcher d'éteindre le téléphone, de forcer l'arrêt de l'application ou de lui prendre la caméra en ouvrant l'appareil photo : le code d'arrêt n'y peut rien ;
 - sauver les secondes pas encore envoyées, ni envoyer sans réseau ;
 - distinguer le voleur du téléphone tant que l'ordinateur n'a encore fait aucune vidéo de la prise, moins de deux minutes après la coupure : les dernières secondes, si seule leur copie légère était arrivée, peuvent alors être recouvertes par de fausses images dans « Videos ». Les vraies restent dans le dossier d'origine, « Temoin » ;
 - cacher qu'on filme : le point vert et la notification d'Android restent visibles ;
@@ -141,12 +144,14 @@ Après la V1 : compilation reproductible, puis demande de relecture à des perso
 | D19 | Qui peut changer d'ordinateur ? (relecture de sécurité demandée le 28/12/2026) | **Seulement la personne, avec son empreinte ou le code du téléphone.** Même pour le premier, et même pour relire le code du sien : un faux code couperait l'envoi. Un autre que le sien : « C'est un autre ordinateur que le vôtre », puis l'empreinte. « Retirer » la demande aussi. Sans verrouillage sur le téléphone, la confirmation à l'écran suffit |
 | D20 | Que devient une vidéo déjà faite sur l'ordinateur quand autre chose arrive sous le nom de sa prise ? (même relecture) | **Elle ne disparaît jamais du dossier Videos, et garde son nom**, sauf si la nouvelle contient tout ce qu'elle montrait. Sinon la nouvelle va à côté, « arrivee ensuite ». Conséquence acceptée : après une longue coupure en pleine prise, la copie légère d'avant peut rester à côté de la vidéo complète. Pour les prises ordinaires, le téléphone annonce sa haute qualité avant d'envoyer la copie légère : une seule vidéo. Une vidéo faite par une version d'avant la 1.5.1, dont le contenu n'est pas noté, n'est jamais remplacée : si sa suite arrive après la mise à jour, il y a deux vidéos ; si la prise avait été interrompue, elle peut passer à côté, sous un autre nom. Une vidéo entière envoyée seule (« Renvoyer ») ne remplace jamais une copie légère : rien ne prouve qu'elle la contient. Limite : voir la partie 7 |
 | D21 | Que faire quand le téléphone est presque plein ? (même relecture) | Ordinateur relié : **filmer jusqu'au bout**, la vidéo part par morceaux. S'il ne reste pas la place d'en faire une seule sur le téléphone, elle est montrée « pas encore terminée » et se finit une fois la place faite. Tant que tout n'est pas arrivé sur l'ordinateur, il doit rester de quoi filmer après elle (quatre fois sa taille, 1 Go au plus), et elle s'interrompt dès qu'une prise commence. Sans ordinateur : s'arrêter tant qu'il reste cette place |
+| D22 | Quand le téléphone vibre-t-il ? (demande du 29/12/2026 ; complète D18) | Au choix, dans Réglages : **toujours** (au départ, comme avant), **seulement si rien n'est filmé**, ou **jamais**. Le choix vaut aussi pour la petite vibration de l'arrêt. « Jamais » a un prix, écrit sous le choix : un départ raté ne se voit que sur l'écran. Le diagnostic note chaque vibration, même tue |
+| D23 | Quel code pour arrêter, et s'il est oublié ? (réponses du 29/12/2026) | **De 4 à 8 chiffres, propres à Témoin**, et **l'empreinte proposée à leur place** à chaque arrêt. Cinq essais libres, puis une attente qui grandit : 30 s, 1, 2, 4, puis 5 min au plus ; l'empreinte reste possible pendant ce temps. **Le code du téléphone n'arrête jamais la vidéo** (choix du 29/12/2026, après essai d'un secours par ce code) : un proche peut le connaître. Créer, changer ou retirer le code suit la même règle ; téléphone sans empreinte enregistrée : pas de code possible. Le code n'est jamais écrit en clair, ni noté au diagnostic |
 
 Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 ## 10. Technique
 
-- **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale est à passer par la bibliothèque `androidx.biometric`. L'utiliser dès l'étape 6, pour garder cette porte ouverte.
+- **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale serait alors à passer par la bibliothèque `androidx.biometric`. L'étape 6 garde le composant d'Android, déjà éprouvé sur le Galaxy et suffisant dès Android 11.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
 - **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos (D15), l'avis au téléphone (D16), demandés par la personne, et à l'étape 4 deux règles sur la copie légère. On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.
