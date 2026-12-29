@@ -6,7 +6,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 1. Ce fichier.
 2. Pour lire l'essai de la personne : `LIRE-UN-DIAGNOSTIC.md`.
 3. Pour toucher au code : `CARTE-DU-CODE.md` (où est quoi, règles à ne pas défaire, commandes), puis seulement les fichiers désignés.
-4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D22) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
+4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D23) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
 
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Étape 6 en cours : « Mon code protège l'arrêt »** (F12, S6).
@@ -45,7 +45,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 Rien. Réponses du 29/12/2026 : code de 4 à 8 chiffres, empreinte proposée à sa place à chaque arrêt ; après cinq mauvais codes, attente de 30 s à 5 min ; code oublié : empreinte, puis code du téléphone si le lecteur est bloqué.
 
 ## Travail non terminé
-Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité seulement. La vraie question d'empreinte n'a encore été posée nulle part. D23 reste à écrire au cahier.
+Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité seulement. La vraie question d'empreinte n'a encore été posée nulle part.
 
 ## Message pour ouvrir une nouvelle session
 ```

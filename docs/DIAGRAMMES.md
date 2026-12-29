@@ -95,7 +95,7 @@ flowchart TB
     aCode -->|oui| saisie{"Vous entrez<br/>le code"}
     saisie -->|bon code| fin
     saisie -->|mauvais code| continue
-    saisie -->|code oublié| doigt["Votre empreinte digitale"] --> fin
+    saisie -->|à la place du code, ou s'il est oublié| doigt["Votre empreinte digitale"] --> fin
 
     fin -->|prêt à recommencer| accueil
     choix -->|retrouver| liste["<b>Mes vidéos</b>"]

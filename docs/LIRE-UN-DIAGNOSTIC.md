@@ -20,6 +20,16 @@ Puis seulement les lignes autour de l'heure en cause. En tête de fichier : vers
 
 **Attention :** l'appui lui-même n'est pas daté. N part de l'ouverture de la fenêtre, ou du démarrage de Témoin s'il était fermé. Le temps que met Android avant n'y est pas : croire aussi le compte à voix haute de la personne.
 
+## Étape 6 : le code d'arrêt
+Le code n'y est jamais écrit, ni sa longueur.
+| Chercher | Bon | Sinon |
+|---|---|---|
+| `code d'arrêt \| créé` | le code existe | `pas écrit` : téléphone plein ? |
+| `code d'arrêt \| demandé` | appui long compris, clavier montré | absent : aucun code créé, ou appui trop court |
+| `mauvais code n° N, attente S s`, sans `état \| Finishing` juste après | rien n'est arrêté | un `Finishing` aussitôt : S6 est rompue, regarder `StopAsk` |
+| `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
+| `empreinte à la place du code : …` | dit si le doigt, ou le code du téléphone, a été accepté | refusée ou abandonnée : la prise continue |
+
 ## Touche latérale et icône « Filmer »
 La ligne dit qui a ouvert l'icône : `icône ouverte par X`.
 - **X = une application du système Samsung ou Android, et `FILM`** : bon.
