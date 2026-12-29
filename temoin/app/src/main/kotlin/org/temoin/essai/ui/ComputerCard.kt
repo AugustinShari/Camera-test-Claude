@@ -24,11 +24,12 @@ import org.temoin.envoi.Link
 import org.temoin.essai.R
 import org.temoin.essai.send.Shelter
 
-private class Status(
+class Status(
     val color: Color, val icon: ImageVector, @StringRes val text: Int, @StringRes val help: Int? = null,
 )
 
-private fun status(s: Shelter, checking: Boolean): Status = when {
+/** Ce que l'on sait de l'ordinateur relié, et que faire. */
+fun status(s: Shelter, checking: Boolean): Status = when {
     s.link == null ->
         Status(Colors.Wait, Icons.Warning, R.string.computer_none, R.string.computer_none_help)
     checking || s.link == Link.UNKNOWN -> Status(Colors.Mute, Icons.Clock, R.string.computer_checking)

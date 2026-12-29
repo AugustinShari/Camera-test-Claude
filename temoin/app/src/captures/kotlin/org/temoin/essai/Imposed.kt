@@ -14,3 +14,6 @@ fun TemoinApp.impose(state: TakeState) {
     (flow.get(takes) as MutableStateFlow<TakeState>).value = state
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
 }
+
+/** Le premier lancement a été vu : Témoin s'ouvre sur Filmer. */
+fun TemoinApp.known() = first.finish()

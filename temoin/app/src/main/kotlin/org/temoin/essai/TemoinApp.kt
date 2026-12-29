@@ -6,6 +6,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.first.FirstRun
 import org.temoin.essai.quick.Buzz
 import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.send.MissingNotice
@@ -28,6 +29,8 @@ class TemoinApp : Application() {
     lateinit var buzz: Buzz
         private set
     lateinit var stopCode: StopCode
+        private set
+    lateinit var first: FirstRun
         private set
 
     /** Fenêtres de Témoin à l'écran. L'une s'ouvre avant que l'autre ne se ferme : on les compte. */
@@ -58,7 +61,9 @@ class TemoinApp : Application() {
         stopCode = StopCode(this, diagnostics)
         takes = TakeController(this, diagnostics, facts, library, sending, buzz)
         quick = QuickButtons(this, diagnostics)
-        MainScope().launch(Dispatchers.Main.immediate) { buzz.follow(takes.state) } // aussi longtemps que Témoin vit
+        val scope = MainScope() // aussi longtemps que Témoin vit
+        first = FirstRun(this, takes, diagnostics, scope, used = sending.linked || !prises.list().isNullOrEmpty())
+        scope.launch(Dispatchers.Main.immediate) { buzz.follow(takes.state) }
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

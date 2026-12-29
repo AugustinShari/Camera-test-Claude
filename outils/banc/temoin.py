@@ -121,6 +121,12 @@ def piece():
     print(adb('logcat', '-d', '-b', 'crash', '-v', 'time', ok=False)[-6000:])
 
 
+def premier():
+    """Étape 7 : les quatre pages du premier lancement, sans ordinateur ; puis Témoin comme neuf pour la suite."""
+    constat("premier lancement : autoriser, passer, filmer ; une seule fois, et à revoir depuis l'aide", essai('withoutComputer', classe=f'{APP}.StageSevenTest', nom='premier'))
+    adb('shell', f'pm clear {APP}')
+
+
 def rapide():
     """Étape 5 : filmer en un geste, téléphone verrouillé par un code. Seul le vrai Galaxy dira ce que Samsung en fait."""
     cinq = f'{APP}.StageFiveTest'; tuile = f'{APP}/.quick.QuickTile'; icone = f'{APP}/.Filmer'
@@ -232,7 +238,7 @@ def main():
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
-    seul = {'piece': piece, 'rapide': rapide, 'code': code}.get(os.environ.get('SEUL') or '')
+    seul = {'piece': piece, 'rapide': rapide, 'code': code, 'premier': premier}.get(os.environ.get('SEUL') or '')
     if seul:
         adb('shell', f'mkdir -p {ICI} && chmod 777 {ICI}')
         try: seul()
@@ -241,6 +247,7 @@ def main():
     try:
         constat('découpage et assemblage avec le vrai Android', essai('', 'org.temoin.media', 'org.temoin.media.SegmentMuxerDeviceTest'))
         piece()
+        premier()
         constat("micro refusé : filme quand même, et l'écran le dit", essai('withoutMicrophone', nom='muet'))
         constat('téléphone droit : filmer, écran éteint, arrêter, relire, partager', essai('filmScreenOffThenWatch', nom='droit', eteint=ETEINT))
         t = threading.Thread(target=coucher_en_route); t.start()

@@ -43,6 +43,7 @@ class SettingsActions(
     val noCode: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
+    val help: () -> Unit = {},
 )
 
 /**
@@ -83,6 +84,11 @@ fun SettingsScreen(
         Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
         SecondButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), actions.share)
         SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), actions.read)
+    }
+    Panel {
+        Heading(R.string.help)
+        Text(stringResource(R.string.help_text), fontSize = 16.sp)
+        SecondButton(stringResource(R.string.help_open), Modifier.fillMaxWidth(), actions.help)
     }
     Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 24.dp),
         color = Colors.Mute, fontSize = 14.sp)

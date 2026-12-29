@@ -76,7 +76,7 @@ def wifi(oui):
 GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False), 'WIFI': lambda: wifi(True)}
 
 
-def essai(methode, gestes={}, **args):
+def essai(methode, gestes={}, classe='StageTwoTest', **args):
     """Lance un essai ; fait les gestes qu'il demande au moment où il les demande."""
     depart = adb('shell', "date '+%m-%d %H:%M:%S.000'")
     fini = []; lecture = []
@@ -90,7 +90,7 @@ def essai(methode, gestes={}, **args):
             if not fini: print('      lecture du journal interrompue, reprise', flush=True); time.sleep(1)
     fil = threading.Thread(target=suivre, daemon=True); fil.start()
     plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
-    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.StageTwoTest#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
+    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.{classe}#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
     time.sleep(0.5); fini.append(1); lecture[0].terminate()
     bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
     if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
@@ -331,7 +331,16 @@ def recuperer():
     adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False); adb('pull', ICI, f'{R}/', ok=False)
 
 
+def premier(code):
+    """Étape 7 : un proche, téléphone et ordinateur neufs. Puis tout est effacé des deux côtés, pour la suite."""
+    if constat("premier lancement : relier, vidéo d'essai de 5 secondes bien arrivée, bouton ajouté, relire", essai('withTheComputer', classe='StageSevenTest', nom='premier', code=code)):
+        prise = prises()[-1]; arrivee("vidéo d'essai", prise, 4)
+        shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(f'{PC}/reception/Videos/{prise}.mp4'); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
+    recuperer(); adb('shell', f'pm clear {APP}')
+
+
 def derouler(code):
+    premier(code)
     if not constat("relier l'ordinateur, puis vérifier", essai('link', nom='relier', code=code)): return
     constat('choisir la petite copie légère', essai('choose', nom='choix', choix=PETITE))
     if constat('filmer écran éteint, ordinateur muet, puis sans réseau : la phrase dit vrai à chaque fois', essai('filmThroughCuts', nom='coupures', eteint=ETEINT)):

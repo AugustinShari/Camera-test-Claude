@@ -170,7 +170,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 - **Pas prouvé :** un seul départ verrouillé dans le diagnostic, sur les cinq prévus ; aucun départ par la touche latérale (aucune ligne « icône ouverte par »), alors que l'icône existe depuis 11:30:21. À essayer avec l'étape 6 ; si elle ne filme pas, retirer ce bouton de l'écran.
 - Demande de la personne : pouvoir couper la vibration, pour rester discret. Décision D22, livrée avec l'étape 6.
 
-### Étape 6 : « Mon code protège l'arrêt » *(en cours)*
+### Étape 6 : « Mon code protège l'arrêt » *(essai n° 2 de la personne attendu)*
 *(F12, S6)*
 **Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, six mauvais doigts : si le téléphone demande son propre code, le donner ; la vidéo doit continuer.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
@@ -184,9 +184,10 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 **Essai n° 2 :** appui long, puis le doigt, sans rien toucher d'autre ; une fois avec « Taper mon code ». Sur « Toujours », sentir le départ et l'arrêt d'une vidéo lancée dans Témoin ; sur « Jamais », ne rien sentir.
 **À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
-### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul »
+### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul » *(en cours)*
+Ouverte le 29/12/2026 à la demande de la personne, avant le « validé » de l'étape 6 : les deux restent à valider, chacune pour elle-même.
 Mes vidéos, premier lancement en quatre pages. *(F10, F11)*
-**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider.
+**Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider. Témoin étant déjà installé, ouvrir pour lui Réglages, « Aide », « Revoir les quatre pages ».
 **Validé si :** la seule copie n'a pas pu être retirée sans l'empreinte et, en moins de 10 minutes, le proche filme, relit et sait dire si sa vidéo est à l'abri.
 
 ### Fin de la V1

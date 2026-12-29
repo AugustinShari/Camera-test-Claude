@@ -48,6 +48,7 @@ class VibrationTest {
 
     @Before fun phone() {
         System.setProperty("robolectric.createActivityContexts", "true")
+        app.known()
         shadowOf(app).grantPermissions(
             Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.HIDE_OVERLAY_WINDOWS,
         )

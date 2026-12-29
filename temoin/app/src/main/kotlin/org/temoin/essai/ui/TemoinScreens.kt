@@ -22,25 +22,39 @@ import org.temoin.capture.Problem
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
+import org.temoin.essai.first.Page
+import org.temoin.essai.first.Trial
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 
-enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC }
+enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC, HELP, WELCOME }
 
 /** Quel écran montrer. */
 @Composable
 fun TemoinScreens(window: MainActivity) {
-    var place by rememberSaveable { mutableStateOf(Place.FILM) }
+    val first = window.app.first
+    // La page du premier lancement ; null quand il est fini.
+    var page by rememberSaveable {
+        mutableStateOf(if (first.needed) Page.first(window.cameraAllowed, window.app.sending.linked) else null)
+    }
+    var place by rememberSaveable { mutableStateOf(if (page == null) Place.FILM else Place.WELCOME) }
     var playing by remember { mutableStateOf<Video?>(null) }
     fun back() {
         if (playing != null) playing = null
-        else place = if (place in listOf(Place.VIDEOS, Place.SETTINGS)) Place.FILM else Place.SETTINGS
+        else place = when (place) {
+            Place.VIDEOS, Place.SETTINGS -> Place.FILM
+            Place.SCAN -> if (page != null) Place.WELCOME else Place.SETTINGS
+            else -> Place.SETTINGS
+        }
     }
-    BackHandler(place != Place.FILM, ::back)
+    BackHandler(place != Place.FILM && place != Place.WELCOME, ::back) // le premier lancement a le sien
     LaunchedEffect(window.wanted) {
-        window.wanted?.let { place = it }
+        window.wanted?.let {
+            place = it
+            page = null
+        }
         window.wanted = null
     }
     // Une prise peut commencer ailleurs, par la tuile : ici aussi, c'est elle que l'on voit, avec de quoi l'arrêter. Le
@@ -48,7 +62,12 @@ fun TemoinScreens(window: MainActivity) {
     val state by window.app.takes.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.filming) {
         if (!state.filming) return@LaunchedEffect
-        place = Place.FILM
+        // La vidéo d'essai se montre pareil, puis rend sa page. Une vraie prise l'emporte : Témoin sert déjà.
+        if (first.trial.value != Trial.Running) {
+            place = Place.FILM
+            if (page != null) first.finish()
+            page = null
+        }
         playing = null
         window.newCode(null)
     }
@@ -56,7 +75,20 @@ fun TemoinScreens(window: MainActivity) {
     LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
     val video = playing.takeIf { !state.filming }
     val here = if (state.filming) Place.FILM else place
+    val welcome = page.takeIf { here == Place.WELCOME }
     when {
+        welcome != null && (window.cameraAllowed || welcome == Page.PERMISSIONS) ->
+            Welcome(window, welcome, { next ->
+                page = next
+                if (next == null) {
+                    first.finish()
+                    window.app.takes.seen() // la vidéo d'essai a déjà été racontée
+                    place = Place.FILM
+                }
+            }, { place = Place.SCAN }, if (first.needed) null else ({
+                page = null
+                place = Place.HELP
+            }))
         !window.cameraAllowed -> PermissionScreen(window.cameraRefused, window::askPermissions, window::openSettings)
         video != null -> PlayerScreen(video, ::back) { why ->
             window.playFailed(video, why)
@@ -69,6 +101,11 @@ fun TemoinScreens(window: MainActivity) {
         here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
+        place == Place.HELP -> HelpScreen(::back, {
+            first.again()
+            page = Page.PERMISSIONS
+            place = Place.WELCOME
+        }, window::shareInstaller)
         place == Place.MOBILE -> {
             val choice by window.app.sending.choice.collectAsStateWithLifecycle()
             MobileScreen(choice, {
@@ -164,6 +201,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         noCode = window::removeCode,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
+        help = { onPlace(Place.HELP) },
     )
     val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
         // Relu tant que l'écran est regardé : la personne revient de Tailscale et voit l'étape suivante.

@@ -10,6 +10,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.temoin.PairingCode
 import java.io.File
+import java.util.regex.Pattern
 
 /**
  * Étape 2 comme la ferait une personne : relier l'ordinateur, filmer, voir la vidéo mise à l'abri pendant la prise. Le
@@ -20,6 +21,7 @@ class StageTwoTest {
     private val args = InstrumentationRegistry.getArguments()
     private val phone = PhoneRobot(args.getString("nom") ?: "envoi")
     private val safe = By.textStartsWith("À l'abri jusqu'à")
+    private val notSafe = By.text(Pattern.compile("Pas (encore )?à l'abri.*"))
 
     @Before fun open() = phone.open()
 
@@ -95,11 +97,11 @@ class StageTwoTest {
         Thread.sleep(2_000)
         again.click()
         val limit = System.currentTimeMillis() + 60_000
-        while (phone.sees(By.textStartsWith("Sur ce téléphone")) && System.currentTimeMillis() < limit)
+        while (phone.sees(notSafe) && System.currentTimeMillis() < limit)
             Thread.sleep(300)
         phone.photo("16-renvoyee")
         phone.need(By.text("À l'abri sur mon ordinateur"))
-        assertTrue("plus rien à renvoyer", !phone.sees(By.textStartsWith("Sur ce téléphone")))
+        assertTrue("plus rien à renvoyer", !phone.sees(notSafe))
     }
 
     /** Supprimer : rien ne part sans le code du téléphone, puis une vidéo, puis toutes. Code posé : 1234. */
@@ -146,7 +148,7 @@ class StageTwoTest {
         phone.need(By.textStartsWith("Pas de réseau"), 40_000)
         Thread.sleep(8_000)
         phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
-        phone.need(By.textStartsWith("Dernière vidéo : gardée"), 30_000)
+        phone.need(By.text("Dernière vidéo : pas encore à l'abri, l'envoi reprendra"), 30_000)
         phone.photo("11-hors-reseau")
         phone.ask("REDEMARRER") // avant la fin de l'essai, qui forcerait l'arrêt de Témoin et annulerait tout
         Thread.sleep(120_000)

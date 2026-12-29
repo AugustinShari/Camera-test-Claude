@@ -19,7 +19,7 @@ flowchart TB
         code["<b>Code d'arrêt</b><br/>facultatif<br/>F12 · étape 6"]
         envoyer["<b>Envoyer pendant la prise</b><br/>F6 · étape 2"]
         rattraper["<b>Rattraper après une coupure</b><br/>ou un redémarrage<br/>F7 · étape 3"]
-        videos["<b>Mes vidéos</b><br/>lire, supprimer, renvoyer<br/>F11 · étape 3 bis"]
+        videos["<b>Mes vidéos</b><br/>lire, supprimer, renvoyer<br/>F11 · étapes 3 bis et 7"]
         diag["<b>Fichier de diagnostic</b><br/>partagé par vous seul<br/>F13 · étape 1"]
     end
 
@@ -32,7 +32,7 @@ flowchart TB
     subgraph PC["💻 Sur l'ordinateur Windows"]
         direction TB
         recevoir["<b>Recevoir et garder</b><br/>le téléphone ne peut rien y effacer<br/>étape 2"]
-        etat["<b>Dire au téléphone<br/>que c'est à l'abri</b><br/>F10 · étape 3"]
+        etat["<b>Dire au téléphone<br/>que c'est à l'abri</b><br/>F10 · étapes 3 et 7"]
         assembler["<b>Une seule vidéo par prise</b><br/>F9 · étape 2"]
     end
 
@@ -54,8 +54,7 @@ flowchart TB
     classDef valide fill:#c7f0d2,stroke:#15803d,color:#111827,stroke-width:3px
 
     class filmer,arreter,diag,envoyer,maison,qr,recevoir,assembler,rattraper,videos,dehors,lancer valide
-    class code encours
-    class etat afaire
+    class code,etat encours
 ```
 
 ⬜ gris : à faire · 🟧 orange : étape en cours · 🟩 vert : « validé » par vous sur votre téléphone
@@ -72,7 +71,7 @@ flowchart TB
     droits --> relier{"Relier votre<br/>ordinateur ?"}
     relier -->|maintenant| qr["Scanner son QR code"]
     qr --> essai["Vidéo d'essai de 5 secondes :<br/>« bien arrivée »"]
-    essai --> rapide["Ajouter le bouton rapide"]
+    essai -->|"ou « Plus tard »"| rapide["Ajouter le bouton rapide"]
     relier -->|plus tard| rapide
     rapide --> accueil
 
@@ -111,6 +110,7 @@ flowchart TB
     reglages --> r2["Bouton rapide"]
     reglages --> r4["Vibration : toujours,<br/>seulement si rien n'est filmé, ou jamais"]
     reglages --> r3["Code d'arrêt : créer ou changer,<br/>avec votre empreinte digitale"]
+    reglages --> r5["Aide : les signes « à l'abri »,<br/>revoir les quatre pages,<br/>ce que Témoin ne peut pas faire"]
     reglages --> partager
 
     vert --> regarder(["Sur l'ordinateur :<br/>double-clic pour regarder"])
@@ -125,7 +125,7 @@ flowchart TB
 
     class accueil,prise,liste,reglages ecran
     class premiere,relier,choix,reseau,geste2,aCode,saisie,doigt,abri question
-    class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3,r4 action
+    class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3,r4,r5 action
     class debut,geste,regarder depart
     class vert bon
     class orange attente

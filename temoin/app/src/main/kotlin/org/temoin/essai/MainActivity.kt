@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.temoin.PairingCode
+import org.temoin.capture.Facing
 import org.temoin.essai.take.Video
 import org.temoin.essai.ui.Alone
 import org.temoin.essai.ui.Place
@@ -45,7 +46,12 @@ class MainActivity : CameraWindow() {
             !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)
         cameraAllowed = allowed()
         mute = !microphoneAllowed()
+        answered++
     }
+
+    /** Augmente à chaque réponse donnée à Android : le premier lancement continue. */
+    var answered by mutableStateOf(0)
+        private set
 
     /** Écran demandé par la fenêtre rapide, une fois le téléphone déverrouillé. */
     var wanted by mutableStateOf<Place?>(null)
@@ -180,6 +186,19 @@ class MainActivity : CameraWindow() {
         startActivity(app.sending.tailscale.open())
     } catch (e: ActivityNotFoundException) { // ni boutique, ni navigateur
         app.diagnostics.note("Tailscale", "rien pour l'ouvrir", e)
+    }
+
+    /** La personne s'envoie l'adresse, par le moyen de son choix : elle est trop longue à recopier. */
+    fun shareInstaller() {
+        val text = getString(R.string.installer_text, getString(R.string.installer_page))
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(send, getString(R.string.welcome_installer)))
+    }
+
+    /** La vidéo d'essai du premier lancement, comme avec le bouton rouge. */
+    fun filmTrial() {
+        val camera = Facing.entries.firstNotNullOfOrNull(app.takes::camera) ?: return app.first.noCamera()
+        app.first.film { film(camera) }
     }
 
     fun checkComputer() {
