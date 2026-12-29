@@ -37,6 +37,17 @@ class PhoneRobot(val name: String) {
         error("introuvable à l'écran : $what")
     }
 
+    /** Touche. L'écran s'est redessiné entre-temps : retrouver l'élément, puis le toucher. */
+    fun tap(what: BySelector, ms: Long? = null, scroll: Boolean = false) {
+        repeat(5) {
+            try {
+                val found = if (scroll) reach(what) else need(what)
+                return if (ms == null) found.click() else found.click(ms)
+            } catch (e: StaleObjectException) { ask("élément périmé : $what") }
+        }
+        error("toujours périmé : $what")
+    }
+
     fun sees(what: BySelector): Boolean {
         tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
         return device.hasObject(what)

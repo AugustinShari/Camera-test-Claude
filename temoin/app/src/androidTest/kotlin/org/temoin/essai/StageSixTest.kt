@@ -62,8 +62,8 @@ class StageSixTest {
     }
 
     private fun keys(code: String) {
-        for (digit in code) phone.reach(By.pkg(context.packageName).text("$digit")).click()
-        phone.reach(By.pkg(context.packageName).text(text(R.string.code_ok))).click()
+        for (digit in code) phone.tap(By.pkg(context.packageName).text("$digit"), scroll = true)
+        phone.tap(By.pkg(context.packageName).text(text(R.string.code_ok)), scroll = true)
         Thread.sleep(1_500)
     }
 
@@ -73,18 +73,18 @@ class StageSixTest {
             manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG))
         phone.unlock()
         phone.open()
-        phone.need(By.text("Réglages")).click()
+        phone.tap(By.text("Réglages"))
         val create = By.text(text(R.string.code_create))
-        phone.reach(create).click()
+        phone.tap(create, scroll = true)
         val prove = By.pkg("com.android.systemui").text(text(R.string.code_prove))
         phone.need(prove)
         phone.photo("1-empreinte-demandee")
         finger(2)
         assertFalse("le doigt d'un autre", phone.sees(By.text(text(R.string.code_new))))
-        phone.need(By.pkg("com.android.systemui").text(text(R.string.code_cancel))).click()
+        phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_cancel)))
         Thread.sleep(1_500)
         assertFalse("question refusée", phone.sees(By.text(text(R.string.code_new))))
-        phone.reach(create).click()
+        phone.tap(create, scroll = true)
         phone.need(prove)
         finger(1)
         phone.need(By.text(text(R.string.code_new)))
@@ -100,7 +100,7 @@ class StageSixTest {
     private val filming get() = phone.app.takes.state.value is TakeState.Recording
 
     private fun hold() {
-        phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)
+        phone.tap(By.descStartsWith("Arrêter la vidéo"), 1_500)
         phone.need(By.text(text(R.string.code_title)))
     }
 
@@ -121,18 +121,18 @@ class StageSixTest {
     @Test fun inTemoin() {
         phone.unlock()
         phone.open()
-        phone.need(By.desc("Filmer")).click()
+        phone.tap(By.desc("Filmer"))
         hold()
         phone.photo("4-code-demande")
         wrongCode()
         phone.photo("5-mauvais-code")
-        phone.need(By.text(text(R.string.code_finger))).click()
+        phone.tap(By.text(text(R.string.code_finger)))
         phone.need(question)
         finger(2)
         assertTrue("le doigt d'un autre", filming)
         finger(1)
         finished("mon empreinte")
-        phone.need(By.desc("Filmer")).click()
+        phone.tap(By.desc("Filmer"))
         hold()
         keys("4826")
         finished("le bon code")
@@ -156,7 +156,7 @@ class StageSixTest {
         finished("le bon code, verrouillé")
         assertTrue("toujours verrouillé", phone.guard.isKeyguardLocked)
         filmLocked()
-        phone.need(By.text(text(R.string.code_finger))).click()
+        phone.tap(By.text(text(R.string.code_finger)))
         phone.need(question)
         phone.photo("6-empreinte-verrouille")
         finger(2)
@@ -167,7 +167,7 @@ class StageSixTest {
 
     private fun phonePad(code: String) {
         fun key(digit: Char) = By.pkg("com.android.systemui").text("$digit")
-        for (digit in code) phone.need(key(digit)).click()
+        for (digit in code) phone.tap(key(digit))
         Thread.sleep(500)
         phone.tell("chiffres-tapes")
         val enter = device.findObject(By.pkg("com.android.systemui").desc(Pattern.compile("(?i)enter|ok|confirm|done")))
@@ -179,9 +179,9 @@ class StageSixTest {
     @Test fun aBlockedReaderAsksForThePhoneCode() {
         phone.unlock()
         phone.open()
-        phone.need(By.desc("Filmer")).click()
+        phone.tap(By.desc("Filmer"))
         hold()
-        phone.need(By.text(text(R.string.code_finger))).click()
+        phone.tap(By.text(text(R.string.code_finger)))
         phone.need(question)
         // Un champ à remplir ; ou, depuis Android 17, un clavier de chiffres dans la question d'empreinte elle-même.
         val field = By.clazz("android.widget.EditText")
