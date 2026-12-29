@@ -172,7 +172,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 
 ### Étape 6 : « Mon code protège l'arrêt » *(en cours)*
 *(F12, S6)*
-**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code.
+**Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, quatre mauvais doigts, puis le code du téléphone.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
 **À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
