@@ -189,6 +189,10 @@ def code():
     adb('shell', "settings put secure sysui_qs_tiles '" + ','.join(la + [t for t in ordre if t not in la]) + "'"); time.sleep(3)
     t = threading.Thread(target=doigt); t.start()
     try:
+        bons = sum(essai('filmsAsSoonAsItOpens', classe=six, nom=f'ouvre{i}') for i in range(10))
+        if not constat(f'Témoin à peine ouvert, « Filmer » touché : ça filme {bons} fois sur 10', bons == 10):
+            j = adb('logcat', '-d', '-v', 'time', ok=False).splitlines()
+            print('\n'.join('      ' + l[:300] for l in j if re.search('TOUCHE|InputDispatcher|InputTransport|START u0.*temoin|Displayed org.temoin|TransitionController|Finish Transition', l))[-14000:])
         constat('un doigt enregistré dans les réglages d\'Android', essai('enrollMyFinger', classe=six, nom='doigt'))
         constat('F12 : le code d\'arrêt ne se crée qu\'avec mon empreinte', essai('onlyMyFingerCreatesTheCode', classe=six, nom='code'))
         constat('S6, dans Témoin : un mauvais code n\'arrête rien ; mon empreinte, puis le bon code arrêtent', essai('inTemoin', classe=six, nom='code'))

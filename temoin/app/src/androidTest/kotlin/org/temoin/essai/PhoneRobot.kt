@@ -42,6 +42,9 @@ class PhoneRobot(val name: String) {
         repeat(5) {
             try {
                 val found = if (scroll) reach(what) else need(what)
+                // Un toucher perdu ne laisse aucune trace dans Témoin (29/12/2026) : où, et quelle fenêtre l'attendait.
+                val front = tools.uiAutomation.windows.filter { it.isFocused }.map { it.root?.packageName }
+                ask("TOUCHE $what en ${found.visibleCenter}, devant : $front")
                 return if (ms == null) found.click() else found.click(ms)
             } catch (e: StaleObjectException) { ask("élément périmé : $what") }
         }

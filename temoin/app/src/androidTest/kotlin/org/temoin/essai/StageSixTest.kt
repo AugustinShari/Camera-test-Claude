@@ -125,6 +125,18 @@ class StageSixTest {
         assertTrue("un mauvais code n'arrête rien", filming)
     }
 
+    /** Un toucher s'est perdu juste après l'ouverture (29/12/2026). Le banc rouvre Témoin à chaque fois. */
+    @Test fun filmsAsSoonAsItOpens() {
+        phone.unlock()
+        phone.open()
+        phone.tap(By.desc("Filmer"))
+        val end = SystemClock.elapsedRealtime() + 10_000
+        while (!filming && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
+        assertTrue("le toucher a compté : ${phone.app.takes.state.value}", filming)
+        phone.tap(By.descStartsWith("Arrêter la vidéo"), 1_500)
+        finished("appui long")
+    }
+
     @Test fun inTemoin() {
         phone.unlock()
         phone.open()
