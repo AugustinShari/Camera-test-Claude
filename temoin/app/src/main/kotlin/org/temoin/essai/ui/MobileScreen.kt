@@ -63,11 +63,12 @@ fun MobileScreen(choice: MobileChoice, onChoose: (MobileChoice) -> Unit, onBack:
 }
 
 @Composable
-private fun Heading(@StringRes text: Int) =
+fun Heading(@StringRes text: Int) =
     Text(stringResource(text), fontSize = 19.sp, fontWeight = FontWeight.Bold)
 
+/** Une réponse parmi d'autres, avec ce qu'elle entraîne. */
 @Composable
-private fun Choice(title: String, text: String?, chosen: Boolean, onClick: () -> Unit) = Row(
+fun Choice(title: String, text: String?, chosen: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onClick).padding(vertical = 10.dp),
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {

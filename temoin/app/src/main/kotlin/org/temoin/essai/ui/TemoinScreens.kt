@@ -20,6 +20,7 @@ import org.temoin.capture.Facing
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
+import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.Video
@@ -100,6 +101,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
+    val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     var facing by rememberSaveable { mutableStateOf(Facing.BACK) }
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
     // Lancée ailleurs, une prise peut filmer de l'autre côté : c'est elle que l'on montre, puis on reste sur elle.
@@ -113,6 +115,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
         seen = takes::seen,
         videos = onVideos,
         settings = onSettings,
+        tick = vibration == Vibration.ALWAYS,
     )
     FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
@@ -123,6 +126,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
 private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) -> Unit) {
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+    val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     val actions = SettingsActions(
         back = onBack,
         link = { onPlace(Place.SCAN) },
@@ -131,6 +135,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         tailscale = window::openTailscale,
         mobile = { onPlace(Place.MOBILE) },
         quick = { onPlace(Place.QUICK) },
+        vibrate = window.app.buzz::choose,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
     )
@@ -143,7 +148,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
             }
         }
     }
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, actions)
+    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, actions)
 }
 
 @Composable

@@ -15,6 +15,7 @@ Puis seulement les lignes autour de l'heure en cause. En tête de fichier : vers
 | `téléphone verrouillé : true` | essai fait dans les bonnes conditions | `false` : essai déverrouillé, à refaire |
 | `première image N ms après l'appui` | N < 3 000 | regarder ce qui sépare `Starting`, `encodeur`, `caméra liée` et `première image` |
 | `état \| Recording` puis `Finishing`, `Done` | la prise va au bout | `Failed(…)` : la raison est dedans |
+| `vibration \| courte` ou `longue` | ça filme, ou rien n'est filmé | « tue par le choix » : la personne l'a voulu (D22) |
 | `départ rapide \| abandonné` | absent | écran éteint trop tôt, ou prise précédente encore en cours |
 
 **Attention :** l'appui lui-même n'est pas daté. N part de l'ouverture de la fenêtre, ou du démarrage de Témoin s'il était fermé. Le temps que met Android avant n'y est pas : croire aussi le compte à voix haute de la personne.

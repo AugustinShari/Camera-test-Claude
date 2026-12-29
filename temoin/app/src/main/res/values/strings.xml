@@ -169,6 +169,13 @@
     <string name="quick_key_other">Dans les réglages du téléphone, donnez «\u00A0Filmer\u00A0» à une touche, à un geste, ou aux raccourcis de l\'écran verrouillé.</string>
     <string name="quick_phone">Ouvrir les réglages du téléphone</string>
     <string name="quick_icon_remove">Retirer l\'icône</string>
+    <string name="vibration">Vibration</string>
+    <string name="vibration_always">Toujours</string>
+    <string name="vibration_always_text">Courte quand le bouton rapide filme, et à l\'arrêt. Longue si rien n\'est filmé.</string>
+    <string name="vibration_failure">Seulement si rien n\'est filmé</string>
+    <string name="vibration_failure_text">Longue si la vidéo ne part pas, ou si elle s\'arrête seule.</string>
+    <string name="vibration_never">Jamais</string>
+    <string name="vibration_never_text">Le plus discret. Regardez l\'écran : lui seul dira si rien n\'est filmé.</string>
     <string name="link_other">C\'est un autre ordinateur que le vôtre</string>
     <string name="link_other_text">Toutes vos prochaines vidéos iraient chez lui, et plus aucune sur l\'ordinateur actuel.</string>
     <string name="link_other_no">Garder mon ordinateur</string>

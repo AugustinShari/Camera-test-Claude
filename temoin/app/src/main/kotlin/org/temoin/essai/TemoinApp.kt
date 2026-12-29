@@ -3,6 +3,7 @@ package org.temoin.essai
 import android.app.Application
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
+import org.temoin.essai.quick.Buzz
 import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Sending
@@ -19,6 +20,8 @@ class TemoinApp : Application() {
     lateinit var takes: TakeController
         private set
     lateinit var quick: QuickButtons
+        private set
+    lateinit var buzz: Buzz
         private set
 
     /** Fenêtres de Témoin à l'écran. L'une s'ouvre avant que l'autre ne se ferme : on les compte. */
@@ -45,7 +48,8 @@ class TemoinApp : Application() {
         sending = Sending(this, prises, diagnostics) { MissingNotice.show(this, it) }.apply { start() }
         val app = "Témoin ${BuildConfig.VERSION_NAME}"
         val library = Library(prises, app, diagnostics, sending::computer, facts::fellSince)
-        takes = TakeController(this, diagnostics, facts, library, sending)
+        buzz = Buzz(this, diagnostics)
+        takes = TakeController(this, diagnostics, facts, library, sending, buzz)
         quick = QuickButtons(this, diagnostics)
     }
 

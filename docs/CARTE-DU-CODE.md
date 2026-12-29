@@ -15,7 +15,7 @@ fin de prise : Library.finish → OneVideo → TakeVideo → une seule vidéo su
 |---|---|
 | Déroulement d'une prise, états, échecs | `app/take/TakeState.kt` (transitions), `TakeController.kt` (300 lignes : rien à y ajouter sans en sortir), `TakeService.kt` |
 | Vidéos, états « à l'abri », place, suppression, reprise après coupure | `app/take/Library.kt`, `OneVideo.kt` (place, plantages), `Later.kt` (réveils) |
-| Départ en un geste (étape 5) | `app/quick/` : `QuickTile` (volet), `QuickActivity` (fenêtre sur écran verrouillé), `Opening` (qui a le droit de filmer), `QuickButtons` (icône), `Buzz` ; écran `ui/QuickScreen.kt` |
+| Départ en un geste (étape 5) | `app/quick/` : `QuickTile` (volet), `QuickActivity` (fenêtre sur écran verrouillé), `Opening` (qui a le droit de filmer), `QuickButtons` (icône), `Buzz` (vibration et son choix, D22) ; écran `ui/QuickScreen.kt` |
 | Fenêtres, autorisations, messages, empreinte | `app/CameraWindow.kt` (commun), `MainActivity.kt`, `Owner.kt` |
 | Écrans et phrases | `app/ui/` : `TemoinScreens` (lequel montrer), `Phrases` (une seule phrase d'état), `FilmScreen`, `VideosScreen`, `SettingsScreen` ; textes dans `strings.xml` |
 | Caméra | `capture/CameraLink.kt` (ouverture, panne), `Recorder.kt` (enchaînement), `VideoEncoder.kt`, `Sound.kt` |
@@ -72,7 +72,7 @@ Un envoi sur `main` sans `[skip ci]` dans le message lance les deux tâches et a
 | Assemblage ordinaire, corbeille | `AssemblerTest`, `TrashTest`, `DesktopTest` |
 | Coupures, dossiers disparus, ordinateur changé | `temoin/envoi` : `DisappearedTest`, `BadNetworkTest`, `MovedOrSlowTest`, `LightCopyTest` (`Bench` = vrai ordinateur, `Pipe` = réseau que l'on coupe) |
 | Vidéo unique, place, morceaux | `OneVideoTest` |
-| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `SecurityTest`, `StillTrueTest` ; `app.impose(état)` remplace la caméra |
+| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `SecurityTest`, `StillTrueTest` ; `app.impose(état)` remplace la caméra |
 | Vrai système Android | `temoin/app/src/androidTest` : `StageOneTest`, `StageTwoTest`, `StageFiveTest`, conduits par `outils/banc/temoin.py` et `envoi.py` |
 
 Écrire l'essai d'abord, le voir échouer pour la bonne raison, puis corriger.

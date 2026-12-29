@@ -22,6 +22,7 @@ import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
 import org.temoin.essai.quick.Quick
+import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.Mobile
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
@@ -100,7 +101,8 @@ class ScreensTest(private val sense: String, private val size: String) {
         VideosScreen(videos, true, VideoActions())
     }
     private fun settings(name: String, shelter: Shelter, outside: Outside? = null) = show(name) {
-        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), SettingsActions())
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS,
+            SettingsActions())
     }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)

@@ -40,7 +40,7 @@ class TakeController(
     private val diagnostics: Diagnostics,
     private val facts: PhoneFacts,
     val library: Library,
-    private val sending: Sending,
+    private val sending: Sending, private val buzz: Buzz,
 ) : Recorder.Listener {
     private class Current(val name: String, val camera: CameraInfo, val device: Int, val askedAt: Long) {
         val pieces: MutableList<Piece> = Collections.synchronizedList(ArrayList())
@@ -200,7 +200,7 @@ class TakeController(
         diagnostics.note("incident", problem.name)
         change(TakeEvent.Trouble(problem))
         if (problem == Problem.STORAGE_FULL) {
-            if (flow.value is TakeState.Recording) Buzz(context).failed() // écran éteint, en poche : cela se sent
+            if (flow.value is TakeState.Recording) buzz.failed() // écran éteint, en poche : cela se sent
             stop("téléphone plein")
         }
         if (problem == Problem.PIECE_LOST) scope.launch { // passé, il ne doit pas cacher le reste
