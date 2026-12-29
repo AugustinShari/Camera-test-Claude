@@ -24,6 +24,12 @@ class PhoneRobot(val name: String) {
     val app get() = tools.targetContext.applicationContext as TemoinApp
     val guard: KeyguardManager = tools.targetContext.getSystemService(KeyguardManager::class.java)
 
+    /**
+     * Le bouton de Témoin, pas l'icône « Filmer » de l'écran d'accueil : encore affiché à l'ouverture, il a reçu le
+     * toucher à sa place, trois fois sur dix (29/12/2026).
+     */
+    val filmButton: BySelector = By.pkg(tools.targetContext.packageName).desc("Filmer")
+
     fun need(what: BySelector, ms: Long = 15_000): UiObject2 {
         val limit = SystemClock.uptimeMillis() + ms
         while (SystemClock.uptimeMillis() < limit) {
@@ -42,6 +48,9 @@ class PhoneRobot(val name: String) {
         repeat(5) {
             try {
                 val found = if (scroll) reach(what) else need(what)
+                // Où, et quelle fenêtre l'attendait : un toucher perdu ne laisse aucune trace dans Témoin.
+                val front = tools.uiAutomation.windows.filter { it.isFocused }.map { it.root?.packageName }
+                ask("TOUCHE $what en ${found.visibleCenter}, devant : $front")
                 return if (ms == null) found.click() else found.click(ms)
             } catch (e: StaleObjectException) { ask("élément périmé : $what") }
         }
@@ -55,11 +64,15 @@ class PhoneRobot(val name: String) {
 
     /** Comme [need], en faisant défiler l'écran : téléphone couché, tout n'y tient pas. */
     fun reach(what: BySelector): UiObject2 {
-        repeat(6) {
-            tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
-            device.findObject(what)?.let { return it }
+        // Descendre, puis remonter : la ligne a pu passer pendant que l'écran changeait (vu le 29/12/2026).
+        for ((from, to) in List(6) { 7 to 3 } + List(8) { 3 to 7 }) {
+            repeat(3) {
+                tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
+                device.findObject(what)?.let { return it }
+                Thread.sleep(200)
+            }
             val (x, h) = device.displayWidth / 2 to device.displayHeight
-            device.swipe(x, h * 7 / 10, x, h * 3 / 10, 20)
+            device.swipe(x, h * from / 10, x, h * to / 10, 20)
             Thread.sleep(500)
         }
         return need(what, 1_000)
@@ -135,6 +148,6 @@ class PhoneRobot(val name: String) {
             photo("0-question")
             no.click()
         }
-        need(By.desc("Filmer"))
+        need(filmButton)
     }
 }

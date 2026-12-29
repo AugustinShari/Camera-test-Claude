@@ -26,7 +26,7 @@ class StopAsk(private val window: CameraWindow) {
     private val code get() = window.app.stopCode
 
     /** La question d'empreinte d'Android ; un Android imité ne sait pas la poser. */
-    internal var prove: suspend (String) -> Proof = { Owner(window).proveByFinger(it) }
+    internal var prove: suspend (String) -> Proof = { Owner(window).proveByFinger(it, R.string.code_type) }
 
     /** Le départ de la prise pour laquelle le clavier est affiché : il ne reste pas pour la suivante. */
     private var asked by mutableStateOf<Long?>(null)
@@ -44,12 +44,14 @@ class StopAsk(private val window: CameraWindow) {
     /** La question d'empreinte posée. Elle n'éteint pas le clavier : Android peut la perdre sans jamais répondre. */
     private var question: Job? = null
 
+    /** L'empreinte est demandée d'abord ; le clavier attend dessous, pour le doigt absent, refusé ou mal lu. */
     fun held() {
-        if (!code.exists.value) return takes.stop("appui long")
+        if (!code.exists.value) return halt("appui long")
         window.app.diagnostics.note("code d'arrêt", "demandé")
         question?.cancel() // restée sans réponse, elle empêcherait d'en poser une autre
         wrong = false
         asked = began()
+        finger()
     }
 
     /** Une question d'empreinte continue : écran éteint juste après le bon doigt, il arrête quand même. */
@@ -90,7 +92,7 @@ class StopAsk(private val window: CameraWindow) {
                     code.forgive()
                     stop("empreinte", take)
                 }
-                Proof.REFUSED -> say(R.string.code_goes_on, take)
+                Proof.REFUSED -> Unit // le clavier est là, et dit que la vidéo continue
                 Proof.NO_LOCK, Proof.NO_FINGER -> say(R.string.code_only, take)
             }
         }
@@ -98,7 +100,12 @@ class StopAsk(private val window: CameraWindow) {
 
     private fun stop(why: String, take: Long?) {
         close()
-        if (began() == take) takes.stop(why)
+        if (began() == take) halt(why)
+    }
+
+    private fun halt(why: String) {
+        window.app.buzz.stopped()
+        takes.stop(why)
     }
 
     /** Seulement si c'est encore vrai, et si quelqu'un regarde : au rallumage, ce ne le serait peut-être plus. */

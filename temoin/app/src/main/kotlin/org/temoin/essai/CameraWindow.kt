@@ -75,8 +75,13 @@ abstract class CameraWindow : ComponentActivity() {
     fun say(text: String) { said = Said(text) }
     fun heard() { said = null }
 
+    /** Déjà touchée depuis qu'elle est à l'écran. Un toucher perdu avant d'arriver ici ne laissait aucune trace. */
+    private var touched = false
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (!touched) app.diagnostics.note("écran", "premier toucher")
+            touched = true
             // Une autre fenêtre est devant, percée elle aussi. Android l'empêche lui-même depuis sa version 13.
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 app.diagnostics.note("écran", "toucher refusé : une autre fenêtre est devant")
@@ -106,6 +111,7 @@ abstract class CameraWindow : ComponentActivity() {
         cameraAllowed = allowed()
         mute = !microphoneAllowed()
         tilt.start()
+        touched = false
         app.watched(this, true)
         app.diagnostics.note("écran", "visible, sens ${turns()}")
     }

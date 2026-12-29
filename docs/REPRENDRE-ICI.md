@@ -10,14 +10,13 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Étape 6 en cours : « Mon code protège l'arrêt »** (F12, S6).
-- En ligne depuis le 28/12/2026, 22:17 UTC : « étape 5, essai 1 » (`versionCode` 9) et ordinateur Windows 1.5.1, compilés depuis `396df8f`. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- **Dans « étape 6, essai 1 » :** le code d'arrêt (D23) et le choix de la vibration (D22). Jamais essayés sur un vrai téléphone.
+- En ligne depuis le 29/12/2026, 13:23 UTC : « étape 6, essai 1 » (`versionCode` 10), compilée depuis `fc7017f`, et ordinateur Windows 1.5.1, inchangé. Version, clé et attestation relues sur le fichier déposé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- Essai réel n° 1 de l'étape 6, le 29/12/2026 : bon, deux changements demandés (voir `ETAPES.md`). **« étape 6, essai 2 »** (`versionCode` 11) les contient : empreinte demandée d'abord (D23), vibration pour toute prise (D22).
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Essai long de `4f67f34` (« étape 6, essai 1 », `versionCode` 10) : tout bon sur Android 11, et sur Android 17 sauf deux lignes de la **caméra avant virtuelle figée** (défaut connu, signature relue ; code de la caméra inchangé depuis `396df8f`). Code d'arrêt : tout bon sur les deux.
-2. **Publication lancée le 29/12/2026 avec son accord**, sans `ordinateur`. Tant qu'elle attend sa validation, ne rien pousser sur `main` : la signature serait refusée. Ensuite : vérifier la page et l'attestation, puis inscrire ici la mise en ligne.
-3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; six mauvais doigts, puis le code du téléphone s'il est demandé : la vidéo doit continuer (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
+1. « étape 6, essai 2 » : essai long (`abd9f58`) et essai complet (`888d577`, même application) bons sur Android 11 et 17, sauf la caméra avant virtuelle figée une fois (défaut connu) et des erreurs de l'outil d'essai, corrigées. **Réponse de la personne le 29/12/2026 : « Intégrer sans publier ».** Intégrée à `main`, pas en ligne. Ne publier (voir plus bas, sans `ordinateur`) qu'après un nouvel accord.
+2. Son essai n° 2 (`ETAPES.md`), puis son diagnostic. L'étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
@@ -37,15 +36,16 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 
 ## Défauts connus, à ne pas rechercher de nouveau
 - **Caméra avant figée sur Android 17 virtuel**, environ une fois sur trois : la caméra virtuelle s'arrête 1 à 2 s après le départ, avec l'ancien code comme avec le nouveau. Témoin la voit en 9 s et la relance. Donne deux lignes ratées, « avant : … s » et « avant : son de … ».
+- **Copie légère trouée sur Android 17 virtuel** (vu le 29/12/2026, `c6f440f`) : l'encodeur virtuel saute des secondes ; Témoin envoie la haute qualité de ces seuls passages (voulu, `ECHANGE.md`) et l'ordinateur dit « incomplète » jusqu'au Wi-Fi. L'outil d'essai l'accepte si les morceaux envoyés sont bien ceux qui manquaient.
 - Départ rapide plus lent que 3 s sur Android 17 virtuel, sans carte graphique : ne se juge que sur le Galaxy.
 - Après un redémarrage, rien ne part avant le premier déverrouillage. « Forcer l'arrêt » bloque les avis jusqu'à l'ouverture suivante.
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Rien. Le 29/12/2026 : **accord donné** pour mettre en ligne « étape 6, essai 1 », après avoir retiré le code du téléphone comme secours (fait). Il ne reste que sa validation sur la page GitHub.
+Quand elle le voudra : son accord pour mettre en ligne « étape 6, essai 2 ». En attendant, son téléphone garde « étape 6, essai 1 ».
 
 ## Travail non terminé
-Aucun dans le code. L'étape 6 attend l'essai de la personne.
+Aucun dans le code.
 
 ## Message pour ouvrir une nouvelle session
 ```

@@ -22,7 +22,6 @@ import org.temoin.capture.Problem
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
-import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.TakeState
@@ -109,7 +108,6 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
-    val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     var facing by rememberSaveable { mutableStateOf(Facing.BACK) }
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
     // Lancée ailleurs, une prise peut filmer de l'autre côté : c'est elle que l'on montre, puis on reste sur elle.
@@ -123,7 +121,6 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
         seen = takes::seen,
         videos = onVideos,
         settings = onSettings,
-        tick = vibration == Vibration.ALWAYS,
     )
     // Par-dessus l'image, qui reste en place : l'ôter la couperait un instant dans la vidéo.
     FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {

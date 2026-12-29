@@ -170,7 +170,7 @@
     <string name="quick_phone">Ouvrir les réglages du téléphone</string>
     <string name="quick_icon_remove">Retirer l\'icône</string>
     <string name="code">Code d\'arrêt</string>
-    <string name="code_text">Un mauvais code n\'arrête rien, votre empreinte si. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
+    <string name="code_text">Pour arrêter, Témoin demande votre empreinte, ou ce code si elle n\'est pas lue. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
     <string name="code_there">Un code protège l\'arrêt</string>
     <string name="code_create">Créer un code</string>
     <string name="code_change">Changer</string>
@@ -191,6 +191,7 @@
     <string name="code_wrong">Mauvais code</string>
     <string name="code_wait">Trop de mauvais codes. Réessayez dans %1$s.</string>
     <string name="code_finger">Arrêter avec mon empreinte</string>
+    <string name="code_type">Taper mon code</string>
     <string name="code_stop_prove">Arrêter la vidéo</string>
     <string name="code_only">L\'empreinte ne peut pas servir pour l\'instant : seul votre code d\'arrêt arrête la vidéo.</string>
     <string name="code_back">Continuer à filmer</string>
@@ -200,7 +201,7 @@
     <string name="code_typed">%1$d chiffres tapés</string>
     <string name="vibration">Vibration</string>
     <string name="vibration_always">Toujours</string>
-    <string name="vibration_always_text">Courte quand le bouton rapide filme, et à l\'arrêt. Longue si rien n\'est filmé.</string>
+    <string name="vibration_always_text">Courte quand la vidéo commence, et quand vous l\'arrêtez. Longue si rien n\'est filmé.</string>
     <string name="vibration_failure">Seulement si rien n\'est filmé</string>
     <string name="vibration_failure_text">Longue si la vidéo ne part pas, ou si elle s\'arrête seule.</string>
     <string name="vibration_never">Jamais</string>
