@@ -11,12 +11,12 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Étape 6 en cours : « Mon code protège l'arrêt »** (F12, S6).
 - En ligne depuis le 28/12/2026, 22:17 UTC : « étape 5, essai 1 » (`versionCode` 9) et ordinateur Windows 1.5.1, compilés depuis `396df8f`. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- **Fait le 29/12/2026, pas encore en ligne :** choix de la vibration dans Réglages (D22 ; `Buzz`, `VibrationTest`). Essayé dans un Android imité seulement, jamais sur un vrai téléphone. Part avec l'étape 6, en une seule installation (choix de la personne).
+- **Dans « étape 6, essai 1 » :** le code d'arrêt (D23) et le choix de la vibration (D22). Jamais essayés sur un vrai téléphone.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Code d'arrêt sur téléphones virtuels (`seul` = `code`, commit `4129596`) : **tout réussi, Android 11 et 17**, lecteur bloqué compris. La relecture par deux agents est faite et corrigée. Ses limites sont au cahier (D23), ses idées dans la liste d'attente.
-2. Refaire l'essai long sur le code sans secours, puis fusionner la demande n° 1 dans `main` et publier (voir plus bas), sans `ordinateur`.
+1. Essai long de `4f67f34` (« étape 6, essai 1 », `versionCode` 10) : tout bon sur Android 11, et sur Android 17 sauf deux lignes de la **caméra avant virtuelle figée** (défaut connu, signature relue ; code de la caméra inchangé depuis `396df8f`). Code d'arrêt : tout bon sur les deux.
+2. **Publication lancée le 29/12/2026 avec son accord**, sans `ordinateur`. Tant qu'elle attend sa validation, ne rien pousser sur `main` : la signature serait refusée. Ensuite : vérifier la page et l'attestation, puis inscrire ici la mise en ligne.
 3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; six mauvais doigts, puis le code du téléphone s'il est demandé : la vidéo doit continuer (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
@@ -45,7 +45,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 Rien. Le 29/12/2026 : **accord donné** pour mettre en ligne « étape 6, essai 1 », après avoir retiré le code du téléphone comme secours (fait). Il ne reste que sa validation sur la page GitHub.
 
 ## Travail non terminé
-Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité et sur téléphones virtuels, jamais sur un vrai téléphone.
+Aucun dans le code. L'étape 6 attend l'essai de la personne.
 
 ## Message pour ouvrir une nouvelle session
 ```
