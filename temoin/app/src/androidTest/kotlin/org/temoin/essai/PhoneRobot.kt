@@ -24,6 +24,12 @@ class PhoneRobot(val name: String) {
     val app get() = tools.targetContext.applicationContext as TemoinApp
     val guard: KeyguardManager = tools.targetContext.getSystemService(KeyguardManager::class.java)
 
+    /**
+     * Le bouton de Témoin, pas l'icône « Filmer » de l'écran d'accueil : encore affiché à l'ouverture, il a reçu le
+     * toucher à sa place, trois fois sur dix (29/12/2026).
+     */
+    val filmButton: BySelector = By.pkg(tools.targetContext.packageName).desc("Filmer")
+
     fun need(what: BySelector, ms: Long = 15_000): UiObject2 {
         val limit = SystemClock.uptimeMillis() + ms
         while (SystemClock.uptimeMillis() < limit) {
@@ -42,7 +48,7 @@ class PhoneRobot(val name: String) {
         repeat(5) {
             try {
                 val found = if (scroll) reach(what) else need(what)
-                // Un toucher perdu ne laisse aucune trace dans Témoin (29/12/2026) : où, et quelle fenêtre l'attendait.
+                // Où, et quelle fenêtre l'attendait : un toucher perdu ne laisse aucune trace dans Témoin.
                 val front = tools.uiAutomation.windows.filter { it.isFocused }.map { it.root?.packageName }
                 ask("TOUCHE $what en ${found.visibleCenter}, devant : $front")
                 return if (ms == null) found.click() else found.click(ms)
@@ -142,6 +148,6 @@ class PhoneRobot(val name: String) {
             photo("0-question")
             no.click()
         }
-        need(By.desc("Filmer"))
+        need(filmButton)
     }
 }

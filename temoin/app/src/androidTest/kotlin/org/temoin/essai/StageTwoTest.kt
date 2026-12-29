@@ -24,7 +24,7 @@ class StageTwoTest {
     @Before fun open() = phone.open()
 
     private fun film() {
-        phone.need(By.desc("Filmer")).click()
+        phone.need(phone.filmButton).click()
         phone.need(safe, 30_000)
     }
 
@@ -45,7 +45,7 @@ class StageTwoTest {
         phone.need(By.text("Relié et joignable"))
         phone.photo("3-relie")
         phone.need(By.desc("Retour")).click()
-        phone.need(By.desc("Filmer"))
+        phone.need(phone.filmButton)
         Thread.sleep(2_000)
         phone.photo("4-pret")
     }
@@ -164,7 +164,7 @@ class StageTwoTest {
         phone.need(By.desc("Retour")).click()
         phone.need(By.text("Mon ordinateur"))
         phone.need(By.desc("Retour")).click()
-        phone.need(By.desc("Filmer"))
+        phone.need(phone.filmButton)
     }
 
     /** Décision D17 : tout arrive dehors, sans jamais retrouver de Wi-Fi. */

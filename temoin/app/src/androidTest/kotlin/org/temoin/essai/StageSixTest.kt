@@ -125,11 +125,11 @@ class StageSixTest {
         assertTrue("un mauvais code n'arrête rien", filming)
     }
 
-    /** Un toucher s'est perdu juste après l'ouverture (29/12/2026). Le banc rouvre Témoin à chaque fois. */
+    /** Témoin à peine ouvert, un seul toucher suffit. Le banc le rouvre à chaque fois. */
     @Test fun filmsAsSoonAsItOpens() {
         phone.unlock()
         phone.open()
-        phone.tap(By.desc("Filmer"))
+        phone.tap(phone.filmButton)
         val end = SystemClock.elapsedRealtime() + 10_000
         while (!filming && SystemClock.elapsedRealtime() < end) Thread.sleep(50)
         assertTrue("le toucher a compté : ${phone.app.takes.state.value}", filming)
@@ -140,7 +140,7 @@ class StageSixTest {
     @Test fun inTemoin() {
         phone.unlock()
         phone.open()
-        phone.tap(By.desc("Filmer"))
+        phone.tap(phone.filmButton)
         hold()
         phone.photo("4-empreinte-d-abord")
         toTheCode()
@@ -152,11 +152,11 @@ class StageSixTest {
         assertTrue("le doigt d'un autre", filming)
         finger(1)
         finished("mon empreinte")
-        phone.tap(By.desc("Filmer"))
+        phone.tap(phone.filmButton)
         hold()
         finger(1)
         finished("un appui long et mon empreinte, rien d'autre")
-        phone.tap(By.desc("Filmer"))
+        phone.tap(phone.filmButton)
         hold()
         toTheCode()
         keys("4826")
@@ -206,7 +206,7 @@ class StageSixTest {
     @Test fun thePhoneCodeNeverStops() {
         phone.unlock()
         phone.open()
-        phone.tap(By.desc("Filmer"))
+        phone.tap(phone.filmButton)
         hold()
         repeat(8) { if (phone.sees(question)) finger(2) } // un toucher se perd parfois
         phone.tell("lecteur-bloque")

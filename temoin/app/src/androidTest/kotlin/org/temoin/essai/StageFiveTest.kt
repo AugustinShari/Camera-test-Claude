@@ -88,7 +88,7 @@ class StageFiveTest {
     @Test fun aTakeStartedInTemoinKeepsItsLock() {
         unlock()
         phone.open()
-        phone.need(By.desc("Filmer")).click()
+        phone.need(phone.filmButton).click()
         phone.need(By.descStartsWith("Arrêter la vidéo"))
         lock()
         tile().click()
