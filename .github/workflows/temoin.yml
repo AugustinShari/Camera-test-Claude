@@ -13,9 +13,9 @@ on:
         type: boolean
         default: false
       seul:
-        description: "Un seul essai, dix minutes : la copie légère sans la caméra (piece), le départ en un geste (rapide), ou le code d'arrêt (code)"
+        description: "Un seul essai, dix minutes : la copie légère sans la caméra (piece), le départ en un geste (rapide), le code d'arrêt (code), ou l'envoi à l'ordinateur (envoi, plus long)"
         type: choice
-        options: ['', piece, rapide, code]
+        options: ['', piece, rapide, code, envoi]
         default: ''
 
 concurrency:
@@ -46,7 +46,7 @@ jobs:
       fail-fast: false
       matrix:
         api: ['30', '37.0']
-        essai: ${{ fromJSON(inputs.seul && '["temoin"]' || '["temoin", "envoi"]') }} # filmer et relire ; envoyer au vrai logiciel d'ordinateur
+        essai: ${{ fromJSON(inputs.seul == 'envoi' && '["envoi"]' || inputs.seul && '["temoin"]' || '["temoin", "envoi"]') }} # filmer et relire ; envoyer au vrai logiciel d'ordinateur
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

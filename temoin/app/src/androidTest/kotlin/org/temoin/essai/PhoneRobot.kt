@@ -58,11 +58,15 @@ class PhoneRobot(val name: String) {
 
     /** Comme [need], en faisant défiler l'écran : téléphone couché, tout n'y tient pas. */
     fun reach(what: BySelector): UiObject2 {
-        repeat(6) {
-            tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
-            device.findObject(what)?.let { return it }
+        // Descendre, puis remonter : la ligne a pu passer pendant que l'écran changeait (vu le 29/12/2026).
+        for ((from, to) in List(6) { 7 to 3 } + List(8) { 3 to 7 }) {
+            repeat(3) {
+                tools.uiAutomation.serviceInfo = tools.uiAutomation.serviceInfo
+                device.findObject(what)?.let { return it }
+                Thread.sleep(200)
+            }
             val (x, h) = device.displayWidth / 2 to device.displayHeight
-            device.swipe(x, h * 7 / 10, x, h * 3 / 10, 20)
+            device.swipe(x, h * from / 10, x, h * to / 10, 20)
             Thread.sleep(500)
         }
         return need(what, 1_000)
