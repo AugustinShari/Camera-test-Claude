@@ -134,7 +134,7 @@ class VibrationTest {
         var chosen: Vibration? = null
         rule.setContent {
             TemoinTheme {
-                SettingsScreen("1", Shelter(null), false, null, MobileChoice(), Vibration.ALWAYS,
+                SettingsScreen("1", Shelter(null), false, null, MobileChoice(), Vibration.ALWAYS, false,
                     SettingsActions(vibrate = { chosen = it }))
             }
         }

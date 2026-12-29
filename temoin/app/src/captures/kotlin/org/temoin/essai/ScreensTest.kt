@@ -36,6 +36,7 @@ import org.temoin.essai.ui.DeleteScreen
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
+import org.temoin.essai.ui.NewCodeScreen
 import org.temoin.essai.ui.PermissionScreen
 import org.temoin.essai.ui.ScanScreen
 import org.temoin.essai.ui.Seen
@@ -44,6 +45,7 @@ import org.temoin.essai.ui.MobileScreen
 import org.temoin.essai.ui.QuickActions
 import org.temoin.essai.ui.QuickScreen
 import org.temoin.essai.ui.SettingsScreen
+import org.temoin.essai.ui.StopCodeScreen
 import org.temoin.essai.ui.StrangerScreen
 import org.temoin.essai.ui.TemoinTheme
 import org.temoin.essai.ui.VideoActions
@@ -100,8 +102,8 @@ class ScreensTest(private val sense: String, private val size: String) {
         )
         VideosScreen(videos, true, VideoActions())
     }
-    private fun settings(name: String, shelter: Shelter, outside: Outside? = null) = show(name) {
-        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS,
+    private fun settings(name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false) = show(name) {
+        SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
             SettingsActions())
     }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
@@ -118,6 +120,13 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun quickBoth() = quick("16-rapide-samsung", Quick(tile = true, icon = true), true)
     @Test fun quickAwake() = show("16-rapide-pret") { QuickScreen(Quick(tile = true), QuickActions(awake = {}), {}) }
     @Test fun quickOther() = quick("16-rapide-autre", Quick(icon = true), false)
+    private fun code(name: String, wrong: Boolean = false, wait: Int = 0) =
+        show(name) { StopCodeScreen(wrong, wait, false, {}, {}, {}) }
+    @Test fun codeAsked() = code("17-code")
+    @Test fun codeWrong() = code("17-code-mauvais", wrong = true)
+    @Test fun codeWait() = code("17-code-attente", wait = 28)
+    @Test fun codeNew() = show("17-code-nouveau") { NewCodeScreen({}, {}) }
+    @Test fun codeThere() = settings("17-code-reglages", Shelter(null), code = true)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
         Shelter(Link.GOOD, take = "a", light = setOf("a")))
     @Test fun arrivedLight() = film("6-copie-legere", TakeState.Done("a"),

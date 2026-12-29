@@ -175,6 +175,31 @@ def rapide():
     finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
 
 
+def code():
+    """Étape 6 : le code d'arrêt. Le doigt est posé sur le lecteur virtuel quand l'essai le demande."""
+    six = f'{APP}.StageSixTest'; tuile = f'{APP}/.quick.QuickTile'; fini = threading.Event(); adb('shell', 'logcat -c')
+    def doigt():
+        n = 0
+        while not fini.is_set():
+            l = re.findall(r'DOIGT (\d)', adb('logcat', '-d', '-s', 'TemoinEssai:I', ok=False))
+            for x in l[n:]: adb('emu', 'finger', 'touch', x, ok=False); time.sleep(0.4); adb('emu', 'finger', 'remove', ok=False)
+            n = len(l); time.sleep(0.3)
+    adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(3)
+    ordre = adb('shell', 'settings get secure sysui_qs_tiles').split(','); la = [t for t in ordre if 'QuickTile' in t]
+    adb('shell', "settings put secure sysui_qs_tiles '" + ','.join(la + [t for t in ordre if t not in la]) + "'"); time.sleep(3)
+    t = threading.Thread(target=doigt); t.start()
+    try:
+        constat('un doigt enregistré dans les réglages d\'Android', essai('enrollMyFinger', classe=six, nom='doigt'))
+        constat('F12 : le code d\'arrêt ne se crée qu\'avec mon empreinte', essai('onlyMyFingerCreatesTheCode', classe=six, nom='code'))
+        constat('S6, dans Témoin : un mauvais code n\'arrête rien ; mon empreinte, puis le bon code arrêtent', essai('inTemoin', classe=six, nom='code'))
+        constat('S6, téléphone verrouillé : la même chose', essai('lockedWithTheCodeThenMyFinger', classe=six, nom='code'))
+        constat('lecteur bloqué : le code du téléphone arrête', essai('aBlockedReaderAsksForThePhoneCode', classe=six, nom='code'))
+        d = adb('shell', f'cat /data/data/{APP}/files/diagnostics/*', ok=False)
+        dits = re.findall(r"code d'arrêt \| .*", d); print('      ' + '\n      '.join(dits))
+        constat('le diagnostic raconte le code sans le dire', 'bon code' in d and not re.search('4826|1111', ' '.join(dits)))
+    finally: fini.set(); t.join(); adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
+
+
 def garder():
     """Prises, diagnostics, écrans et journal du téléphone, gardés même quand l'essai s'arrête en route ; renvoie le journal."""
     recuperer(); adb('pull', ICI, f'{R}/', ok=False)
@@ -201,7 +226,7 @@ def main():
     adb('shell', f'rm -rf {ICI}; mkdir -p {ICI}; chmod 777 {ICI}; settings put system accelerometer_rotation 1; settings put global hide_error_dialogs 1; logcat -G 8M; logcat -c')
     fois = int(os.environ.get('CAMERA_AVANT') or 0)
     if fois: return camera_avant(fois)
-    seul = {'piece': piece, 'rapide': rapide}.get(os.environ.get('SEUL') or '')
+    seul = {'piece': piece, 'rapide': rapide, 'code': code}.get(os.environ.get('SEUL') or '')
     if seul:
         adb('shell', f'mkdir -p {ICI} && chmod 777 {ICI}')
         try: seul()
@@ -225,6 +250,7 @@ def main():
         prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)
         for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('tourne', True, 12), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
         rapide()
+        code()
     finally:
         j = garder()
     for nom, couche in (('droit', False), ('tourne', True), ('couche', True), ('avant', True)):

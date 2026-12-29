@@ -15,7 +15,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Écrire l'étape 6, d'après les réponses de la personne (décision à inscrire au cahier : D23). À reprendre de l'ancienne application, avec ses essais : `app/…/CodeGuard.kt` (attente qui grandit après cinq mauvais codes). L'empreinte passe par `Owner.kt`.
+1. Faire réussir l'essai du code d'arrêt sur téléphone virtuel (tâche « Nouvelle application », `seul` = `code` : `StageSixTest`). Puis la relecture par deux agents, sécurité et fiabilité, sur le seul code d'arrêt (accord du 29/12/2026).
 2. Essais longs sur téléphones virtuels, puis « étape 6, essai 1 » (`versionCode` 10), avec son accord.
 3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide. Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
 
@@ -23,7 +23,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 
 ## Économiser le quota (demande de la personne, 28/12/2026)
 - Elle passe l'effort à « Élevé ». Le pourcentage restant n'est pas visible d'ici.
-- Vibration : aucun agent (réponse du 29/12/2026). Lui redemander avant la relecture de l'étape 6.
+- Vibration : aucun agent. Étape 6 : une seule relecture, par deux agents (réponses du 29/12/2026).
 - **Pas d'agents ni de relecture à plusieurs sans son accord** : cinq agents ont consommé 20 % du quota. Ne jamais relancer un agent qui a rendu son compte rendu ; enregistrer chaque compte rendu dès qu'il arrive.
 - Laisser GitHub faire les essais longs : ils ne coûtent rien. Attendre leur fin par une commande en arrière-plan, sans surveiller.
 - Ne jamais afficher un journal entier : `outils/reprise/` ne montre que ce qui a raté.
@@ -42,10 +42,10 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Le code d'arrêt de l'étape 6 : sa forme, et ce qu'il protège.
+Rien. Réponses du 29/12/2026 : code de 4 à 8 chiffres, empreinte proposée à sa place à chaque arrêt ; après cinq mauvais codes, attente de 30 s à 5 min ; code oublié : empreinte, puis code du téléphone si le lecteur est bloqué.
 
 ## Travail non terminé
-Étape 6 pas commencée dans le code.
+Étape 6 écrite (`stop/`, `ui/CodeScreen.kt`, `Owner.proveByFinger`), essayée dans un Android imité seulement. La vraie question d'empreinte n'a encore été posée nulle part. D23 reste à écrire au cahier.
 
 ## Message pour ouvrir une nouvelle session
 ```

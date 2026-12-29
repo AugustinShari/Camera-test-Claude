@@ -1,12 +1,10 @@
 package org.temoin.essai
 
-import android.app.KeyguardManager
 import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiObject2
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,39 +19,12 @@ class StageFiveTest {
     private val phone = PhoneRobot(InstrumentationRegistry.getArguments().getString("nom") ?: "rapide")
     private val device = phone.device
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val guard = context.getSystemService(KeyguardManager::class.java)
+    private val guard get() = phone.guard
 
-    private fun lock() {
-        device.sleep()
-        Thread.sleep(1_500)
-        device.wakeUp()
-        Thread.sleep(1_000)
-        assertTrue("téléphone verrouillé", guard.isKeyguardLocked)
-    }
-
-    private fun unlock() {
-        device.wakeUp()
-        device.executeShellCommand("cmd statusbar collapse")
-        device.executeShellCommand("wm dismiss-keyguard")
-        Thread.sleep(1_500)
-        if (guard.isKeyguardLocked) type("1234")
-        assertFalse("téléphone déverrouillé", guard.isKeyguardLocked)
-    }
-
-    private fun type(code: String) {
-        device.executeShellCommand("input text $code")
-        device.executeShellCommand("input keyevent 66")
-        Thread.sleep(2_000)
-    }
-
-    /** La tuile, volet ouvert. Le banc l'a mise en première page. */
-    private fun tile(): UiObject2 {
-        device.executeShellCommand("cmd statusbar expand-settings")
-        val tile = By.pkg("com.android.systemui").descStartsWith("Filmer")
-        phone.need(tile)
-        Thread.sleep(1_500) // le volet descend encore : touché trop tôt, il ne répond pas
-        return phone.need(tile)
-    }
+    private fun lock() = phone.lock()
+    private fun unlock() = phone.unlock()
+    private fun type(code: String) = phone.type(code)
+    private fun tile() = phone.tile()
 
     private fun stop() {
         phone.need(By.descStartsWith("Arrêter la vidéo")).click(1_500)

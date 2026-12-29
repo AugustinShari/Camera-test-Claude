@@ -39,15 +39,20 @@ class SettingsActions(
     val mobile: () -> Unit = {},
     val quick: () -> Unit = {},
     val vibrate: (Vibration) -> Unit = {},
+    val code: () -> Unit = {},
+    val noCode: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
 )
 
-/** [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié. */
+/**
+ * [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié.
+ * [code] : un code d'arrêt existe.
+ */
 @Composable
 fun SettingsScreen(
     version: String, shelter: Shelter, checking: Boolean, outside: Outside?, choice: MobileChoice,
-    vibration: Vibration, actions: SettingsActions,
+    vibration: Vibration, code: Boolean, actions: SettingsActions,
 ) = Column(
     Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
 ) {
@@ -59,6 +64,7 @@ fun SettingsScreen(
         Text(stringResource(R.string.quick_text), fontSize = 16.sp)
         SecondButton(stringResource(R.string.quick_open), Modifier.fillMaxWidth(), actions.quick)
     }
+    StopCodeCard(code, actions)
     Panel {
         Heading(R.string.vibration)
         Column(Modifier.selectableGroup()) {

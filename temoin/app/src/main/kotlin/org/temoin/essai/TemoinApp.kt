@@ -7,6 +7,7 @@ import org.temoin.essai.quick.Buzz
 import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Sending
+import org.temoin.essai.stop.StopCode
 import org.temoin.essai.take.Library
 import org.temoin.essai.take.TakeController
 import java.io.File
@@ -22,6 +23,8 @@ class TemoinApp : Application() {
     lateinit var quick: QuickButtons
         private set
     lateinit var buzz: Buzz
+        private set
+    lateinit var stopCode: StopCode
         private set
 
     /** Fenêtres de Témoin à l'écran. L'une s'ouvre avant que l'autre ne se ferme : on les compte. */
@@ -49,6 +52,7 @@ class TemoinApp : Application() {
         val app = "Témoin ${BuildConfig.VERSION_NAME}"
         val library = Library(prises, app, diagnostics, sending::computer, facts::fellSince)
         buzz = Buzz(this, diagnostics)
+        stopCode = StopCode(this, diagnostics)
         takes = TakeController(this, diagnostics, facts, library, sending, buzz)
         quick = QuickButtons(this, diagnostics)
     }
