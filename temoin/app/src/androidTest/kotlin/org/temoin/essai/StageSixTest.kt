@@ -101,7 +101,14 @@ class StageSixTest {
 
     private fun hold() {
         phone.tap(By.descStartsWith("Arrêter la vidéo"), 1_500)
+        phone.need(question) // l'empreinte d'abord, sans rien toucher de plus
+    }
+
+    /** « Taper mon code », sur la question d'Android : le clavier de Témoin était dessous. */
+    private fun toTheCode() {
+        phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_type)))
         phone.need(By.text(text(R.string.code_title)))
+        Thread.sleep(1_000)
     }
 
     private fun finished(how: String) {
@@ -123,7 +130,8 @@ class StageSixTest {
         phone.open()
         phone.tap(By.desc("Filmer"))
         hold()
-        phone.photo("4-code-demande")
+        phone.photo("4-empreinte-d-abord")
+        toTheCode()
         wrongCode()
         phone.photo("5-mauvais-code")
         phone.tap(By.text(text(R.string.code_finger)))
@@ -134,6 +142,11 @@ class StageSixTest {
         finished("mon empreinte")
         phone.tap(By.desc("Filmer"))
         hold()
+        finger(1)
+        finished("un appui long et mon empreinte, rien d'autre")
+        phone.tap(By.desc("Filmer"))
+        hold()
+        toTheCode()
         keys("4826")
         finished("le bon code")
     }
@@ -151,13 +164,12 @@ class StageSixTest {
         phone.unlock()
         phone.open()
         filmLocked()
+        toTheCode()
         wrongCode()
         keys("4826")
         finished("le bon code, verrouillé")
         assertTrue("toujours verrouillé", phone.guard.isKeyguardLocked)
         filmLocked()
-        phone.tap(By.text(text(R.string.code_finger)))
-        phone.need(question)
         phone.photo("6-empreinte-verrouille")
         finger(2)
         assertTrue("le doigt d'un autre", filming)
@@ -184,8 +196,6 @@ class StageSixTest {
         phone.open()
         phone.tap(By.desc("Filmer"))
         hold()
-        phone.tap(By.text(text(R.string.code_finger)))
-        phone.need(question)
         repeat(8) { if (phone.sees(question)) finger(2) } // un toucher se perd parfois
         phone.tell("lecteur-bloque")
         assertFalse("le lecteur est bloqué", phone.sees(question))
@@ -194,8 +204,7 @@ class StageSixTest {
             phonePad("1234")
             phone.tell("code-tape")
             assertTrue("le code du téléphone n'arrête rien", filming)
-            phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_cancel)))
-            Thread.sleep(1_500)
+            toTheCode()
         }
         assertFalse("aucun autre passage", phone.sees(By.clazz("android.widget.EditText")))
         keys("4826")

@@ -30,7 +30,10 @@ import java.time.Duration
 import java.util.concurrent.Executor
 
 /** Une question posée par Témoin à Android, à laquelle l'essai répond. */
-class Question(val ways: Int, val signal: CancellationSignal, val answer: BiometricPrompt.AuthenticationCallback)
+class Question(
+    val ways: Int, val no: CharSequence?, val signal: CancellationSignal,
+    val answer: BiometricPrompt.AuthenticationCallback,
+)
 
 private val questions = ArrayList<Question>()
 
@@ -41,7 +44,7 @@ class SilentPrompt {
     @Suppress("unused", "UNUSED_PARAMETER")
     @Implementation
     fun authenticate(signal: CancellationSignal, on: Executor, answer: BiometricPrompt.AuthenticationCallback) {
-        questions += Question(real.allowedAuthenticators, signal, answer)
+        questions += Question(real.allowedAuthenticators, real.negativeButtonText, signal, answer)
     }
 }
 
@@ -83,6 +86,14 @@ class OwnerTest {
 
     /** Choix de la personne : qui connaît le code du téléphone n'arrête pas la vidéo avec. */
     private fun neverThePhoneCode() = assertTrue(questions.all { it.ways == finger })
+
+    /** « Annuler » laisserait croire que seul le doigt arrête. */
+    @Test fun theWayToTheCodeIsWrittenOnTheQuestion() {
+        GlobalScope.async(Dispatchers.Main) { Owner(activity).proveByFinger("Arrêter", R.string.code_type) }
+        later()
+        assertEquals("Taper mon code", questions.single().no)
+        questions[0].error(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
+    }
 
     @Test fun badFingersNeverOpenAnythingElse() {
         val proof = ask()

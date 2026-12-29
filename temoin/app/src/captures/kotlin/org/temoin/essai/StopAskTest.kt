@@ -153,7 +153,6 @@ class StopAskTest {
             it.get().stopping.prove = prove
             app.impose(TakeState.Recording(0))
             hold()
-            finger()
         }
     }
 
@@ -169,15 +168,32 @@ class StopAskTest {
         assertFalse(filming)
     }
 
+    /** Demande de la personne après son essai du 29/12/2026 : l'empreinte d'abord, sans rien toucher de plus. */
+    @Test fun theFingerIsAskedFirst() {
+        var asked = 0
+        filmed { asked++; Proof.GIVEN }
+        assertEquals(1, asked)
+        assertFalse("un appui long et le doigt suffisent", filming)
+    }
+
+    /** Doigt refusé, « Taper mon code », lecteur bloqué ou absent : le clavier est là, rien d'autre à toucher. */
+    @Test fun aRefusedFingerLeavesTheCode() = codeAfter(Proof.REFUSED)
+    @Test fun aBlockedReaderLeavesTheCode() = codeAfter(Proof.NO_FINGER)
+    private fun codeAfter(answer: Proof) {
+        filmed { answer }
+        assertTrue("rien n'est arrêté", filming)
+        type("4826")
+        assertFalse(filming)
+    }
+
     @Test fun aNewLongPressAsksForTheFingerAgain() {
         var asked = 0
         filmed { if (asked++ == 0) awaitCancellation() else Proof.GIVEN }
         finger()
-        assertEquals("deux touchers, une seule question", 1, asked)
+        assertEquals("une seule question à la fois", 1, asked)
         see(R.string.code_back).performScrollTo().performClick()
         later()
         hold()
-        finger()
         assertFalse(filming)
     }
 
@@ -197,7 +213,7 @@ class StopAskTest {
         app.impose(TakeState.Done("a", storageFull = true))
         later()
         assertTrue("la question n'a plus d'objet", gone)
-        answer.complete(Proof.REFUSED)
+        answer.complete(Proof.NO_FINGER)
         later()
         assertNull(window.said?.text)
     }
@@ -207,7 +223,7 @@ class StopAskTest {
         val answer = CompletableDeferred<Proof>()
         val window = filmed { answer.await() }
         window.pause().stop()
-        answer.complete(Proof.REFUSED)
+        answer.complete(Proof.NO_FINGER)
         later()
         assertNull(window.get().said?.text)
     }
@@ -255,8 +271,6 @@ class StopAskTest {
         assertTrue("empreintes retirées après coup : le code reste", app.stopCode.exists.value)
         app.impose(TakeState.Recording(0))
         hold()
-        see(R.string.code_finger).performScrollTo().performClick()
-        later()
         assertTrue("rien n'est prouvé, rien ne s'arrête", filming)
         see(R.string.code_only).assertExists()
     }

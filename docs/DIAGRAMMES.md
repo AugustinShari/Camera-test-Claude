@@ -92,10 +92,11 @@ flowchart TB
     geste2 -->|appui court| continue["La prise continue"]
     geste2 -->|appui long| aCode{"Code d'arrêt<br/>créé ?"}
     aCode -->|non| fin["<b>La prise s'arrête</b>"]
-    aCode -->|oui| saisie{"Vous entrez<br/>le code"}
+    aCode -->|oui| doigt{"Votre empreinte<br/>digitale"}
+    doigt -->|reconnue| fin
+    doigt -->|pas lue, ou « Taper mon code »| saisie{"Vous entrez<br/>le code"}
     saisie -->|bon code| fin
     saisie -->|mauvais code| continue
-    saisie -->|à la place du code, ou s'il est oublié| doigt["Votre empreinte digitale"] --> fin
 
     fin -->|prêt à recommencer| accueil
     choix -->|retrouver| liste["<b>Mes vidéos</b>"]
@@ -123,7 +124,7 @@ flowchart TB
     classDef alerte fill:#ffd0d0,stroke:#b91c1c,color:#111827
 
     class accueil,prise,liste,reglages ecran
-    class premiere,relier,choix,reseau,geste2,aCode,saisie,abri question
+    class premiere,relier,choix,reseau,geste2,aCode,saisie,doigt,abri question
     class camera,droits,qr,essai,rapide,continue,fin,doigt,doigt2,perdue,lire,retirer,partager,r1,r2,r3,r4 action
     class debut,geste,regarder depart
     class vert bon

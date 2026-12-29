@@ -14,8 +14,6 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import androidx.lifecycle.withStarted
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,11 +48,11 @@ class QuickActivity : CameraWindow() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val asked = demand()
         super.onCreate(savedInstanceState)
-        lifecycleScope.launch { follow() }
+        lifecycleScope.launch { app.takes.state.collect { leaveIfIdle() } } // la prise finie, rendre l'écran verrouillé
         setContent {
             TemoinTheme { Alone(this) { Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) } }
         }
-        onBackPressedDispatcher.addCallback(this) { // fermée en pleine prise, elle ne vibrerait plus
+        onBackPressedDispatcher.addCallback(this) { // en pleine prise, elle reste dessous
             if (pending || app.takes.state.value.busy) moveTaskToBack(true) else finish()
         }
         if (savedInstanceState == null) begin(asked)
@@ -120,22 +118,6 @@ class QuickActivity : CameraWindow() {
     private fun askedAt(): Long {
         val now = SystemClock.elapsedRealtime()
         return Process.getStartElapsedRealtime().takeIf { now - it < 5_000 } ?: now
-    }
-
-    /** Vibre au départ ou à l'échec, puis rend l'écran verrouillé dès que plus personne ne regarde. */
-    private suspend fun follow() {
-        var before: TakeState? = null // ce qui s'est passé avant cette fenêtre ne vibre pas
-        app.takes.state.collectLatest { now ->
-            if (before != null && before !is TakeState.Recording && now is TakeState.Recording) buzz.started()
-            val lost = now is TakeState.Failed && !now.why.kept // gardée : ce n'est pas « rien n'est filmé »
-            if (before != null && before !is TakeState.Failed && lost) buzz.failed()
-            before = now
-            leaveIfIdle()
-            if (now is TakeState.Starting) {
-                delay(4_000) // la caméra se fait attendre, prise par une autre application : rien n'est encore filmé
-                buzz.failed()
-            }
-        }
     }
 
     override fun onStart() {

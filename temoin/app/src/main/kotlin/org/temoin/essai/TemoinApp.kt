@@ -1,6 +1,9 @@
 package org.temoin.essai
 
 import android.app.Application
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
 import org.temoin.essai.quick.Buzz
@@ -55,6 +58,7 @@ class TemoinApp : Application() {
         stopCode = StopCode(this, diagnostics)
         takes = TakeController(this, diagnostics, facts, library, sending, buzz)
         quick = QuickButtons(this, diagnostics)
+        MainScope().launch(Dispatchers.Main.immediate) { buzz.follow(takes.state) } // aussi longtemps que Témoin vit
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

@@ -20,9 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -33,18 +31,13 @@ import androidx.compose.ui.unit.dp
 
 private const val HOLD_NS = 800_000_000L
 
-/**
- * S'arrête en gardant le doigt appuyé : l'anneau se remplit. Un appui trop court n'arrête rien et le dit.
- * [tick] : l'arrêt se sent.
- */
+/** S'arrête en gardant le doigt appuyé : l'anneau se remplit. Un appui trop court n'arrête rien et le dit. */
 @Composable
 fun StopButton(
-    description: String, onShort: () -> Unit, onStop: () -> Unit, tick: Boolean, modifier: Modifier = Modifier,
+    description: String, onShort: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val short by rememberUpdatedState(onShort)
     val stop by rememberUpdatedState(onStop)
-    val vibrate by rememberUpdatedState(tick)
-    val haptic = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
     var filled by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(pressed) {
@@ -53,7 +46,6 @@ fun StopButton(
         // Compté en vrai temps : chez qui a coupé les animations, elle serait instantanée et un appui court arrêterait.
         val began = withFrameNanos { it }
         while (filled < 1f) filled = withFrameNanos { ((it - began).toFloat() / HOLD_NS).coerceAtMost(1f) }
-        if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         stop()
     }
     Canvas(

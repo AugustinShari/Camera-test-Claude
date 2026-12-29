@@ -56,7 +56,7 @@ import org.temoin.essai.R
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.TakeState
 
-/** Ce que l'écran Filmer peut demander. [tick] : l'appui long qui arrête se sent sous le doigt. */
+/** Ce que l'écran Filmer peut demander. */
 class FilmActions(
     val choose: (Facing) -> Unit = {},
     val start: () -> Unit = {},
@@ -64,7 +64,6 @@ class FilmActions(
     val seen: () -> Unit = {},
     val videos: () -> Unit = {},
     val settings: () -> Unit = {},
-    val tick: Boolean = true,
 )
 
 /** Filmer, et savoir si c'est sauvé. [image] : l'aperçu de la caméra. */
@@ -197,7 +196,7 @@ private fun Controls(state: TakeState, lying: Boolean, actions: FilmActions, onS
             if (lying) Modifier.fillMaxHeight() else Modifier.fillMaxWidth(),
             Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
         ) {
-            StopButton(stringResource(R.string.stop), onShort, actions.stop, actions.tick)
+            StopButton(stringResource(R.string.stop), onShort, actions.stop)
             Text(stringResource(R.string.stop_hint), Modifier.widthIn(max = if (lying) 132.dp else 380.dp),
                 fontSize = 16.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, lineHeight = 20.sp)
         }

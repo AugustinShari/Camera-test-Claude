@@ -6,17 +6,21 @@ import android.os.Build
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import org.temoin.contrat.Journal
+import org.temoin.essai.take.TakeState
 
 /** Quand vibrer (décision D22) : toujours, seulement si rien n'est filmé, ou jamais. */
 enum class Vibration { ALWAYS, FAILURE, NEVER }
 
 /**
- * Dit sans écran si la vidéo est partie : court, la première image est enregistrée ; long, la
- * caméra ne filme pas, ou ne filme plus (téléphone plein). La personne peut le faire taire, pour rester discrète.
+ * Dit sans écran ce que devient la vidéo, d'où qu'elle soit lancée : court, la première image est enregistrée, ou la
+ * personne vient d'arrêter ; long, la caméra ne filme pas, ou ne filme plus (téléphone plein). La personne peut le
+ * faire taire, pour rester discrète.
  */
 class Buzz(context: Context, private val journal: Journal) {
     private val vibrator = context.getSystemService(Vibrator::class.java)
@@ -33,7 +37,23 @@ class Buzz(context: Context, private val journal: Journal) {
     }
 
     fun started() = play("courte", 150, wanted = state.value == Vibration.ALWAYS)
+    fun stopped() = play("courte, arrêt", 150, wanted = state.value == Vibration.ALWAYS)
     fun failed() = play("longue", 900, wanted = state.value != Vibration.NEVER)
+
+    /** Vibre au départ ou à l'échec de chaque prise. */
+    suspend fun follow(takes: StateFlow<TakeState>) {
+        var before = takes.value
+        takes.collectLatest { now ->
+            if (before !is TakeState.Recording && now is TakeState.Recording) started()
+            val lost = now is TakeState.Failed && !now.why.kept // gardée : ce n'est pas « rien n'est filmé »
+            if (before !is TakeState.Failed && lost) failed()
+            before = now
+            if (now is TakeState.Starting) {
+                delay(4_000) // la caméra se fait attendre, prise par une autre application : rien n'est encore filmé
+                failed()
+            }
+        }
+    }
 
     /** Comme une alarme : une vibration de confort serait tue par le mode silencieux ou par un réglage. */
     private fun play(name: String, ms: Long, wanted: Boolean) {

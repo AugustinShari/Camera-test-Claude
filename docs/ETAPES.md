@@ -174,6 +174,14 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 *(F12, S6)*
 **Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, six mauvais doigts : si le téléphone demande son propre code, le donner ; la vidéo doit continuer.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
+
+**Essai réel n° 1, le 29/12/2026, Galaxy S25 Ultra** (« étape 6, essai 1 ») : « tout a l'air de fonctionner », diagnostic lu. Pas encore validé : deux changements demandés
+- Huit prises, toutes entières. Arrêts : six par l'empreinte, deux par le bon code, dont un de chaque **téléphone verrouillé**. Cinq mauvais codes n'arrêtent rien et font attendre 30 s ; l'empreinte arrête pendant l'attente. Cinq mauvais doigts : Samsung bloque le lecteur (erreur 7) sans demander le code du téléphone, la vidéo continue, le bon code arrête.
+- Volet rapide : quatre départs de plus, dont deux verrouillés, première image en 0,6 à 0,7 s. Touche latérale : fonctionne d'après la personne ; pas réessayée, et jamais vue dans un diagnostic.
+- Envois plus lents que d'habitude, par le Wi-Fi de la maison, sans aucun échec : 3 à 16 s par morceau, au lieu de 0,2 s le matin. L'ordinateur téléchargeait autre chose au même moment.
+- **Demandé :** l'empreinte d'abord, le code ensuite (D23) ; vibrer aussi pour une prise lancée dans Témoin (D22). Livré dans « étape 6, essai 2 ».
+
+**Essai n° 2 :** appui long, puis le doigt, sans rien toucher d'autre ; une fois avec « Taper mon code ». Sur « Toujours », sentir le départ et l'arrêt d'une vidéo lancée dans Témoin ; sur « Jamais », ne rien sentir.
 **À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
 ### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul »

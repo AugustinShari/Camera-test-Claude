@@ -2,21 +2,16 @@ package org.temoin.essai
 
 import android.Manifest
 import android.app.KeyguardManager
+import android.content.Intent
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Looper
 import android.os.Vibrator
 import androidx.activity.ComponentActivity
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.hapticfeedback.HapticFeedback
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,8 +33,6 @@ import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.TakeState
-import org.temoin.essai.ui.FilmActions
-import org.temoin.essai.ui.FilmScreen
 import org.temoin.essai.ui.SettingsActions
 import org.temoin.essai.ui.SettingsScreen
 import org.temoin.essai.ui.TemoinTheme
@@ -104,30 +97,83 @@ class VibrationTest {
         assertEquals(Vibration.FAILURE, Buzz(app, app.diagnostics).state.value)
     }
 
-    /** L'appui long qui arrête vibrait aussi, par un autre chemin. */
-    @Test fun stoppingIsSilentToo() = assertEquals(0, ticksWhenStopping(tick = false))
-    @Test fun stoppingIsFeltOtherwise() = assertEquals(1, ticksWhenStopping(tick = true))
+    /**
+     * Les deux premières vibrations de la prise, d'après le diagnostic. La caméra imitée ne donne aucun morceau : une
+     * fois arrêtée, la vidéo est vide, et une longue de plus le dit à raison.
+     */
+    private fun vibrations(): List<String> {
+        app.diagnostics.flush()
+        return checkNotNull(app.filesDir.resolve("diagnostics").listFiles()).flatMap { it.readLines() }
+            .filter { "| vibration |" in it && "choisi" !in it }.map { it.substringAfter("| vibration | ") }.take(2)
+    }
 
-    private fun ticksWhenStopping(tick: Boolean): Int {
-        var ticks = 0
-        var stopped = false
-        val hand = object : HapticFeedback {
-            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { ticks++ }
-        }
-        rule.mainClock.autoAdvance = false
-        rule.setContent {
-            CompositionLocalProvider(LocalHapticFeedback provides hand) {
-                TemoinTheme {
-                    val actions = FilmActions(stop = { stopped = true }, tick = tick)
-                    FilmScreen(TakeState.Recording(0), Shelter(null), Facing.BACK, Facing.entries, actions) {}
-                }
-            }
-        }
-        rule.mainClock.advanceTimeBy(500)
-        rule.onNodeWithContentDescription(app.getString(R.string.stop)).performTouchInput { down(center) }
-        rule.mainClock.advanceTimeBy(1_500)
-        assertTrue("l'appui long arrête", stopped)
-        return ticks
+    private fun filmInTemoin() {
+        Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup()
+            .also { window = it.get(); later(500) }
+        app.takes.ask(checkNotNull(app.takes.camera(Facing.BACK)), 0)
+        later(500)
+    }
+    private lateinit var window: MainActivity
+
+    /** « Toujours » ne vibrait que par le bouton rapide (essai de la personne, 29/12/2026). */
+    @Test fun filmingFromTemoinIsFeltToo() {
+        filmInTemoin()
+        assertEquals("rien n'est encore filmé", emptyList<String>(), vibrations())
+        app.impose(TakeState.Recording(0))
+        later(500)
+        assertEquals(listOf("courte"), vibrations())
+        assertEquals(150, felt)
+        window.stopping.held()
+        later(500)
+        assertEquals("l'arrêt se sent", listOf("courte", "courte, arrêt"), vibrations())
+    }
+
+    @Test fun aSilentCameraIsFeltInTemoinToo() {
+        app.buzz.choose(Vibration.FAILURE)
+        filmInTemoin()
+        later(5_000)
+        assertEquals(900, felt)
+    }
+
+    @Test fun theQuickButtonIsFeltOnlyOnce() {
+        touchTheQuickButton()
+        app.impose(TakeState.Recording(0))
+        later(500)
+        assertEquals(listOf("courte"), vibrations())
+    }
+
+    /** Une vibration courte veut dire « ça filme » ou « c'est arrêté », jamais « le code est demandé ». */
+    @Test fun askingForTheCodeIsNotStopping() {
+        app.stopCode.create("4826")
+        filmInTemoin()
+        app.impose(TakeState.Recording(0))
+        window.stopping.prove = { Proof.REFUSED }
+        window.stopping.held()
+        later(500)
+        assertEquals("la vidéo continue", listOf("courte"), vibrations())
+        window.stopping.prove = { Proof.GIVEN }
+        window.stopping.held()
+        later(500)
+        assertEquals(listOf("courte", "courte, arrêt"), vibrations())
+    }
+
+    /** Arrêtée faute de place : la longue, et pas la courte par-dessus. */
+    @Test fun aFullPhoneIsNotAStopOfThePerson() {
+        filmInTemoin()
+        app.impose(TakeState.Recording(0))
+        later(500)
+        app.takes.onProblem(Problem.STORAGE_FULL)
+        later(500)
+        assertEquals(listOf("courte", "longue"), vibrations())
+    }
+
+    @Test fun neverIsSilentInTemoinToo() {
+        app.buzz.choose(Vibration.NEVER)
+        filmInTemoin()
+        app.impose(TakeState.Recording(0))
+        window.stopping.held()
+        later(500)
+        assertEquals(0, felt)
     }
 
     @Test fun itIsChosenInSettings() {

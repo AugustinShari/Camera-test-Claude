@@ -27,8 +27,9 @@ class Owner(private val activity: Activity) {
     /**
      * L'empreinte et rien d'autre (décision D23) : un proche peut connaître le code du téléphone. Lecteur bloqué par de
      * mauvais doigts, Android 17 demande de lui-même ce code, mais seulement pour débloquer : il veut ensuite le doigt.
+     * [instead] : le bouton de qui ne donne pas son doigt.
      */
-    suspend fun proveByFinger(title: String): Proof {
+    suspend fun proveByFinger(title: String, instead: Int = R.string.code_cancel): Proof {
         val finger = Authenticators.BIOMETRIC_STRONG
         val manager = activity.getSystemService(BiometricManager::class.java)
         val usable = manager.canAuthenticate(finger)
@@ -36,7 +37,7 @@ class Owner(private val activity: Activity) {
             note("ne peut pas servir, réponse $usable d'Android")
             return Proof.NO_FINGER
         }
-        val answer = ask(title, finger)
+        val answer = ask(title, finger, instead)
         return if (answer == GIVEN) Proof.GIVEN else if (fingerUnusable(answer)) Proof.NO_FINGER else Proof.REFUSED
     }
 
@@ -45,7 +46,7 @@ class Owner(private val activity: Activity) {
     private fun secure() = activity.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
     /** [GIVEN], ou l'erreur dite par Android. */
-    private suspend fun ask(title: String, ways: Int): Int =
+    private suspend fun ask(title: String, ways: Int, instead: Int = R.string.code_cancel): Int =
         suspendCancellableCoroutine { waiting ->
             val signal = CancellationSignal()
             waiting.invokeOnCancellation { signal.cancel() }
@@ -68,7 +69,7 @@ class Owner(private val activity: Activity) {
             }
             val question = BiometricPrompt.Builder(activity).setTitle(title).setAllowedAuthenticators(ways)
             if (ways and Authenticators.DEVICE_CREDENTIAL == 0) { // Android exige alors un bouton pour renoncer
-                val no = activity.getString(R.string.code_cancel)
+                val no = activity.getString(instead)
                 question.setNegativeButton(no, activity.mainExecutor) { _, _ ->
                     answer.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, no)
                 }

@@ -11,13 +11,12 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Étape 6 en cours : « Mon code protège l'arrêt »** (F12, S6).
 - En ligne depuis le 29/12/2026, 13:23 UTC : « étape 6, essai 1 » (`versionCode` 10), compilée depuis `fc7017f`, et ordinateur Windows 1.5.1, inchangé. Version, clé et attestation relues sur le fichier déposé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- **Dans « étape 6, essai 1 » :** le code d'arrêt (D23) et le choix de la vibration (D22). Jamais essayés sur un vrai téléphone.
+- Essai réel n° 1 de l'étape 6, le 29/12/2026 : bon, deux changements demandés (voir `ETAPES.md`). **« étape 6, essai 2 »** (`versionCode` 11) les contient : empreinte demandée d'abord (D23), vibration pour toute prise (D22).
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. **Attendre l'essai de la personne et son diagnostic**, puis le lire avec `LIRE-UN-DIAGNOSTIC.md` (« Étape 6 »). L'étape n'est finie que lorsqu'elle écrit « validé ».
-2. Essais sur téléphones virtuels (`4f67f34`, même code) : tout bon sur Android 11 ; sur Android 17, sauf la caméra avant virtuelle figée (défaut connu).
-3. Son essai devra aussi dire : les trois choix de vibration ; la **touche latérale**, téléphone verrouillé (aucune ligne « icône ouverte par » le 29/12/2026) ; quatre autres départs verrouillés par le volet rapide ; six mauvais doigts, puis le code du téléphone s'il est demandé : la vidéo doit continuer (Samsung peut se comporter autrement qu'Android 17 virtuel). Si la touche latérale ne filme pas : retirer ce bouton de l'écran « Bouton rapide ».
+1. Lire l'essai long de « étape 6, essai 2 » sur téléphones virtuels, puis **demander l'accord** de la mettre en ligne. Rien n'est accordé pour l'instant.
+2. Son essai n° 2 (`ETAPES.md`), puis son diagnostic. L'étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
@@ -42,10 +41,10 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Rien. Le 29/12/2026 : **accord donné** pour mettre en ligne « étape 6, essai 1 », après avoir retiré le code du téléphone comme secours (fait). Signature validée par elle sur GitHub le 29/12/2026.
+Rien.
 
 ## Travail non terminé
-Aucun dans le code. L'étape 6 attend l'essai de la personne.
+Aucun dans le code.
 
 ## Message pour ouvrir une nouvelle session
 ```
