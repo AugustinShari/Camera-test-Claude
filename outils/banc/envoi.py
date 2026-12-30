@@ -157,7 +157,8 @@ def prevenir(effacer):
     adb('shell', 'input keyevent HOME'); time.sleep(4); debut = time.time()
     # Bouton rapide posé par l'essai du premier lancement : le volet d'Android tient Témoin un moment, et le rouvre s'il est tué entre-temps.
     while time.time() < debut + 90 and bouton_tenu(): time.sleep(1)
-    constat(f"batterie : le volet d'Android ne tient plus Témoin ouvert pour son bouton rapide, {time.time() - debut:.0f} s après", not bouton_tenu())
+    if not constat(f"batterie : le volet d'Android ne tient plus Témoin ouvert pour son bouton rapide, {time.time() - debut:.0f} s après", not bouton_tenu()):
+        print('\n'.join('      ' + l.strip()[:200] for l in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False).splitlines()[:40]))
     adb('shell', f'am kill {APP}'); time.sleep(3)
     ouvert, prevus, avis = adb('shell', 'pidof', APP, ok=False), reveils(), avis_affiche()
     if not constat(f'Témoin est fermé, aucun réveil prévu, aucune notification {[bool(ouvert), prevus, avis]}', not ouvert and not prevus and not avis): demarrages(6)
