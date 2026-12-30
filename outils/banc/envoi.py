@@ -138,6 +138,11 @@ def arrivee(nom, prise, minimum, coupee=False):
 
 
 def avis_affiche(): return 'plus sur votre ordinateur' in adb('shell', 'dumpsys notification --noredact', ok=False)
+def demarrages(n):
+    """Qui a ouvert Témoin ? Android l'écrit à chaque démarrage : une fenêtre, un avis, un réveil, ou un service relancé."""
+    for l in re.findall(rf'.*(?:Start proc \d+:{re.escape(APP)}/|Scheduling restart of.*{re.escape(APP)}|Killing \d+:{re.escape(APP)}/).*', lire(f'{R}/logcat.txt'))[-n:]: print('      ' + l[:260], flush=True)
+
+
 def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
 
 
@@ -147,7 +152,8 @@ def prevenir(effacer):
     while time.time() < fin and '"url"' not in lire(f'{PC}/reglages/avis.json'): time.sleep(0.5)
     if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
     adb('shell', 'input keyevent HOME'); time.sleep(4); adb('shell', f'am kill {APP}'); time.sleep(2)
-    constat('Témoin est fermé, aucun réveil prévu, aucune notification', not adb('shell', 'pidof', APP, ok=False) and not reveils() and not avis_affiche())
+    ouvert, prevus, avis = adb('shell', 'pidof', APP, ok=False), reveils(), avis_affiche()
+    if not constat(f'Témoin est fermé, aucun réveil prévu, aucune notification {[bool(ouvert), prevus, avis]}', not ouvert and not prevus and not avis): demarrages(6)
     efface = time.time(); effacer(); parti = lambda: 'Téléphone prévenu' in lire(f'{R}/ordinateur.log')
     while time.time() < efface + 60 and not parti(): time.sleep(0.1)
     envoi = time.time()
