@@ -132,17 +132,24 @@ class PhoneRobot(val name: String) {
         device.executeShellCommand("wm dismiss-keyguard")
     }
 
+    /** Touche l'icône de Témoin, rien de plus. */
+    fun launch() {
+        Configurator.getInstance().setWaitForIdleTimeout(0) // le compteur bouge : l'écran n'est jamais immobile
+        wake()
+        val context = tools.targetContext
+        val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    }
+
     /** Ouvre l'application, autorisations données. Sans le micro, Android le redemande : la réponse est non. */
     fun open(microphone: Boolean = true) {
-        Configurator.getInstance().setWaitForIdleTimeout(0) // le compteur bouge : l'écran n'est jamais immobile
         val context = tools.targetContext
         listOfNotNull(
             Manifest.permission.CAMERA, if (microphone) Manifest.permission.RECORD_AUDIO else null,
             if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null,
         ).forEach { tools.uiAutomation.grantRuntimePermission(context.packageName, it) }
-        wake()
-        val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-        context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        tools.runOnMainSync { app.first.finish() } // les quatre pages ont leur propre essai : StageSevenTest
+        launch()
         if (!microphone) {
             val no = need(By.res(Pattern.compile(".*:id/permission_deny.*button")))
             photo("0-question")

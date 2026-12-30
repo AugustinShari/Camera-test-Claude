@@ -34,6 +34,16 @@ Le code n'y est jamais écrit, ni sa longueur.
 | `empreinte \| code du téléphone donné à la place du doigt` | absent | cet Android accepte le code là où seul le doigt est demandé ; Témoin l'a refusé |
 | `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 
+## Étape 7 : le premier lancement
+| Chercher | Bon | Sinon |
+|---|---|---|
+| `premier lancement \| page N` | l'heure de chaque page : l'endroit où un proche reste bloqué | un long arrêt sur une page : sa phrase n'est pas claire |
+| `vidéo d'essai : Filmed(…)` | filmée ; son arrivée se lit aux lignes `envoi` de cette prise | `Failed(…)` : la raison est dedans |
+| `fin de la vidéo d'essai` | arrêtée seule après 5 s | absent : arrêtée à la main avant |
+| `premier lancement \| terminé`, puis plus jamais de `page` | montré une seule fois | des pages chez qui l'utilisait déjà : D24 est rompue |
+| `la vidéo d'essai devient une vraie prise` | bouton rapide touché pendant l'essai | |
+| `premier lancement \| revu` | rouvert depuis l'aide | |
+
 ## Touche latérale et icône « Filmer »
 La ligne dit qui a ouvert l'icône : `icône ouverte par X`.
 - **X = une application du système Samsung ou Android, et `FILM`** : bon.

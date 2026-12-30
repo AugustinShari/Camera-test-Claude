@@ -35,6 +35,7 @@ import org.temoin.essai.R
 object Colors {
     val Back = Color(0xFF0E1013)
     val Panel = Color(0xFF1B1F25)
+    val Tile = Color(0xFF343A44)
     val Line = Color(0xFF6B7380)
     val Text = Color(0xFFF4F5F7)
     val Dark = Color(0xFF14171B)

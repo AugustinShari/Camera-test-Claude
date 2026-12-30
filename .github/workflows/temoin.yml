@@ -13,9 +13,9 @@ on:
         type: boolean
         default: false
       seul:
-        description: "Un seul essai, dix minutes : la copie légère sans la caméra (piece), le départ en un geste (rapide), le code d'arrêt (code), ou l'envoi à l'ordinateur (envoi, plus long)"
+        description: "Un seul essai, dix minutes : la copie légère sans la caméra (piece), le premier lancement (premier), le départ en un geste (rapide), le code d'arrêt (code), ou l'envoi à l'ordinateur (envoi, plus long)"
         type: choice
-        options: ['', piece, rapide, code, envoi]
+        options: ['', piece, premier, rapide, code, envoi]
         default: ''
 
 concurrency:
@@ -39,7 +39,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - run: ./gradlew --no-daemon -Pcaptures :temoin:app:testDebugUnitTest --tests '*QuickActivityTest*' --tests '*SecurityTest*' --tests '*StillTrueTest*' --tests '*Vibration*' --tests '*Stop*' --tests '*OwnerTest*'
+      - run: ./gradlew --no-daemon -Pcaptures :temoin:app:testDebugUnitTest --tests '*QuickActivityTest*' --tests '*SecurityTest*' --tests '*StillTrueTest*' --tests '*Vibration*' --tests '*Stop*' --tests '*OwnerTest*' --tests '*FirstRun*'
 
   telephone:
     strategy:

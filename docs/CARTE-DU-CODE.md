@@ -17,8 +17,9 @@ fin de prise : Library.finish → OneVideo → TakeVideo → une seule vidéo su
 | Vidéos, états « à l'abri », place, suppression, reprise après coupure | `app/take/Library.kt`, `OneVideo.kt` (place, plantages), `Later.kt` (réveils) |
 | Départ en un geste (étape 5) | `app/quick/` : `QuickTile` (volet), `QuickActivity` (fenêtre sur écran verrouillé), `Opening` (qui a le droit de filmer), `QuickButtons` (icône), `Buzz` (vibration et son choix, D22) ; écran `ui/QuickScreen.kt` |
 | Code d'arrêt (étape 6, D23) | `app/stop/` : `StopCode` (trace brouillée, attente qui grandit), `StopAsk` (la demande, liée à une seule prise), `FingerErrors` (quand le lecteur ne peut pas servir ; le code du téléphone ne remplace jamais le doigt) ; écran `ui/CodeScreen.kt` |
+| Premier lancement (étape 7, D24) | `app/first/FirstRun.kt` (ordre des pages, vidéo d'essai, à montrer ou non) ; écrans `ui/Welcome.kt`, `ui/WelcomePage.kt` (mise en page), `ui/HelpScreen.kt` |
 | Fenêtres, autorisations, messages, empreinte | `app/CameraWindow.kt` (commun), `MainActivity.kt`, `Owner.kt` |
-| Écrans et phrases | `app/ui/` : `TemoinScreens` (lequel montrer), `Phrases` (une seule phrase d'état), `FilmScreen`, `VideosScreen`, `SettingsScreen` ; textes dans `strings.xml` |
+| Écrans et phrases | `app/ui/` : `TemoinScreens` (lequel montrer), `Phrases` (une seule phrase d'état), `FilmScreen`, `VideosScreen`, `When` (dates et durées), `SettingsScreen` ; textes dans `strings.xml` |
 | Caméra | `capture/CameraLink.kt` (ouverture, panne), `Recorder.kt` (enchaînement), `VideoEncoder.kt`, `Sound.kt` |
 | Copie légère | `capture/LightCopy.kt`, `SmallImage.kt`, `GlCopy.kt` (tirée de la vidéo encodée, jamais de la caméra) |
 | Découpe et vidéo unique | `media/SegmentMuxer.kt`, `TakeVideo.kt` ; `core/Mp4Join.kt`, partagé avec l'ordinateur |
@@ -52,6 +53,7 @@ fin de prise : Library.finish → OneVideo → TakeVideo → une seule vidéo su
 - Seul Android, ou l'application système qu'il nomme, fait filmer l'icône (S5). Prise lancée dans Témoin : pas d'arrêt téléphone verrouillé (S2).
 - Code d'arrêt : l'échec est écrit avant de regarder le code, sinon tuer Témoin rendrait les essais. Un clavier ouvert pour une prise n'arrête jamais la suivante. Ni le code ni sa longueur au journal.
 - Relier, retirer, supprimer : empreinte ou code, toujours. Rien d'affiché par Android (Toast) sur l'écran Filmer.
+- Le premier lancement n'est jamais montré à qui a déjà filmé ou relié. La vidéo d'essai n'arrête que sa propre prise : sinon, elle arrêterait sans le code.
 - Une erreur ignorée va au journal ; `OutOfMemoryError` n'est pas une `Exception`.
 
 ## Vérifier, du plus court au plus long
@@ -74,8 +76,8 @@ Un envoi sur `main` sans `[skip ci]` dans le message lance les deux tâches et a
 | Assemblage ordinaire, corbeille | `AssemblerTest`, `TrashTest`, `DesktopTest` |
 | Coupures, dossiers disparus, ordinateur changé | `temoin/envoi` : `DisappearedTest`, `BadNetworkTest`, `MovedOrSlowTest`, `LightCopyTest` (`Bench` = vrai ordinateur, `Pipe` = réseau que l'on coupe) |
 | Vidéo unique, place, morceaux | `OneVideoTest` |
-| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `OwnerTest`, `SecurityTest`, `StillTrueTest` ; `app.impose(état)` remplace la caméra |
-| Vrai système Android | `temoin/app/src/androidTest` : `StageOneTest`, `StageTwoTest`, `StageFiveTest`, `StageSixTest`, conduits par `outils/banc/temoin.py` et `envoi.py` |
+| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `OwnerTest`, `SecurityTest`, `StillTrueTest`, `FirstRunTest` ; `app.impose(état)` remplace la caméra, `app.known()` passe le premier lancement |
+| Vrai système Android | `temoin/app/src/androidTest` : `StageOneTest`, `StageTwoTest`, `StageFiveTest`, `StageSixTest`, `StageSevenTest`, conduits par `outils/banc/temoin.py` et `envoi.py` |
 
 Écrire l'essai d'abord, le voir échouer pour la bonne raison, puis corriger.
 

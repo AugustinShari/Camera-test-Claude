@@ -28,10 +28,12 @@ class QuickTile : TileService() {
         }
     }
 
-    /** Éteinte, comme un bouton : « Filmer » n'est pas un réglage que l'on laisserait allumé. */
+    /**
+     * Éteinte, comme un bouton : « Filmer » n'est pas un réglage que l'on laisserait allumé. Toujours répondre, même
+     * sans rien de nouveau : le volet attend cette réponse, et tient Témoin ouvert tant qu'elle n'est pas venue.
+     */
     override fun onStartListening() {
         val tile = qsTile ?: return
-        if (tile.state == Tile.STATE_INACTIVE) return
         tile.state = Tile.STATE_INACTIVE
         tile.updateTile()
     }

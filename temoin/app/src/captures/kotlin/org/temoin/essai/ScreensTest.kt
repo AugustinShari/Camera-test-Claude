@@ -5,12 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.temoin.capture.Facing
 import org.temoin.capture.Problem
 import org.temoin.envoi.Link
+import org.temoin.essai.first.Trial
 import org.temoin.essai.quick.Quick
 import org.temoin.essai.quick.Vibration
 import org.temoin.essai.send.Mobile
@@ -33,12 +37,17 @@ import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Unfinished
 import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
+import org.temoin.essai.ui.ComputerOffers
+import org.temoin.essai.ui.ComputerPage
 import org.temoin.essai.ui.DeleteScreen
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
+import org.temoin.essai.ui.HelpScreen
 import org.temoin.essai.ui.NewCodeScreen
 import org.temoin.essai.ui.PermissionScreen
+import org.temoin.essai.ui.PermissionsPage
+import org.temoin.essai.ui.QuickPage
 import org.temoin.essai.ui.ScanScreen
 import org.temoin.essai.ui.Seen
 import org.temoin.essai.ui.SettingsActions
@@ -49,6 +58,7 @@ import org.temoin.essai.ui.SettingsScreen
 import org.temoin.essai.ui.StopCodeScreen
 import org.temoin.essai.ui.StrangerScreen
 import org.temoin.essai.ui.TemoinTheme
+import org.temoin.essai.ui.TrialPage
 import org.temoin.essai.ui.VideoActions
 import org.temoin.essai.ui.VideosScreen
 import java.io.File
@@ -99,9 +109,9 @@ class ScreensTest(private val sense: String, private val size: String) {
             Video("d", at.minusHours(1), File("d"), 42_000, Whereabouts.LIGHT),
             Video("b", at.minusHours(3), File("b"), 42_000, Whereabouts.WAITING),
             Video("a", at.minusHours(30), File("a"), 3_700_000),
-            Video("e", at.minusHours(40), File("e"), 9_000_000, unfinished = Unfinished.ROOM),
+            Video("e", at.minusMonths(13), File("e"), 9_000_000, unfinished = Unfinished.ROOM),
         )
-        VideosScreen(videos, true, VideoActions())
+        VideosScreen(videos, true, VideoActions(), at.toLocalDate())
     }
     private fun settings(name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false) = show(name) {
         SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
@@ -152,6 +162,49 @@ class ScreensTest(private val sense: String, private val size: String) {
     }
     @Test fun permission() = show("11-autorisation") { PermissionScreen(false, {}, {}) }
     @Test fun permissionRefused() = show("12-autorisation-refusee") { PermissionScreen(true, {}, {}) }
+
+    @Test fun help() = show("18-aide") { HelpScreen({}, {}, {}) }
+    @Test fun welcomePermissions() = show("19-page-1") { PermissionsPage(false, false, {}, {}) }
+    @Test fun welcomeRefused() = show("19-page-1-refusee") { PermissionsPage(true, false, {}, {}) }
+    private fun computer(name: String, link: Link?) =
+        show("19-page-2-$name") { ComputerPage(Shelter(link), false, ComputerOffers()) }
+    @Test fun welcomeComputer() = computer("sans", null)
+    @Test fun welcomeAsking() = computer("appel", Link.UNKNOWN)
+    @Test fun welcomeLinked() = computer("reliee", Link.GOOD)
+    @Test fun welcomeSilent() = computer("muette", Link.SILENT)
+    private fun trial(name: String, trial: Trial, shelter: Shelter = Shelter(Link.GOOD)) =
+        show("19-page-3-$name") { TrialPage(trial, TakeState.Ready, shelter, {}, {}, {}) }
+    @Test fun trialFirst() = trial("avant", Trial.None)
+    @Test fun trialSending() = trial("envoi", Trial.Filmed("a"))
+    @Test fun trialArrived() = trial("arrivee", Trial.Filmed("a"), Shelter(Link.GOOD, arrived = setOf("a")))
+    @Test fun trialLight() =
+        trial("legere", Trial.Filmed("a"), Shelter(Link.GOOD, waitsWifi = true, light = setOf("a")))
+    @Test fun trialWaiting() = trial("attend", Trial.Filmed("a"), Shelter(Link.SILENT))
+    @Test fun trialFailed() = trial("ratee", Trial.Failed(Failure.CAMERA))
+    @Test fun trialRefused() = trial("refusee", Trial.Filmed("a"), Shelter(Link.PASSWORD))
+    @Test fun welcomeAgain() = show("19-page-1-revue") { PermissionsPage(false, true, {}, {}) }
+    @Test fun welcomePassword() = computer("refus", Link.PASSWORD)
+    @Test fun trialFilming() = show("20-essai-en-cours") {
+        FilmScreen(TakeState.Recording(0), Shelter(Link.GOOD), Facing.BACK, Facing.entries, FilmActions(), true) {}
+    }
+
+    /** Écriture d'Android au plus grand : la consigne pour arrêter et les boutons restent entiers. */
+    private fun big(name: String, content: @Composable () -> Unit) = show("21-grand-$name") {
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(d.density, 2f), content = content)
+    }
+    private fun bigFilm(name: String, state: TakeState) = big(name) {
+        FilmScreen(state, Shelter(Link.GOOD), Facing.BACK, Facing.entries, FilmActions()) {}
+    }
+    @Test fun bigReady() = bigFilm("pret", TakeState.Ready)
+    @Test fun bigFilming() = bigFilm("filme", TakeState.Recording(0))
+    @Test fun bigComputer() = big("page-2") { ComputerPage(Shelter(null), false, ComputerOffers()) }
+    @Test fun bigSilent() =
+        big("page-3") { TrialPage(Trial.Filmed("a"), TakeState.Ready, Shelter(Link.SILENT), {}, {}, {}) }
+
+    @Test fun welcomeQuick() = show("19-page-4") { QuickPage(false, {}, {}) }
+    @Test fun welcomeQuickThere() = show("19-page-4-pose") { QuickPage(true, {}, {}) }
+    @Test fun welcomeQuickByHand() = show("19-page-4-a-la-main") { QuickPage(false, null, {}) }
 
     companion object {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")

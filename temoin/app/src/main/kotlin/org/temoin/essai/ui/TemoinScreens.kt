@@ -22,25 +22,37 @@ import org.temoin.capture.Problem
 import org.temoin.essai.BuildConfig
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.MainActivity
+import org.temoin.essai.first.Page
+import org.temoin.essai.first.Trial
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 
-enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC }
+enum class Place { FILM, VIDEOS, SETTINGS, SCAN, MOBILE, QUICK, DIAGNOSTIC, HELP, WELCOME }
 
 /** Quel écran montrer. */
 @Composable
 fun TemoinScreens(window: MainActivity) {
-    var place by rememberSaveable { mutableStateOf(Place.FILM) }
+    val first = window.app.first
+    var place by rememberSaveable { mutableStateOf(if (first.needed) Place.WELCOME else Place.FILM) }
+    val page by first.page.collectAsStateWithLifecycle()
+    LaunchedEffect(page) { if (page == null && place == Place.WELCOME) place = Place.FILM }
     var playing by remember { mutableStateOf<Video?>(null) }
     fun back() {
         if (playing != null) playing = null
-        else place = if (place in listOf(Place.VIDEOS, Place.SETTINGS)) Place.FILM else Place.SETTINGS
+        else place = when (place) {
+            Place.VIDEOS, Place.SETTINGS -> Place.FILM
+            Place.SCAN -> if (page != null) Place.WELCOME else Place.SETTINGS
+            else -> Place.SETTINGS
+        }
     }
-    BackHandler(place != Place.FILM, ::back)
+    BackHandler(place != Place.FILM && place != Place.WELCOME, ::back) // le premier lancement a le sien
     LaunchedEffect(window.wanted) {
-        window.wanted?.let { place = it }
+        window.wanted?.let {
+            place = it
+            first.show(null)
+        }
         window.wanted = null
     }
     // Une prise peut commencer ailleurs, par la tuile : ici aussi, c'est elle que l'on voit, avec de quoi l'arrêter. Le
@@ -48,15 +60,28 @@ fun TemoinScreens(window: MainActivity) {
     val state by window.app.takes.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.filming) {
         if (!state.filming) return@LaunchedEffect
-        place = Place.FILM
+        // La vidéo d'essai se montre pareil, puis rend sa page. Une vraie prise l'emporte : Témoin sert déjà.
+        if (first.trial.value != Trial.Running) place = Place.FILM
         playing = null
         window.newCode(null)
     }
     // Laissée sans réponse, la question sur l'autre ordinateur ne revient pas plus tard, à la place d'un autre écran.
     LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
     val video = playing.takeIf { !state.filming }
-    val here = if (state.filming) Place.FILM else place
+    val here = if (state.filming || place == Place.WELCOME && page == null) Place.FILM else place
+    val welcome = page.takeIf { here == Place.WELCOME }
     when {
+        welcome != null && (window.cameraAllowed || welcome == Page.PERMISSIONS) ->
+            Welcome(window, welcome, { next ->
+                if (next == null) {
+                    if (first.tells(state)) window.app.takes.seen() // la page 3 l'a déjà dit
+                    first.finish()
+                    place = Place.FILM
+                } else first.show(next)
+            }, { place = Place.SCAN }, if (first.needed) null else ({
+                first.show(null)
+                place = Place.HELP
+            }))
         !window.cameraAllowed -> PermissionScreen(window.cameraRefused, window::askPermissions, window::openSettings)
         video != null -> PlayerScreen(video, ::back) { why ->
             window.playFailed(video, why)
@@ -69,6 +94,10 @@ fun TemoinScreens(window: MainActivity) {
         here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
+        place == Place.HELP -> HelpScreen(::back, {
+            first.again()
+            place = Place.WELCOME
+        }, window::shareInstaller)
         place == Place.MOBILE -> {
             val choice by window.app.sending.choice.collectAsStateWithLifecycle()
             MobileScreen(choice, {
@@ -112,6 +141,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
     val cameras = remember { Facing.entries.mapNotNull(takes::camera) }
     // Lancée ailleurs, une prise peut filmer de l'autre côté : c'est elle que l'on montre, puis on reste sur elle.
     val filmed = if (state.filming) takes.filmed else null
+    val trial by window.app.first.trial.collectAsStateWithLifecycle()
     LaunchedEffect(filmed) { if (filmed != null) facing = filmed }
     val camera = cameras.find { it.facing == (filmed ?: facing) } ?: cameras.firstOrNull()
     val actions = FilmActions(
@@ -123,7 +153,8 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
         settings = onSettings,
     )
     // Par-dessus l'image, qui reste en place : l'ôter la couperait un instant dans la vidéo.
-    FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions) {
+    FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions,
+        trial == Trial.Running) {
         if (camera != null) CameraImage(camera, takes::show, takes::hide)
     }
     // Son alerte passe devant : le clavier cache la phrase d'état.
@@ -164,6 +195,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         noCode = window::removeCode,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
+        help = { onPlace(Place.HELP) },
     )
     val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
         // Relu tant que l'écran est regardé : la personne revient de Tailscale et voit l'étape suivante.
@@ -201,5 +233,5 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         shareDiagnostic = { window.shareDiagnostic(it.take) },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
     )
-    VideosScreen(videos, choice.waitsWifi, actions)
+    VideosScreen(videos, choice.waitsWifi, actions, refused = shelter.refused)
 }

@@ -22,16 +22,17 @@ fun phrase(state: TakeState, shelter: Shelter, filmedMs: Long = 0): Phrase? = wh
     is TakeState.Recording -> during(state, shelter, filmedMs)
     is TakeState.Finishing -> Phrase(Tone.WAIT, R.string.finishing)
     is TakeState.Done -> if (state.storageFull) Phrase(Tone.ALERT, R.string.done_full) else after(state, shelter)
-    is TakeState.Failed -> Phrase(
-        Tone.ALERT,
-        when (state.why) {
-            Failure.ANDROID_REFUSED -> R.string.failed_refused
-            Failure.CAMERA -> R.string.failed_camera
-            Failure.STORAGE_FULL -> R.string.failed_full
-            Failure.FILE -> R.string.failed_file
-            Failure.ROOM -> R.string.failed_room
-        },
-    )
+    is TakeState.Failed -> Phrase(Tone.ALERT, why(state.why))
+}
+
+/** Ce qui a raté, et quoi faire. */
+@StringRes
+fun why(failure: Failure) = when (failure) {
+    Failure.ANDROID_REFUSED -> R.string.failed_refused
+    Failure.CAMERA -> R.string.failed_camera
+    Failure.STORAGE_FULL -> R.string.failed_full
+    Failure.FILE -> R.string.failed_file
+    Failure.ROOM -> R.string.failed_room
 }
 
 /** Avant la prise, l'écran ne parle que d'un problème. */
@@ -70,10 +71,11 @@ private fun sending(s: Shelter, filmedMs: Long, withoutSound: Boolean): Phrase =
 private fun after(state: TakeState.Done, s: Shelter): Phrase = when {
     state.take in s.arrived -> Phrase(Tone.GOOD, R.string.done_safe)
     s.link != null && s.done(state.take) -> Phrase(Tone.GOOD, R.string.done_light)
-    s.link == null -> Phrase(Tone.WAIT, R.string.done)
+    s.link == null -> Phrase(Tone.ALERT, R.string.done)
     state.take in s.light && stillSending(state, s) -> Phrase(Tone.GOOD, R.string.done_light_next)
     state.take in s.light -> Phrase(Tone.WAIT, R.string.done_light_later)
     stillSending(state, s) -> Phrase(Tone.WAIT, R.string.done_sending)
+    s.refused -> Phrase(Tone.ALERT, R.string.done_refused)
     else -> Phrase(Tone.WAIT, R.string.done_later)
 }
 

@@ -6,7 +6,7 @@ usage : envoi.py [DOSSIER DES RÉSULTATS]     après : android-emulateur.sh NIVE
         ./gradlew :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :desktop:classes
 Refuse un téléphone réel : l'essai commence par désinstaller l'application, donc par effacer ses vidéos.
 """
-import glob, json, os, re, subprocess, sys, threading, time
+import glob, json, os, re, shutil, subprocess, sys, threading, time
 from urllib.parse import unquote
 
 RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
@@ -76,7 +76,7 @@ def wifi(oui):
 GESTES = {'COUPER': lambda: couper(True), 'RETABLIR': lambda: couper(False), 'AVION': lambda: avion(True), 'RETOUR': lambda: avion(False), 'WIFI': lambda: wifi(True)}
 
 
-def essai(methode, gestes={}, **args):
+def essai(methode, gestes={}, classe='StageTwoTest', **args):
     """Lance un essai ; fait les gestes qu'il demande au moment où il les demande."""
     depart = adb('shell', "date '+%m-%d %H:%M:%S.000'")
     fini = []; lecture = []
@@ -90,7 +90,7 @@ def essai(methode, gestes={}, **args):
             if not fini: print('      lecture du journal interrompue, reprise', flush=True); time.sleep(1)
     fil = threading.Thread(target=suivre, daemon=True); fil.start()
     plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
-    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.StageTwoTest#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
+    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.{classe}#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
     time.sleep(0.5); fini.append(1); lecture[0].terminate()
     bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
     if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
@@ -138,6 +138,14 @@ def arrivee(nom, prise, minimum, coupee=False):
 
 
 def avis_affiche(): return 'plus sur votre ordinateur' in adb('shell', 'dumpsys notification --noredact', ok=False)
+def demarrages(n):
+    """Qui a ouvert Témoin ? Android l'écrit à chaque démarrage : une fenêtre, un avis, un réveil, ou un service relancé."""
+    for l in re.findall(rf'.*(?:Start proc \d+:{re.escape(APP)}/|Scheduling restart of.*{re.escape(APP)}|Killing \d+:{re.escape(APP)}/).*', lire(f'{R}/logcat.txt'))[-n:]: print('      ' + l[:260], flush=True)
+
+
+def bouton_tenu(): return 'ConnectionRecord' in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False)
+
+
 def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
 
 
@@ -146,8 +154,14 @@ def prevenir(effacer):
     adb('shell', f'am start -n {APP}/.MainActivity'); fin = time.time() + 60
     while time.time() < fin and '"url"' not in lire(f'{PC}/reglages/avis.json'): time.sleep(0.5)
     if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
-    adb('shell', 'input keyevent HOME'); time.sleep(4); adb('shell', f'am kill {APP}'); time.sleep(2)
-    constat('Témoin est fermé, aucun réveil prévu, aucune notification', not adb('shell', 'pidof', APP, ok=False) and not reveils() and not avis_affiche())
+    adb('shell', 'input keyevent HOME'); time.sleep(4); debut = time.time()
+    # Bouton rapide posé par l'essai du premier lancement : le volet d'Android tient Témoin un moment, et le rouvre s'il est tué entre-temps.
+    while time.time() < debut + 90 and bouton_tenu(): time.sleep(1)
+    if not constat(f"batterie : le volet d'Android ne tient plus Témoin ouvert pour son bouton rapide, {time.time() - debut:.0f} s après", not bouton_tenu()):
+        print('\n'.join('      ' + l.strip()[:200] for l in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False).splitlines()[:40]))
+    adb('shell', f'am kill {APP}'); time.sleep(3)
+    ouvert, prevus, avis = adb('shell', 'pidof', APP, ok=False), reveils(), avis_affiche()
+    if not constat(f'Témoin est fermé, aucun réveil prévu, aucune notification {[bool(ouvert), prevus, avis]}', not ouvert and not prevus and not avis): demarrages(6)
     efface = time.time(); effacer(); parti = lambda: 'Téléphone prévenu' in lire(f'{R}/ordinateur.log')
     while time.time() < efface + 60 and not parti(): time.sleep(0.1)
     envoi = time.time()
@@ -331,7 +345,16 @@ def recuperer():
     adb('pull', f'/data/data/{APP}/files', f'{R}/', ok=False); adb('pull', ICI, f'{R}/', ok=False)
 
 
+def premier(code):
+    """Étape 7 : un proche, téléphone et ordinateur neufs. Puis tout est effacé des deux côtés, pour la suite."""
+    if constat("premier lancement : relier, vidéo d'essai de 5 secondes bien arrivée, bouton ajouté, relire", essai('withTheComputer', classe='StageSevenTest', nom='premier', code=code)):
+        prise = prises()[-1]; arrivee("vidéo d'essai", prise, 4)
+        shutil.rmtree(f'{PC}/reception/Temoin/{prise}'); os.remove(f'{PC}/reception/Videos/{prise}.mp4'); os.remove(f'{PC}/reception/Videos/.temoin/{prise}.json')
+    recuperer(); adb('shell', f'pm clear {APP}')
+
+
 def derouler(code):
+    premier(code)
     if not constat("relier l'ordinateur, puis vérifier", essai('link', nom='relier', code=code)): return
     constat('choisir la petite copie légère', essai('choose', nom='choix', choix=PETITE))
     if constat('filmer écran éteint, ordinateur muet, puis sans réseau : la phrase dit vrai à chaque fois', essai('filmThroughCuts', nom='coupures', eteint=ETEINT)):
