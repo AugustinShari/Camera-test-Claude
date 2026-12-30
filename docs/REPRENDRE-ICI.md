@@ -1,6 +1,6 @@
 # Reprendre ici
 
-Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
+Mis à jour le 30/12/2026. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
 
 ## Quoi lire, et rien de plus
 1. Ce fichier.
@@ -16,7 +16,7 @@ Mis à jour le 29/12/2026. À lire en premier. À corriger après chaque morceau
 
 ## Prochaine action
 1. Son essai n° 2 de l'étape 6 sur « étape 6, essai 2 » (`ETAPES.md`), puis son diagnostic.
-2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, relue par deux agents (29/12/2026), défauts sérieux corrigés, le reste en liste d'attente (13 à 15). Restent les téléphones virtuels, court puis long, sur la version corrigée. Puis demander l'accord de publier : **il n'existe pas encore pour cette version.**
+2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, relue par deux agents (29/12/2026), défauts sérieux corrigés, le reste en liste d'attente (13 à 15). Essai long (`d16878f`) : 397 contrôles bons, un raté, dû au volet d'Android qui rouvre Témoin pour son bouton rapide quand l'outil le tue ; l'outil attend désormais que le volet le lâche. Reste à relancer `seul` = `envoi` pour le vérifier. Puis demander l'accord de publier : **il n'existe pas encore pour cette version.**
 3. L'essai de l'étape 7 (`ETAPES.md`), avec son diagnostic. Une étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
@@ -38,6 +38,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 ## Défauts connus, à ne pas rechercher de nouveau
 - **Caméra avant figée sur Android 17 virtuel**, environ une fois sur trois : la caméra virtuelle s'arrête 1 à 2 s après le départ, avec l'ancien code comme avec le nouveau. Témoin la voit en 9 s et la relance. Donne deux lignes ratées, « avant : … s » et « avant : son de … ».
 - **Copie légère trouée sur Android 17 virtuel** (vu le 29/12/2026, `c6f440f`) : l'encodeur virtuel saute des secondes ; Témoin envoie la haute qualité de ces seuls passages (voulu, `ECHANGE.md`) et l'ordinateur dit « incomplète » jusqu'au Wi-Fi. L'outil d'essai l'accepte si les morceaux envoyés sont bien ceux qui manquaient.
+- Bouton « Filmer » posé dans le volet : Android tient Témoin ouvert un moment pour lui, et le rouvre en 1 s s'il est tué entre-temps (vu sur Android 17 virtuel, 30/12/2026). Témoin ne fait alors rien.
 - Départ rapide plus lent que 3 s sur Android 17 virtuel, sans carte graphique : ne se juge que sur le Galaxy.
 - Après un redémarrage, rien ne part avant le premier déverrouillage. « Forcer l'arrêt » bloque les avis jusqu'à l'ouverture suivante.
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.

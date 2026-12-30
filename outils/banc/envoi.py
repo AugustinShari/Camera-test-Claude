@@ -143,6 +143,9 @@ def demarrages(n):
     for l in re.findall(rf'.*(?:Start proc \d+:{re.escape(APP)}/|Scheduling restart of.*{re.escape(APP)}|Killing \d+:{re.escape(APP)}/).*', lire(f'{R}/logcat.txt'))[-n:]: print('      ' + l[:260], flush=True)
 
 
+def bouton_tenu(): return 'ConnectionRecord' in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False)
+
+
 def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
 
 
@@ -151,7 +154,11 @@ def prevenir(effacer):
     adb('shell', f'am start -n {APP}/.MainActivity'); fin = time.time() + 60
     while time.time() < fin and '"url"' not in lire(f'{PC}/reglages/avis.json'): time.sleep(0.5)
     if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
-    adb('shell', 'input keyevent HOME'); time.sleep(4); adb('shell', f'am kill {APP}'); time.sleep(2)
+    adb('shell', 'input keyevent HOME'); time.sleep(4); debut = time.time()
+    # Bouton rapide posé par l'essai du premier lancement : le volet d'Android tient Témoin un moment, et le rouvre s'il est tué entre-temps.
+    while time.time() < debut + 90 and bouton_tenu(): time.sleep(1)
+    constat(f"batterie : le volet d'Android ne tient plus Témoin ouvert pour son bouton rapide, {time.time() - debut:.0f} s après", not bouton_tenu())
+    adb('shell', f'am kill {APP}'); time.sleep(3)
     ouvert, prevus, avis = adb('shell', 'pidof', APP, ok=False), reveils(), avis_affiche()
     if not constat(f'Témoin est fermé, aucun réveil prévu, aucune notification {[bool(ouvert), prevus, avis]}', not ouvert and not prevus and not avis): demarrages(6)
     efface = time.time(); effacer(); parti = lambda: 'Téléphone prévenu' in lire(f'{R}/ordinateur.log')
