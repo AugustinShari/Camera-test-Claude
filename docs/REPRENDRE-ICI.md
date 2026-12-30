@@ -16,7 +16,7 @@ Mis à jour le 30/12/2026. À lire en premier. À corriger après chaque morceau
 
 ## Prochaine action
 1. Son essai n° 2 de l'étape 6 sur « étape 6, essai 2 » (`ETAPES.md`), puis son diagnostic.
-2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, relue par deux agents (29/12/2026), défauts sérieux corrigés, le reste en liste d'attente (13 à 15). Essai long (`d16878f`) : 397 contrôles bons, un raté, dû au bouton rapide (30/12/2026) : posé dans le volet d'Android 17, celui-ci gardait Témoin ouvert, sans rien faire, parce que `QuickTile` ne répondait pas quand son état n'avait pas changé. Défaut présent depuis l'étape 5, corrigé ; **à confirmer par l'essai « batterie : le volet d'Android ne tient plus Témoin »** (`envoi.py`). Deuxième échec : retirer `requestListeningState`. Puis demander l'accord de publier : **il n'existe pas encore pour cette version.**
+2. **« étape 7, essai 1 »** (`versionCode` 12), branche `claude/gallant-rubin-d7cyf7` : écrite, relue par deux agents (29/12/2026), défauts sérieux corrigés, le reste en liste d'attente (13 à 15). Essai long (`d16878f`, 29/12/2026) : 397 contrôles bons, un raté, dû au bouton rapide : posé dans le volet d'Android 17, `QuickTile` ne répondait pas au volet quand rien n'avait changé, et le volet gardait Témoin ouvert, sans rien faire. Défaut de l'étape 5, corrigé (`93fd17e`) et confirmé le 30/12/2026 : essai court complet bon sur Android 11 et 17, aucun raté. Accord demandé le 30/12/2026 pour intégrer à `main` et publier : **pas encore donné.**
 3. L'essai de l'étape 7 (`ETAPES.md`), avec son diagnostic. Une étape n'est finie que lorsqu'elle écrit « validé ».
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
@@ -43,7 +43,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Rien. Son essai n° 2 de l'étape 6, quand elle le voudra.
+Son accord pour intégrer et publier « étape 7, essai 1 », qui contient aussi l'étape 6. Son essai n° 2 de l'étape 6, quand elle le voudra.
 
 ## Travail non terminé
 Étape 7, voir le point 2.
