@@ -39,7 +39,7 @@ class StageOneTest {
     }
 
     private fun film() {
-        need(phone.filmButton).click()
+        phone.tap(phone.filmButton)
         need(By.text("Attention : rien n'est envoyé"))
     }
 
@@ -89,7 +89,7 @@ class StageOneTest {
      */
     @Test fun withoutMicrophone() {
         need(By.textStartsWith("Vidéo sans son : autorisez le micro"))
-        need(phone.filmButton).click()
+        phone.tap(phone.filmButton)
         need(By.textStartsWith("Vidéo sans son : le micro"))
         Thread.sleep(5_000)
         photo("2-sans-micro")

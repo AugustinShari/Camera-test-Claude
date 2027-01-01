@@ -203,6 +203,7 @@ def code():
         constat('F12 : le code d\'arrêt ne se crée qu\'avec mon empreinte', essai('onlyMyFingerCreatesTheCode', classe=six, nom='code'))
         constat('S6, dans Témoin : un mauvais code n\'arrête rien ; mon empreinte, puis le bon code arrêtent', essai('inTemoin', classe=six, nom='code'))
         constat('S6, téléphone verrouillé : la même chose', essai('lockedWithTheCodeThenMyFinger', classe=six, nom='code'))
+        constat('D25 : supprimer avec le code d\'arrêt ou mon empreinte, pas avec le code du téléphone', essai('myCodeDeletesToo', classe=six, nom='code'))
         constat('lecteur bloqué : le code du téléphone n\'arrête rien, le code d\'arrêt si', essai('thePhoneCodeNeverStops', classe=six, nom='code'))
         j = adb('logcat', '-d', '-v', 'time', ok=False).splitlines()
         print('\n'.join('      ' + l[:900] for l in j if 'adbd' not in l and re.search('TemoinEssai|[Ll]ockout|AuthSession|BiometricService|CredentialView', l))[-9000:])

@@ -65,7 +65,7 @@ class TemoinApp : Application() {
         val scope = MainScope() // aussi longtemps que Témoin vit
         val used = updated || sending.linked || !prises.list().isNullOrEmpty()
         first = FirstRun(this, takes, diagnostics, scope, used)
-        scope.launch(Dispatchers.Main.immediate) { buzz.follow(takes.state) }
+        scope.launch(Dispatchers.Main.immediate) { buzz.follow(takes.state, sending.state) }
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

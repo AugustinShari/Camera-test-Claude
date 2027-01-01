@@ -12,12 +12,12 @@
     <string name="camera_front_name">Caméra avant</string>
     <string name="stop_hint">Gardez le doigt appuyé pour arrêter</string>
     <string name="stop_short">La vidéo continue. Pour arrêter, gardez le doigt appuyé.</string>
-    <string name="no_computer">Aucun ordinateur relié : rien ne sera envoyé</string>
+    <string name="no_computer">Aucun ordinateur relié : reliez-le dans Réglages</string>
     <string name="nothing_sent">Attention : rien n\'est envoyé</string>
     <string name="sending_starts">L\'envoi commence…</string>
-    <string name="safe_until">À l\'abri jusqu\'à %1$s</string>
-    <string name="safe_no_sound">Sans son, à l\'abri jusqu\'à %1$s</string>
-    <string name="safe_late">Envoi en retard : à l\'abri jusqu\'à %1$s</string>
+    <string name="safe_until">%1$s déjà à l\'abri</string>
+    <string name="safe_no_sound">Sans son : %1$s déjà à l\'abri</string>
+    <string name="safe_late">Envoi en retard : %1$s déjà à l\'abri</string>
     <string name="sending_offline">Pas de réseau : gardé sur ce téléphone, partira tout seul</string>
     <string name="sending_silent">L\'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul</string>
     <string name="sending_full">Ordinateur plein : gardé sur ce téléphone seulement</string>
@@ -25,7 +25,7 @@
     <string name="before_silent">L\'ordinateur ne répond pas : la vidéo attendra sur ce téléphone</string>
     <string name="before_full">Ordinateur plein : faites-y de la place, sinon rien n\'arrivera</string>
     <string name="before_password">L\'ordinateur refuse ce téléphone : reliez-le à nouveau dans Réglages</string>
-    <string name="before_stranger">Un autre appareil a pris la place de l\'ordinateur : rien ne lui sera envoyé</string>
+    <string name="before_stranger">Un autre appareil a pris la place de l\'ordinateur : reliez à nouveau le vôtre dans Réglages</string>
     <string name="starting">La caméra démarre…</string>
     <string name="finishing">Fin de la vidéo : gardez le téléphone allumé</string>
     <string name="done">Dernière vidéo : pas à l\'abri, sur ce téléphone seulement</string>
@@ -171,6 +171,13 @@
     <string name="delete_no">Garder</string>
     <string name="delete_prove">Confirmez la suppression</string>
     <string name="delete_no_lock">Rien n\'est supprimé : activez d\'abord le verrouillage du téléphone (empreinte ou code).</string>
+    <string name="delete_only_code">L\'empreinte ne peut pas servir pour l\'instant : tapez votre code d\'arrêt.</string>
+    <string name="delete_code_title">Tapez votre code d\'arrêt</string>
+    <plurals name="delete_code_text">
+        <item quantity="one">%1$d vidéo sera supprimée de ce téléphone. Le code qui arrête une vidéo sert aussi ici, pas celui du téléphone.</item>
+        <item quantity="other">%1$d vidéos seront supprimées de ce téléphone. Le code qui arrête une vidéo sert aussi ici, pas celui du téléphone.</item>
+    </plurals>
+    <string name="delete_finger">Supprimer avec mon empreinte</string>
     <string name="delete_kept">Gardées : celles que l\'ordinateur n\'a plus.</string>
     <string name="delete_refused">Rien n\'a été supprimé.</string>
     <plurals name="deleted">
@@ -247,7 +254,7 @@
     <string name="quick_phone">Ouvrir les réglages du téléphone</string>
     <string name="quick_icon_remove">Retirer l\'icône</string>
     <string name="code">Code d\'arrêt</string>
-    <string name="code_text">Pour arrêter, Témoin demande votre empreinte, ou ce code si elle n\'est pas lue. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
+    <string name="code_text">Pour arrêter une vidéo ou en supprimer, Témoin demande votre empreinte, ou ce code si elle n\'est pas lue. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
     <string name="code_there">Un code protège l\'arrêt</string>
     <string name="code_create">Créer un code</string>
     <string name="code_change">Changer</string>
@@ -257,7 +264,7 @@
     <string name="code_no_finger">Rien n\'a été changé : l\'empreinte ne peut pas servir pour l\'instant. Enregistrez un doigt dans les réglages du téléphone, ou réessayez plus tard.</string>
     <string name="code_new">Choisissez un code d\'arrêt</string>
     <string name="code_again">Tapez-le encore une fois</string>
-    <string name="code_new_text">De 4 à 8 chiffres. Prenez-en un autre que celui du téléphone. Oublié, seule votre empreinte arrêtera la vidéo.</string>
+    <string name="code_new_text">De 4 à 8 chiffres. Prenez-en un autre que celui du téléphone. Oublié, seule votre empreinte arrêtera une vidéo ou en supprimera.</string>
     <string name="code_different">Les deux codes sont différents. Recommencez.</string>
     <string name="code_created">Le code protège maintenant l\'arrêt.</string>
     <string name="code_not_written">Le code n\'a pas pu être gardé. Libérez de la place, puis recommencez.</string>
@@ -278,11 +285,11 @@
     <string name="code_typed">%1$d chiffres tapés</string>
     <string name="vibration">Vibration</string>
     <string name="vibration_always">Toujours</string>
-    <string name="vibration_always_text">Courte quand la vidéo commence, et quand vous l\'arrêtez. Longue si rien n\'est filmé.</string>
-    <string name="vibration_failure">Seulement si rien n\'est filmé</string>
-    <string name="vibration_failure_text">Longue si la vidéo ne part pas, ou si elle s\'arrête seule.</string>
+    <string name="vibration_always_text">Courte quand la vidéo commence, et quand vous l\'arrêtez. Longue si rien n\'est filmé. Deux fois si la vidéo est gardée, mais ne part pas vers l\'ordinateur.</string>
+    <string name="vibration_failure">Seulement en cas de problème</string>
+    <string name="vibration_failure_text">Longue si rien n\'est filmé, ou si la vidéo s\'arrête seule. Deux fois si elle est gardée, mais ne part pas vers l\'ordinateur.</string>
     <string name="vibration_never">Jamais</string>
-    <string name="vibration_never_text">Le plus discret. Regardez l\'écran : lui seul dira si rien n\'est filmé.</string>
+    <string name="vibration_never_text">Le plus discret. Regardez l\'écran : lui seul dira s\'il y a un problème.</string>
     <string name="link_other">C\'est un autre ordinateur que le vôtre</string>
     <string name="link_other_text">Toutes vos prochaines vidéos iraient chez lui, et plus aucune sur l\'ordinateur actuel.</string>
     <string name="link_other_no">Garder mon ordinateur</string>

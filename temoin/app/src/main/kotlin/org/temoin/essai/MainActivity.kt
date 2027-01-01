@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.temoin.PairingCode
 import org.temoin.capture.Facing
+import org.temoin.essai.stop.DeleteAsk
 import org.temoin.essai.take.Video
 import org.temoin.essai.ui.Alone
 import org.temoin.essai.ui.Place
@@ -160,6 +161,7 @@ class MainActivity : CameraWindow() {
 
     override fun onStop() {
         choosingCode = false // quelqu'un d'autre pourrait reprendre le téléphone : redemander l'empreinte
+        deleting.leave()
         super.onStop()
     }
 
@@ -226,21 +228,16 @@ class MainActivity : CameraWindow() {
     var changes by mutableStateOf(0)
         private set
 
-    fun delete(videos: List<Video>) {
+    /** Demande la preuve, puis supprime. */
+    val deleting = DeleteAsk(this, ::erase)
+
+    private fun erase(videos: List<Video>) {
         lifecycleScope.launch {
-            val proof = Owner(this@MainActivity).prove(getString(R.string.delete_prove))
-            app.diagnostics.note("suppression", "${videos.size} demandées, empreinte ou code : $proof")
-            val text = when (proof) {
-                Proof.NO_LOCK -> getString(R.string.delete_no_lock)
-                Proof.REFUSED, Proof.NO_FINGER -> getString(R.string.delete_refused)
-                Proof.GIVEN -> {
-                    val n = withContext(Dispatchers.IO) { app.takes.delete(videos) }
-                    changes++
-                    resources.getQuantityString(R.plurals.deleted, n, n) +
-                        if (n < videos.size) " " + getString(R.string.delete_kept) else ""
-                }
-            }
-            say(text)
+            val n = withContext(Dispatchers.IO) { app.takes.delete(videos) }
+            app.diagnostics.note("suppression", "$n supprimées sur ${videos.size}")
+            changes++
+            say(resources.getQuantityString(R.plurals.deleted, n, n) +
+                if (n < videos.size) " " + getString(R.string.delete_kept) else "")
         }
     }
 

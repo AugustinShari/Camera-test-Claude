@@ -1,6 +1,7 @@
 package org.temoin.essai.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,16 +88,19 @@ enum class Tone(val back: Color, val front: Color, val icon: ImageVector) {
     PLAIN(Colors.Back, Colors.Text, Icons.Film),
 }
 
-/** La phrase d'état : une couleur, un signe et des mots, lisibles en plein soleil. */
+/** La phrase d'état : une couleur, un signe et des mots, lisibles en plein soleil. [onClick] : elle se touche. */
 @Composable
-fun StatusBand(tone: Tone, text: String, modifier: Modifier = Modifier) = Surface(
+fun StatusBand(tone: Tone, text: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) = Surface(
     modifier, shape = RoundedCornerShape(18.dp), color = tone.back, contentColor = tone.front,
 ) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        (if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(tone.icon, null, Modifier.size(26.dp))
-        Text(text, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+        Text(text, Modifier.weight(1f, fill = onClick != null), fontSize = 18.sp, lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold)
+        if (onClick != null) Icon(Icons.Next, null, Modifier.size(22.dp))
     }
 }

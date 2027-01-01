@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,17 +58,36 @@ fun StopCodeScreen(
     alert: String?, wrong: Boolean, wait: Int, busy: Boolean,
     onCode: (String) -> Unit, onFinger: () -> Unit, onBack: () -> Unit,
 ) = Halves(R.string.code_title, {
-    val live = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
+    Refused(wrong, wait)
+    StatusBand(if (alert == null) Tone.PLAIN else Tone.ALERT, alert ?: stringResource(R.string.code_goes_on), live())
+    MainButton(stringResource(R.string.code_finger), Modifier.fillMaxWidth(), onFinger)
+    SecondButton(stringResource(R.string.code_back), Modifier.fillMaxWidth(), onBack)
+}) { Keypad(!busy && wait == 0, onCode) }
+
+/** Supprimer [count] vidéos : le même code, ou l'empreinte à sa place (D25). */
+@Composable
+fun DeleteCodeScreen(
+    count: Int, wrong: Boolean, wait: Int, busy: Boolean,
+    onCode: (String) -> Unit, onFinger: () -> Unit, onKeep: () -> Unit,
+) = Halves(R.string.delete_code_title, {
+    Refused(wrong, wait)
+    Text(pluralStringResource(R.plurals.delete_code_text, count, count), fontSize = 17.sp, lineHeight = 23.sp)
+    MainButton(stringResource(R.string.delete_finger), Modifier.fillMaxWidth(), onFinger)
+    SecondButton(stringResource(R.string.delete_no), Modifier.fillMaxWidth(), onKeep)
+}) { Keypad(!busy && wait == 0, onCode) }
+
+/** Mauvais code, ou combien de temps attendre. */
+@Composable
+private fun Refused(wrong: Boolean, wait: Int) {
     if (wait > 0) {
         // Lu à voix haute, le temps ne change que toutes les trente secondes, au lieu de parler sans arrêt.
         val said = AnnotatedString(stringResource(R.string.code_wait, waitText((wait + 29) / 30 * 30)))
         StatusBand(Tone.WAIT, stringResource(R.string.code_wait, waitText(wait)), Modifier.fillMaxWidth()
             .clearAndSetSemantics { text = said; liveRegion = LiveRegionMode.Polite })
-    } else if (wrong) StatusBand(Tone.ALERT, stringResource(R.string.code_wrong), live)
-    StatusBand(if (alert == null) Tone.PLAIN else Tone.ALERT, alert ?: stringResource(R.string.code_goes_on), live)
-    MainButton(stringResource(R.string.code_finger), Modifier.fillMaxWidth(), onFinger)
-    SecondButton(stringResource(R.string.code_back), Modifier.fillMaxWidth(), onBack)
-}) { Keypad(!busy && wait == 0, onCode) }
+    } else if (wrong) StatusBand(Tone.ALERT, stringResource(R.string.code_wrong), live())
+}
+
+private fun live() = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }
 
 /** Choisir un code, tapé deux fois : une faute de frappe ne se verrait qu'au moment d'arrêter. */
 @Composable

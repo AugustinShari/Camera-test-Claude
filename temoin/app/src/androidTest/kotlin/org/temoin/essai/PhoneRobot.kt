@@ -13,6 +13,7 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import java.util.regex.Pattern
@@ -154,6 +155,9 @@ class PhoneRobot(val name: String) {
             val no = need(By.res(Pattern.compile(".*:id/permission_deny.*button")))
             photo("0-question")
             no.click()
+            // Encore là en partant, la question reçoit le toucher suivant à la place de Témoin (vu le 01/01/2027).
+            val asker = By.pkg(Pattern.compile(".*permissioncontroller"))
+            assertTrue("la question est partie", device.wait(Until.gone(asker), 10_000))
         }
         need(filmButton)
     }

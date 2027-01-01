@@ -45,6 +45,12 @@ data class Shelter(
 
     /** Tout ce qui pouvait partir de cette prise maintenant est arrivé. */
     fun done(take: String) = take in arrived || waitsWifi && take in light
+
+    /** Rien n'avance vers l'ordinateur. Sans ordinateur relié, il n'y a rien à attendre. */
+    val halted get() = link != null && link != Link.GOOD && link != Link.UNKNOWN
+
+    /** Rien n'avance, et même pas une copie légère de cette prise n'est arrivée. */
+    fun stuck(take: String) = halted && take !in arrived && take !in light
 }
 
 /** Donne à l'envoi ce qui vient du téléphone : quel ordinateur, quel réseau, quelle prise. */

@@ -9,6 +9,7 @@ import org.temoin.capture.Problem
 import org.temoin.envoi.Link
 import org.temoin.essai.send.Shelter
 import org.temoin.essai.take.TakeState
+import org.temoin.essai.ui.Leads
 import org.temoin.essai.ui.Phrase
 import org.temoin.essai.ui.Tone
 import org.temoin.essai.ui.phrase
@@ -84,7 +85,19 @@ class PhrasesTest {
         assertEquals("sans ordinateur, rien ne part",
             Phrase(Tone.ALERT, R.string.done), phrase(done, Shelter(null)))
         for (link in listOf(Link.PASSWORD, Link.STRANGER)) assertEquals("rien ne repartira tout seul",
-            Phrase(Tone.ALERT, R.string.done_refused), phrase(done, going.copy(link = link)))
+            Phrase(Tone.ALERT, R.string.done_refused, leads = Leads.SETTINGS), phrase(done, going.copy(link = link)))
+    }
+
+    /** Une alerte qui dit quoi faire y mène. Pendant une prise, aucune ne se touche : on quitterait l'image (D9). */
+    @Test fun anAlertLeadsToItsRepairButNeverWhileFilming() {
+        for (link in listOf(null, Link.PASSWORD, Link.STRANGER))
+            assertEquals("$link", Leads.SETTINGS, phrase(TakeState.Ready, Shelter(link))!!.leads)
+        assertEquals(Leads.MICROPHONE, phrase(TakeState.Ready, Shelter(Link.GOOD, mute = true))!!.leads)
+        for (link in Link.entries + null) for (mute in listOf(false, true)) {
+            val filming = TakeState.Recording(0, withoutSound = mute)
+            assertNull("$link", phrase(filming, Shelter(link, mute = mute), 9)!!.leads)
+            assertNull("$link", phrase(TakeState.Starting(mute), Shelter(link, mute = mute))!!.leads)
+        }
     }
 
     /** Micro non autorisé : dit avant de filmer, sauf si l'ordinateur demande un geste. */

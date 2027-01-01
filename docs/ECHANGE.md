@@ -68,7 +68,7 @@ Toute autre réponse, y compris « 200 » ou une redirection, ne prouve rien : l
 - `journal-reception.txt`, dans le dossier de la prise : heure d'arrivée et empreinte de chaque fichier. Il contient l'adresse du téléphone : ne pas le publier.
 
 ## 7. Ce que veut dire « à l'abri »
-- « À l'abri jusqu'à 01:12 » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
+- « 1 min 12 s déjà à l'abri » : **tous** les morceaux depuis le début jusqu'à 01:12 ont reçu 201 ou 204. Un morceau manquant arrête le compteur, même si les suivants sont arrivés.
 - Un passage compte s'il est arrivé dans l'une des deux qualités. Une demi-seconde d'écart entre elles n'est pas un trou.
 - « À l'abri en copie légère » : la liste finie et toute la prise sont arrivées, mais une partie seulement en copie légère. Tout reste sur le téléphone, et la haute qualité partira en Wi-Fi, ou aussitôt si la personne l'a choisi.
 - « À l'abri », pour une vidéo finie : tous les morceaux et la liste finie ont été confirmés. Alors seulement, les morceaux sont supprimés du téléphone ; la vidéo y reste.

@@ -9,8 +9,14 @@ import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
 import java.util.Locale
 
-/** La phrase d'état : une seule, choisie d'après l'état, jamais d'après un message. [until] : durée citée, en ms. */
-data class Phrase(val tone: Tone, @StringRes val text: Int, val until: Long? = null)
+/** Où mène une alerte que l'on touche : Réglages de Témoin, ou ceux du téléphone pour le micro. */
+enum class Leads { SETTINGS, MICROPHONE }
+
+/**
+ * La phrase d'état : une seule, choisie d'après l'état, jamais d'après un message. [until] : durée citée, en ms.
+ * [leads] : ce que la toucher ouvre. Jamais pendant une prise : rien à toucher que le bouton rouge (D9).
+ */
+data class Phrase(val tone: Tone, @StringRes val text: Int, val until: Long? = null, val leads: Leads? = null)
 
 /** Retard à partir duquel l'écran le dit : au-delà, un téléphone arraché perdrait plus que les dernières secondes. */
 private const val LATE_MS = 15_000L
@@ -38,10 +44,10 @@ fun why(failure: Failure) = when (failure) {
 /** Avant la prise, l'écran ne parle que d'un problème. */
 private fun before(s: Shelter): Phrase? = when {
     s.link == Link.FULL -> Phrase(Tone.ALERT, R.string.before_full)
-    s.link == Link.PASSWORD -> Phrase(Tone.ALERT, R.string.before_password)
-    s.link == Link.STRANGER -> Phrase(Tone.ALERT, R.string.before_stranger)
-    s.mute -> Phrase(Tone.ALERT, R.string.before_no_sound)
-    s.link == null -> Phrase(Tone.ALERT, R.string.no_computer)
+    s.link == Link.PASSWORD -> Phrase(Tone.ALERT, R.string.before_password, leads = Leads.SETTINGS)
+    s.link == Link.STRANGER -> Phrase(Tone.ALERT, R.string.before_stranger, leads = Leads.SETTINGS)
+    s.mute -> Phrase(Tone.ALERT, R.string.before_no_sound, leads = Leads.MICROPHONE)
+    s.link == null -> Phrase(Tone.ALERT, R.string.no_computer, leads = Leads.SETTINGS)
     s.link == Link.SILENT -> Phrase(Tone.WAIT, if (s.online) R.string.before_silent else R.string.before_offline)
     else -> null
 }
@@ -75,7 +81,7 @@ private fun after(state: TakeState.Done, s: Shelter): Phrase = when {
     state.take in s.light && stillSending(state, s) -> Phrase(Tone.GOOD, R.string.done_light_next)
     state.take in s.light -> Phrase(Tone.WAIT, R.string.done_light_later)
     stillSending(state, s) -> Phrase(Tone.WAIT, R.string.done_sending)
-    s.refused -> Phrase(Tone.ALERT, R.string.done_refused)
+    s.refused -> Phrase(Tone.ALERT, R.string.done_refused, leads = Leads.SETTINGS)
     else -> Phrase(Tone.WAIT, R.string.done_later)
 }
 

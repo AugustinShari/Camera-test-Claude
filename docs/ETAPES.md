@@ -170,7 +170,7 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 - **Pas prouvé :** un seul départ verrouillé dans le diagnostic, sur les cinq prévus ; aucun départ par la touche latérale (aucune ligne « icône ouverte par »), alors que l'icône existe depuis 11:30:21. À essayer avec l'étape 6 ; si elle ne filme pas, retirer ce bouton de l'écran.
 - Demande de la personne : pouvoir couper la vibration, pour rester discret. Décision D22, livrée avec l'étape 6.
 
-### Étape 6 : « Mon code protège l'arrêt » *(essai n° 2 de la personne attendu)*
+### Étape 6 : « Mon code protège l'arrêt » *(essayée deux fois, « validé » attendu)*
 *(F12, S6)*
 **Essai :** créer le code avec l'empreinte digitale. Pendant une prise : un mauvais code, puis « Code oublié ? » avec l'empreinte. Recommencer, et arrêter avec le bon code. Une fois téléphone verrouillé. Enfin, six mauvais doigts : si le téléphone demande son propre code, le donner ; la vidéo doit continuer.
 **Validé si :** le mauvais code n'arrête rien, et les deux autres moyens arrêtent à chaque fois.
@@ -184,11 +184,26 @@ Tailscale guidé, copie légère d'abord. *(F8)*
 **Essai n° 2 :** appui long, puis le doigt, sans rien toucher d'autre ; une fois avec « Taper mon code ». Sur « Toujours », sentir le départ et l'arrêt d'une vidéo lancée dans Témoin ; sur « Jamais », ne rien sentir.
 **À vérifier en même temps :** les trois choix de vibration (D22), dans Réglages ; la touche latérale, téléphone verrouillé (reste de l'étape 5) ; quatre départs de plus par le volet rapide, téléphone verrouillé.
 
+**Essai réel n° 2, le 01/01/2027, Galaxy S25 Ultra, sans ordinateur** (« étape 7, essai 1 ») : « tout le reste fonctionne », diagnostic lu. Pas encore validé : un changement demandé
+- Cinq prises, toutes entières, première image en 0,8 à 1,2 s. Arrêts : trois par l'empreinte demandée d'abord, deux par le bon code après « Taper mon code ».
+- Vibration : les trois choix sont respectés (courte au départ et à l'arrêt sur « Toujours », rien sur les deux autres, aucune prise n'ayant échoué).
+- **Demandé :** avec le deuxième choix, vibrer quand la vidéo est enregistrée mais pas envoyée (D22). Le choix s'appelle désormais « Seulement en cas de problème ». Livré dans « étape 7, essai 2 ».
+
 ### Étape 7 : « Je retrouve mes vidéos, et un proche y arrive seul » *(en cours)*
 Ouverte le 29/12/2026 à la demande de la personne, avant le « validé » de l'étape 6 : les deux restent à valider, chacune pour elle-même.
 Mes vidéos, premier lancement en quatre pages. *(F10, F11)*
 **Essai :** retirer une vidéo, vérifier que la galerie et la copie de l'ordinateur sont intactes. Essayer de retirer une vidéo pas encore à l'abri : rien ne part sans l'empreinte digitale. Puis donner le téléphone à un proche, sans l'aider. Témoin étant déjà installé, ouvrir pour lui Réglages, « Aide », « Revoir les quatre pages ». **Avant de lui donner le téléphone, retirer le code d'arrêt** (Réglages, « Code d'arrêt ») : sinon il ne pourra pas arrêter sa vidéo, ce qui est voulu (S6). Le remettre ensuite.
 **Validé si :** la seule copie n'a pas pu être retirée sans l'empreinte et, en moins de 10 minutes, le proche filme, relit et sait dire si sa vidéo est à l'abri.
+
+**Essai réel n° 1, le 01/01/2027, Galaxy S25 Ultra** (« étape 7, essai 1 »), ordinateur indisponible ce jour-là : bon pour ce qui a été essayé, diagnostic lu. Pas encore validé : un défaut et un changement
+- Supprimer avec l'empreinte fonctionne. « Revoir les quatre pages » ouvert deux fois, sans la vidéo d'essai, faute d'ordinateur.
+- **Demandé :** empreinte pas lue, proposer le code de Témoin, pas seulement le modèle du téléphone. Décision D25.
+- **Défaut lu dans le diagnostic :** cinq doigts non reconnus, puis neuf suppressions refusées d'un coup, de 18:35:35 à 18:35:47, par « erreur 7 » (lecteur bloqué) : ce Galaxy ne propose alors plus rien, et Témoin en faisait un refus.
+- Pas essayé : avec un ordinateur (la personne considère que cela marche comme avant), ni la suppression d'une vidéo à l'abri, copie de l'ordinateur intacte.
+
+**Ajouté à sa demande, même version :** « 1 min 12 s déjà à l'abri » pendant la prise ; les alertes rouges d'avant la prise disent quoi faire et se touchent.
+
+**Essai n° 2 :** ordinateur éteint, sur « Seulement en cas de problème », filmer 15 secondes et arrêter : deux vibrations, une ou deux secondes après. Ordinateur allumé : aucune. Supprimer une vidéo : « Taper mon code », un mauvais code, puis le bon. Une autre fois, cinq mauvais doigts, puis le code. Enfin, ordinateur allumé, supprimer une vidéo à l'abri : elle reste sur l'ordinateur.
 
 ### Fin de la V1
 Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif, clé de signature actuelle, accord manuel, publication *(S4)*.
@@ -222,12 +237,16 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 10. Relecture du 29/12/2026 : vibrer quand l'image reste coupée plusieurs secondes (aujourd'hui, seule une phrase le dit).
 11. Même relecture : « Accès à la caméra » coupé dans le volet d'Android pendant une prise. D'après sa documentation, Android envoie alors des images noires sans erreur, et Témoin ne le verrait pas. À essayer sur le téléphone, puis à dire à l'écran.
 12. Refuser un doigt ajouté au téléphone après la création du code d'arrêt : fermerait le passage à qui connaît le code du téléphone, mais aussi le dernier recours de la personne (29/12/2026).
-13. Relecture du 29/12/2026, à décider avec la personne : « À l'abri jusqu'à 01:12 » peut se lire comme une heure ; proposé, « Déjà à l'abri : 01:12 ». Phrase fixée par le cahier des charges.
-14. Même relecture : dire quoi faire dans les alertes rouges de Filmer (« Aucun ordinateur relié : reliez-le dans Réglages »), et ouvrir les réglages en touchant celle du micro.
-15. Même relecture : monter « Aide » dans Réglages, raccourcir ses cadres, et mettre « Partager le diagnostic » en dernier dans « Mes vidéos ».
+13. *(Décidé le 01/01/2027 : « 1 min 12 s déjà à l'abri ». Livré dans « étape 7, essai 2 ».)*
+14. *(Décidé le 01/01/2027 : les alertes disent quoi faire et se touchent, avant la prise seulement. Livré dans « étape 7, essai 2 ».)*
+15. *(Décidé le 01/01/2027 : l'ordre des écrans ne change pas.)*
+16. Relier un autre ordinateur, ou retirer le sien, se fait encore avec le code du téléphone, qu'un proche peut connaître. Demander là aussi le code d'arrêt dès qu'il existe ? À décider avec la personne (01/01/2027, suite de D25).
+17. **Code de contrainte, comme dans la bêta** (choix de la personne, 01/01/2027 ; place dans cet ordre à fixer avec elle à la fin de la V1) : ce code montre un arrêt, et Témoin continue de filmer et d'envoyer. Elle sait que le point vert d'Android reste visible et peut trahir ; un avertissement clair le dira en créant le code. Variante proposée, non retenue : arrêter vraiment de filmer, finir l'envoi sans rien afficher, et faire semblant de supprimer.
+    - À reprendre de l'ancienne application (commit `d71c0a8`) : `CodeGuard`, `BioGate`, `SessionSummary.disguised`, `RecorderState.hide`, la notification qui ment de la même façon. Ce code ne remet jamais à zéro le compte des essais, est accepté partout où l'autre l'est (D25 comprise) sans rien changer, et n'efface rien.
+    - À régler avant : règle 6 de `CLAUDE.md` (menace, phrase, composant, essai), et un essai sur le Galaxy de tout ce qu'Android montre : point vert, volet, applications actives, chaleur, batterie.
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).
 
 **Seulement après des essais avec des personnes concernées**
-Faux arrêt par code de contrainte : le point vert d'Android peut le trahir, et la ruse découverte peut mettre en danger.
+Conseiller le code de contrainte (point 17) à d'autres que la personne : la ruse découverte peut mettre en danger.

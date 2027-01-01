@@ -39,6 +39,7 @@ import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.ComputerOffers
 import org.temoin.essai.ui.ComputerPage
+import org.temoin.essai.ui.DeleteCodeScreen
 import org.temoin.essai.ui.DeleteScreen
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
@@ -137,6 +138,10 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun codeAsked() = code("17-code")
     @Test fun codeWrong() = code("17-code-mauvais", wrong = true)
     @Test fun codeWait() = code("17-code-attente", wait = 28)
+    private fun deleteCode(name: String, count: Int, wrong: Boolean = false) =
+        show(name) { DeleteCodeScreen(count, wrong, 0, false, {}, {}, {}) }
+    @Test fun codeToDelete() = deleteCode("17-code-supprimer", 1)
+    @Test fun codeToDeleteAll() = deleteCode("17-code-supprimer-tout", 12, wrong = true)
     @Test fun codeNew() = show("17-code-nouveau") { NewCodeScreen({}, {}) }
     @Test fun codeThere() = settings("17-code-reglages", Shelter(null), code = true)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
