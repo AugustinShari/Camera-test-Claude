@@ -6,9 +6,11 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Looper
 import android.os.Vibrator
+import android.provider.Settings
 import android.view.MotionEvent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +77,22 @@ class StillTrueTest {
         window.pause().stop().restart().start().resume()
         later()
         see(R.string.before_no_sound).assertDoesNotExist()
+    }
+
+    /** Choix de la personne, 01/01/2027 : l'alerte se touche, et mène là où elle se répare. */
+    @Test fun touchingAnAlertLeadsToItsRepair() {
+        val window = open()
+        see(R.string.no_computer).performClick()
+        later()
+        see(R.string.computer_link).assertExists()
+        shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO)
+        window.get().onBackPressedDispatcher.onBackPressed()
+        window.pause().stop().restart().start().resume()
+        later()
+        while (shadowOf(window.get()).nextStartedActivity != null) Unit
+        see(R.string.before_no_sound).performClick()
+        later()
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(window.get()).nextStartedActivity?.action)
     }
 
     /** Lancée dans Témoin, écran éteint, téléphone en poche : l'arrêt faute de place se sent aussi. */

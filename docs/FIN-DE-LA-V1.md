@@ -2,6 +2,10 @@
 
 Écrit le 01/01/2027, d'après une lecture du code et des tâches ; rien n'a été exécuté. Les numéros de ligne datent de ce jour. `T/` = `temoin/app/src/main/kotlin/org/temoin/essai/`. « Déduit » = lu dans le code, pas essayé.
 
+**Décidé par la personne le 01/01/2027**
+- Ses vidéos de la 0.9.1 ne comptent pas : aucune reprise à écrire.
+- Points 13 à 15 : voir la liste d'attente d'`ETAPES.md`. Faits dans « étape 7, essai 2 ».
+
 **À savoir d'abord**
 - A. La version finale se pose **par-dessus la 0.9.1** (même identifiant), pas sur « Témoin essai ». Les vidéos de la 0.9.1 restent dans la mémoire du téléphone, mais ne sont plus visibles ni envoyées (déduit).
 - B. Posée par-dessus la 0.9.1, elle **saute le premier lancement** : `updated` compare les dates d'installation (`T/first/FirstRun.kt:18`, `T/TemoinApp.kt:66`). Défaut à corriger.

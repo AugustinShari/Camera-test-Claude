@@ -94,7 +94,7 @@ fun TemoinScreens(window: MainActivity) {
             NewCodeScreen(window::newCode) { window.newCode(null) }
         }
         window.deleting.asked != null && !state.filming -> DeleteCode(window)
-        here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
+        here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS }, window::openSettings)
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
         place == Place.HELP -> HelpScreen(::back, {
@@ -136,7 +136,7 @@ fun TemoinScreens(window: MainActivity) {
 
 /** Filmer, dans l'une ou l'autre fenêtre. */
 @Composable
-fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
+fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit, onMicrophone: () -> Unit) {
     val takes = window.app.takes
     val state by takes.state.collectAsStateWithLifecycle()
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
@@ -154,6 +154,7 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
         seen = takes::seen,
         videos = onVideos,
         settings = onSettings,
+        microphone = onMicrophone,
     )
     // Par-dessus l'image, qui reste en place : l'ôter la couperait un instant dans la vidéo.
     FilmScreen(state, shelter.copy(mute = window.mute), camera?.facing ?: facing, cameras.map { it.facing }, actions,

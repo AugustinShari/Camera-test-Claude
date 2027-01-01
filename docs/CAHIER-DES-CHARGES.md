@@ -50,13 +50,13 @@ Faux arrêt, changement de caméra pendant la prise, deux caméras à la fois, d
 | Aide, dans Réglages | répondre seul à ses questions | les trois signes « à l'abri », retrouver ses vidéos sur l'ordinateur, revoir les quatre pages, ce que Témoin ne peut pas faire |
 
 La phrase d'état, pendant la prise, est l'une de celles-ci :
-- vert : « À l'abri jusqu'à 01:12 » ;
-- orange : « Pas de réseau : gardé sur ce téléphone, partira tout seul » ; « L'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul » quand le réseau, lui, est là ; « Envoi en retard : à l'abri jusqu'à 00:12 » à partir de 15 secondes de retard ;
+- vert : « 1 min 12 s déjà à l'abri » (choix du 01/01/2027 : « jusqu'à 01:12 » se lisait comme une heure) ;
+- orange : « Pas de réseau : gardé sur ce téléphone, partira tout seul » ; « L'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul » quand le réseau, lui, est là ; « Envoi en retard : 12 s déjà à l'abri » à partir de 15 secondes de retard ;
 - rouge : « Attention : rien n'est envoyé », ou « Ordinateur plein : gardé sur ce téléphone seulement ».
 
-Un incident de caméra ou de son passe devant. Sans micro : « Sans son, à l'abri jusqu'à 01:12 ».
+Un incident de caméra ou de son passe devant. Sans micro : « Sans son : 1 min 12 s déjà à l'abri ».
 
-Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : rien ne sera envoyé », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ».
+Avant la prise, elle est vide si tout va bien, et ne parle que d'un problème : « Aucun ordinateur relié : reliez-le dans Réglages », « L'ordinateur ne répond pas : la vidéo attendra sur ce téléphone ». Une alerte rouge qui se répare se touche, et mène à Réglages, ou aux réglages du téléphone pour le micro. Pendant une prise, aucune ne se touche (D9).
 Après l'arrêt, on reste sur Filmer, prêt à recommencer. La phrase dit « Dernière vidéo : envoi en cours, gardez le téléphone allumé », puis « Dernière vidéo : à l'abri » pendant quelques secondes. En 4G ou 5G : « Dernière vidéo : à l'abri en copie légère. La haute qualité partira en Wi-Fi. », ou « La haute qualité suit. » si elle n'attend pas.
 
 **Dehors, en 4G ou 5G**, dans Réglages : une phrase et une seule chose à faire à la fois. Installer Tailscale, l'ouvrir, lire à nouveau le code de l'ordinateur, puis « Prêt pour dehors ». « Choisir ce qui part » ouvre un écran à part : trois choix, la taille de la copie légère, et ce que coûte une minute de vidéo (D17).

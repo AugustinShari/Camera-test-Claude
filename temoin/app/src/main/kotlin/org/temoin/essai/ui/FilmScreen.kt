@@ -67,6 +67,8 @@ class FilmActions(
     val seen: () -> Unit = {},
     val videos: () -> Unit = {},
     val settings: () -> Unit = {},
+    /** Autoriser le micro. */
+    val microphone: () -> Unit = {},
 )
 
 /** Filmer, et savoir si c'est sauvé. [trial] : la vidéo d'essai, qui s'arrête seule. [image] : l'aperçu. */
@@ -138,7 +140,12 @@ private fun BoxScope.Overlaid(
         phrase(state, shelter, filmed)?.let { p ->
             // Lue à voix haute quand elle change ; avec une durée, elle changerait à chaque seconde.
             val spoken = if (p.until == null) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
-            StatusBand(p.tone, p.until?.let { stringResource(p.text, clockText(it)) } ?: stringResource(p.text), spoken)
+            val text = p.until?.let { stringResource(p.text, lengthText(it)) } ?: stringResource(p.text)
+            StatusBand(p.tone, text, spoken, when (p.leads) {
+                Leads.SETTINGS -> actions.settings
+                Leads.MICROPHONE -> actions.microphone
+                null -> null
+            })
         }
         if (state is TakeState.Recording) Elapsed(filmed)
     }

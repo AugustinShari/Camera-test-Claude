@@ -82,7 +82,7 @@ flowchart TB
     camera --> prise["<b>La prise est en cours</b>"]
     geste(["Bouton rapide : caméra arrière,<br/>même téléphone verrouillé"]) --> prise
     prise --> reseau{"L'ordinateur<br/>est joignable ?"}
-    reseau -->|oui| vert["🟢 À l'abri jusqu'à 01:12"]
+    reseau -->|oui| vert["🟢 1 min 12 s déjà à l'abri"]
     reseau -->|pas en ce moment| orange["🟠 Gardé sur le téléphone,<br/>partira tout seul"]
     reseau -->|aucun ordinateur relié| rouge["🔴 Attention :<br/>rien n'est envoyé"]
 

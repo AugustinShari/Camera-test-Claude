@@ -11,8 +11,8 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées**. **Les 6 et 7 sont essayées sur son téléphone, sans « validé »** : bonnes, deux corrections demandées le 01/01/2027 (voir `ETAPES.md`).
 - En ligne depuis le 30/12/2026 : « étape 7, essai 1 » (`versionCode` 12), compilée depuis `f757a02`, et ordinateur Windows 1.5.1, inchangé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- **Écrite, pas encore publiée : « étape 7, essai 2 »** (`versionCode` 13). Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée.
-- Essais : Android imité 318 et 54, aucun raté. Téléphones virtuels : voir la demande de fusion n° 4.
+- **Écrite, pas encore publiée : « étape 7, essai 2 »** (`versionCode` 13). Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée. Aussi : « 1 min 12 s déjà à l'abri », alertes rouges à toucher avant la prise.
+- Essais : Android imité 320, essais simples 55, aucun raté. Téléphones virtuels : voir la demande de fusion n° 4.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
@@ -43,7 +43,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Points 13 à 15 de la liste d'attente ; les vidéos de l'ancienne application 0.9.1 (`FIN-DE-LA-V1.md`).
+Aucune : points 13 à 15 et anciennes vidéos décidés le 01/01/2027.
 
 ## Travail non terminé
 Aucun dans le code.

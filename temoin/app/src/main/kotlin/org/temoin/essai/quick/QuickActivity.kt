@@ -50,7 +50,12 @@ class QuickActivity : CameraWindow() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch { app.takes.state.collect { leaveIfIdle() } } // la prise finie, rendre l'écran verrouillé
         setContent {
-            TemoinTheme { Alone(this) { Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) } }
+            TemoinTheme {
+                Alone(this) {
+                    // Micro : ouverte, la fenêtre principale le demande d'elle-même.
+                    Film(this, { unlockTo(Place.VIDEOS) }, { unlockTo(Place.SETTINGS) }) { unlockTo(Place.FILM) }
+                }
+            }
         }
         onBackPressedDispatcher.addCallback(this) { // en pleine prise, elle reste dessous
             if (pending || app.takes.state.value.busy) moveTaskToBack(true) else finish()

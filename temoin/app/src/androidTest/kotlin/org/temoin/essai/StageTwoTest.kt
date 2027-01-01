@@ -20,7 +20,7 @@ import java.util.regex.Pattern
 class StageTwoTest {
     private val args = InstrumentationRegistry.getArguments()
     private val phone = PhoneRobot(args.getString("nom") ?: "envoi")
-    private val safe = By.textStartsWith("À l'abri jusqu'à")
+    private val safe = By.text(Pattern.compile("\\d.* déjà à l'abri")) // pas « Envoi en retard : … »
     private val notSafe = By.text(Pattern.compile("Pas (encore )?à l'abri.*"))
 
     @Before fun open() = phone.open()
@@ -32,7 +32,7 @@ class StageTwoTest {
 
     /** Pas de carré à viser devant une caméra virtuelle : l'écran du lecteur s'ouvre, puis le code est donné. */
     @Test fun link() {
-        phone.need(By.text("Aucun ordinateur relié : rien ne sera envoyé"))
+        phone.need(By.text("Aucun ordinateur relié : reliez-le dans Réglages"))
         phone.need(By.text("Réglages")).click()
         phone.need(By.text("Aucun ordinateur relié"))
         phone.photo("1-sans-ordinateur")

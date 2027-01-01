@@ -12,12 +12,12 @@
     <string name="camera_front_name">Caméra avant</string>
     <string name="stop_hint">Gardez le doigt appuyé pour arrêter</string>
     <string name="stop_short">La vidéo continue. Pour arrêter, gardez le doigt appuyé.</string>
-    <string name="no_computer">Aucun ordinateur relié : rien ne sera envoyé</string>
+    <string name="no_computer">Aucun ordinateur relié : reliez-le dans Réglages</string>
     <string name="nothing_sent">Attention : rien n\'est envoyé</string>
     <string name="sending_starts">L\'envoi commence…</string>
-    <string name="safe_until">À l\'abri jusqu\'à %1$s</string>
-    <string name="safe_no_sound">Sans son, à l\'abri jusqu\'à %1$s</string>
-    <string name="safe_late">Envoi en retard : à l\'abri jusqu\'à %1$s</string>
+    <string name="safe_until">%1$s déjà à l\'abri</string>
+    <string name="safe_no_sound">Sans son : %1$s déjà à l\'abri</string>
+    <string name="safe_late">Envoi en retard : %1$s déjà à l\'abri</string>
     <string name="sending_offline">Pas de réseau : gardé sur ce téléphone, partira tout seul</string>
     <string name="sending_silent">L\'ordinateur ne répond pas : gardé sur ce téléphone, partira tout seul</string>
     <string name="sending_full">Ordinateur plein : gardé sur ce téléphone seulement</string>
@@ -25,7 +25,7 @@
     <string name="before_silent">L\'ordinateur ne répond pas : la vidéo attendra sur ce téléphone</string>
     <string name="before_full">Ordinateur plein : faites-y de la place, sinon rien n\'arrivera</string>
     <string name="before_password">L\'ordinateur refuse ce téléphone : reliez-le à nouveau dans Réglages</string>
-    <string name="before_stranger">Un autre appareil a pris la place de l\'ordinateur : rien ne lui sera envoyé</string>
+    <string name="before_stranger">Un autre appareil a pris la place de l\'ordinateur : reliez à nouveau le vôtre dans Réglages</string>
     <string name="starting">La caméra démarre…</string>
     <string name="finishing">Fin de la vidéo : gardez le téléphone allumé</string>
     <string name="done">Dernière vidéo : pas à l\'abri, sur ce téléphone seulement</string>
