@@ -118,5 +118,7 @@ En attente avec leur fonction : `Age`, `S3Client`, `TimeStamp`, `NasFinder`, `Al
 - Android 17 ne dit plus que le lecteur d'empreinte est bloqué : il prend le code du téléphone, puis redemande le doigt. Un « réussi » obtenu par ce code est refusé (`aSuccessByThePhoneCodeIsRefused`).
 - Un réglage mal écrit, téléphone plein, est quand même changé en mémoire : remettre l'ancien avant de dire non (`aCodeThatWasNotWrittenIsNotTheCode`).
 - Un écran posé par-dessus « Filmer » doit redire l'alerte qu'il cache (`theKeypadSaysWhatIsWrong`).
+- Lecteur bloqué, le Galaxy répond « erreur 7 » sans proposer le code du téléphone, pourtant permis : le redemander seul (`aBlockedReaderStillLeavesThePhoneCode`, vu le 01/01/2027).
+- Un envoi « muet » reprend souvent en quelques secondes : ne pas alarmer avant douze (`aShortHiccupIsSilent`).
 
 **NAS (V2)** : TerraMaster TOS 7, WebDAV en HTTPS, port 474. Vu en vrai avec la 0.2 : certificat inconnu, puis erreur 404 (mauvais dossier), puis connexions fermées en cours d'envoi.

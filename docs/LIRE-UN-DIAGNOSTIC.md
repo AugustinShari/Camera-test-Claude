@@ -16,6 +16,7 @@ Puis seulement les lignes autour de l'heure en cause. En tête de fichier : vers
 | `première image N ms après l'appui` | N < 3 000 | regarder ce qui sépare `Starting`, `encodeur`, `caméra liée` et `première image` |
 | `état \| Recording` puis `Finishing`, `Done` | la prise va au bout | `Failed(…)` : la raison est dedans |
 | `vibration \| courte`, `courte, arrêt` ou `longue` | ça filme, la personne a arrêté, ou rien n'est filmé ; toute prise, pas seulement le départ rapide | « tue par le choix » : la personne l'a voulu (D22) |
+| `vibration \| deux fois, gardée mais pas envoyée` | 1,5 à 75 s après la fin, envoi arrêté depuis 12 s au moins : la vidéo est entière, l'ordinateur ne la reçoit pas | absente alors que `liaison` dit `SILENT`, `FULL`, `PASSWORD` ou `STRANGER` à la fin, et qu'aucune copie légère n'est arrivée |
 | `écran \| premier toucher`, après chaque `visible` | Témoin a reçu un toucher | absent alors que la personne a touché : il s'est perdu avant Témoin ; chercher une autre fenêtre devant |
 | `départ rapide \| abandonné` | absent | écran éteint trop tôt, ou prise précédente encore en cours |
 
@@ -31,6 +32,9 @@ Le code n'y est jamais écrit, ni sa longueur.
 | `bon code`, puis `état \| Finishing` | la prise s'arrête | sans `Finishing` : la prise demandée était déjà finie |
 | `empreinte à la place du code : GIVEN` | doigt accepté | `REFUSED` ou `NO_FINGER` : la prise continue, lire la ligne d'avant |
 | `empreinte \| sans réponse, erreur N d'Android` | 10 ou 13 : la personne a renoncé, ou choisi « Taper mon code » | 3 : 30 s sans doigt ; 5 : écran éteint ; 7 ou 9 : lecteur bloqué |
+| `suppression \| N demandées, code d'arrêt : oui` | empreinte, puis le clavier de Témoin dessous (D25) | `non` : aucun code d'arrêt, le code du téléphone est demandé |
+| `suppression \| empreinte : GIVEN`, ou `bon code`, puis `N supprimées sur N` | la preuve, puis le résultat | preuve sans résultat : Témoin fermé entre-temps |
+| `empreinte \| lecteur bloqué : le code du téléphone seul est demandé` | suite de l'erreur 7 ou 9, sans code d'arrêt | absente après une erreur 7 hors d'une prise : la question n'est pas reposée |
 | `empreinte \| code du téléphone donné à la place du doigt` | absent | cet Android accepte le code là où seul le doigt est demandé ; Témoin l'a refusé |
 | `pas écrit` ou `pas retiré` | absent | téléphone plein : l'ancien état vaut toujours |
 

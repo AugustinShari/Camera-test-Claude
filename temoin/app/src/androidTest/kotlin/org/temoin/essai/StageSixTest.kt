@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.temoin.essai.take.TakeState
+import java.io.File
 import java.util.regex.Pattern
 
 /**
@@ -187,6 +188,39 @@ class StageSixTest {
         assertTrue("le doigt d'un autre", filming)
         finger(1)
         finished("mon empreinte, verrouillé")
+    }
+
+    /** D25 : un code d'arrêt existe, c'est lui qui remplace l'empreinte pour supprimer, jamais celui du téléphone. */
+    @Test fun myCodeDeletesToo() {
+        val prises = File(phone.app.filesDir, "prises")
+        fun left() = prises.list().orEmpty().size
+        val asked = By.pkg("com.android.systemui").text(text(R.string.delete_prove))
+        fun delete() {
+            phone.reach(By.text(text(R.string.delete))).click()
+            phone.need(By.text(text(R.string.delete_yes))).click()
+            phone.need(asked)
+        }
+        phone.unlock()
+        phone.open()
+        val before = left()
+        assertTrue("au moins deux vidéos", before >= 2)
+        phone.need(By.text(text(R.string.videos))).click()
+        delete()
+        finger(2)
+        assertEquals("le doigt d'un autre", before, left())
+        phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_type)))
+        phone.need(By.text(text(R.string.delete_code_title)))
+        phone.photo("7-code-pour-supprimer")
+        keys("1234")
+        phone.need(By.text(text(R.string.code_wrong)))
+        assertEquals("le code du téléphone n'est pas le bon", before, left())
+        keys("4826")
+        phone.need(By.text(text(R.string.videos)))
+        assertEquals("le code d'arrêt", before - 1, left())
+        delete()
+        finger(1)
+        phone.need(By.text(text(R.string.videos)))
+        assertEquals("mon empreinte", before - 2, left())
     }
 
     private fun phonePad(code: String) {

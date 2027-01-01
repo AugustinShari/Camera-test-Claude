@@ -5,12 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.temoin.essai.CameraWindow
 import org.temoin.essai.Owner
 import org.temoin.essai.Proof
@@ -33,13 +31,7 @@ class StopAsk(private val window: CameraWindow) {
 
     fun open(state: TakeState) = state is TakeState.Recording && state.since == asked
 
-    /** Le dernier code tapé était mauvais. */
-    var wrong by mutableStateOf(false)
-        private set
-
-    /** Un code est regardé. */
-    var busy by mutableStateOf(false)
-        private set
+    val typed = TypedCode(window)
 
     /** La question d'empreinte posée. Elle n'éteint pas le clavier : Android peut la perdre sans jamais répondre. */
     private var question: Job? = null
@@ -49,7 +41,7 @@ class StopAsk(private val window: CameraWindow) {
         if (!code.exists.value) return halt("appui long")
         window.app.diagnostics.note("code d'arrêt", "demandé")
         question?.cancel() // restée sans réponse, elle empêcherait d'en poser une autre
-        wrong = false
+        typed.fresh()
         asked = began()
         finger()
     }
@@ -57,22 +49,10 @@ class StopAsk(private val window: CameraWindow) {
     /** Une question d'empreinte continue : écran éteint juste après le bon doigt, il arrête quand même. */
     fun close() { asked = null }
 
-    /** Un code à la fois, et pour la prise qui était en cours quand on l'a tapé. */
-    fun type(typed: String) {
-        if (busy) return
-        busy = true
+    /** Pour la prise qui était en cours quand on l'a tapé. */
+    fun type(digits: String) {
         val take = began()
-        window.lifecycleScope.launch {
-            try {
-                when (withContext(Dispatchers.Default) { code.attempt(typed) }) {
-                    Answer.GOOD -> stop("bon code", take)
-                    Answer.WRONG -> wrong = true
-                    Answer.WAIT -> Unit // l'écran compte les secondes
-                }
-            } finally {
-                busy = false
-            }
-        }
+        typed.type(digits) { stop("bon code", take) }
     }
 
     fun finger() {

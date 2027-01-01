@@ -1,31 +1,30 @@
 # Reprendre ici
 
-Mis à jour le 30/12/2026. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
+Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
 
 ## Quoi lire, et rien de plus
 1. Ce fichier.
 2. Pour lire l'essai de la personne : `LIRE-UN-DIAGNOSTIC.md`.
 3. Pour toucher au code : `CARTE-DU-CODE.md` (où est quoi, règles à ne pas défaire, commandes), puis seulement les fichiers désignés.
-4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D24) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
+4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D25) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
 
 ## Où l'on en est
-- Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées** (la 5 le 29/12/2026, sur un seul départ verrouillé prouvé : voir `ETAPES.md`). **Deux étapes attendent la personne**, à sa demande : la 6, « Mon code protège l'arrêt » (F12, S6), dont l'essai n° 2 reste à faire, et la **7, « Je retrouve mes vidéos, et un proche y arrive seul »** (F10, F11, D24), jamais essayée sur un vrai téléphone.
-- En ligne depuis le 30/12/2026, 09:37 UTC : « étape 7, essai 1 » (`versionCode` 12), compilée depuis `f757a02`, qui contient aussi l'étape 6, et ordinateur Windows 1.5.1, inchangé. Version, clé et attestation relues sur le fichier déposé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- Essai réel n° 1 de l'étape 6, le 29/12/2026 : bon, deux changements demandés (voir `ETAPES.md`). **« étape 6, essai 2 »** (`versionCode` 11) les contient : empreinte demandée d'abord (D23), vibration pour toute prise (D22).
+- Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées**. **Les 6 et 7 sont essayées sur son téléphone, sans « validé »** : bonnes, deux corrections demandées le 01/01/2027 (voir `ETAPES.md`).
+- En ligne depuis le 30/12/2026 : « étape 7, essai 1 » (`versionCode` 12), compilée depuis `f757a02`, et ordinateur Windows 1.5.1, inchangé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Écrite, pas encore publiée : « étape 7, essai 2 »** (`versionCode` 13). Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée.
+- Essais : Android imité 318 et 54, aucun raté. Téléphones virtuels : voir la demande de fusion n° 4.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Ses deux essais sur « étape 7, essai 1 » : le n° 2 de l'étape 6, puis celui de l'étape 7 avec un proche (`ETAPES.md`, code d'arrêt retiré avant). Puis lire son diagnostic (`LIRE-UN-DIAGNOSTIC.md`). Chaque étape n'est finie que lorsqu'elle écrit « validé » pour elle.
-2. Ensuite, « Fin de la V1 » dans `ETAPES.md`. Avant : décider avec elle des points 13 à 15 de la liste d'attente.
-
-Essais de cette version sur téléphones virtuels : long (`d16878f`) 397 bons, un raté, dû à `QuickTile`, qui ne répondait pas au volet d'Android 17 quand rien n'avait changé ; le volet gardait Témoin ouvert, sans rien faire. Défaut de l'étape 5, corrigé (`93fd17e`), puis essai court complet sans raté. Essai long pas refait après.
+1. Essai long sur téléphones virtuels, puis demander l'accord de publier « étape 7, essai 2 ».
+2. Son essai n° 2 (`ETAPES.md`, étape 7), puis « validé » pour la 6 et pour la 7, chacune séparément.
+3. « Fin de la V1 », commencée à sa demande : tout est dans `FIN-DE-LA-V1.md` (ce qui change, ce qui casse, plan, décisions à prendre).
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
 ## Économiser le quota (demande de la personne, 28/12/2026)
 - Elle passe l'effort à « Élevé ». Le pourcentage restant n'est pas visible d'ici.
-- Étape 7 : trois agents au plus (29/12/2026).
-- **Pas d'agents ni de relecture à plusieurs sans son accord** : cinq agents ont consommé 20 % du quota. Ne jamais relancer un agent qui a rendu son compte rendu ; enregistrer chaque compte rendu dès qu'il arrive.
+- Agents permis le 01/01/2027 pour ce travail ; rester peu nombreux (moins de dix, dire pourquoi). Avant : cinq agents ont consommé 20 % du quota. Ne jamais relancer un agent qui a rendu son compte rendu ; enregistrer chaque compte rendu dès qu'il arrive.
 - Laisser GitHub faire les essais longs : ils ne coûtent rien. Attendre leur fin par une commande en arrière-plan, sans surveiller.
 - Ne jamais afficher un journal entier : `outils/reprise/` ne montre que ce qui a raté.
 - Une question courte appelle une réponse courte. Dire où l'on en est quand un travail dure.
@@ -44,7 +43,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Les téléphones virtuels acceptent trois images de caméra à la fois, le S25 Ultra non : jamais plus de deux.
 
 ## En attente d'une réponse
-Ses deux essais (point 1).
+Points 13 à 15 de la liste d'attente ; les vidéos de l'ancienne application 0.9.1 (`FIN-DE-LA-V1.md`).
 
 ## Travail non terminé
 Aucun dans le code.

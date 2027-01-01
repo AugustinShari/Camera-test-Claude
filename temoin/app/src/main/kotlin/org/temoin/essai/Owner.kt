@@ -7,6 +7,7 @@ import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.temoin.essai.stop.fingerLocked
 import org.temoin.essai.stop.fingerUnusable
 import kotlin.coroutines.resume
 
@@ -15,12 +16,19 @@ enum class Proof { GIVEN, REFUSED, NO_LOCK, NO_FINGER }
 
 /** Demande à Android si c'est bien la personne : empreinte, ou code du téléphone. Témoin ne voit ni l'un ni l'autre. */
 class Owner(private val activity: Activity) {
-    /** Empreinte, ou code du téléphone, au choix de la personne. */
+    /**
+     * Empreinte, ou code du téléphone, au choix de la personne. Lecteur bloqué par de mauvais doigts, le Galaxy répond
+     * « erreur 7 » sans proposer le code : plus rien ne se supprimait (vu le 01/01/2027). Le code seul est redemandé.
+     */
     suspend fun prove(title: String): Proof {
         // Seulement s'il n'y a vraiment ni code ni empreinte. Lecteur bloqué après cinq mauvais doigts, protection
-        // contre le vol : Android dit aussi « impossible », et n'importe qui passerait. On demande, et il refusera.
+        // contre le vol : Android dit aussi « impossible », et n'importe qui passerait. On demande, et il décide.
         if (!secure()) return Proof.NO_LOCK
-        val answer = ask(title, Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+        var answer = ask(title, Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+        if (fingerLocked(answer)) {
+            note("lecteur bloqué : le code du téléphone seul est demandé")
+            answer = ask(title, Authenticators.DEVICE_CREDENTIAL)
+        }
         return if (answer == GIVEN) Proof.GIVEN else Proof.REFUSED
     }
 

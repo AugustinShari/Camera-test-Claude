@@ -138,4 +138,36 @@ class OwnerTest {
         questions[0].accept()
         assertEquals(Proof.GIVEN, proof.getCompleted())
     }
+
+    private fun elsewhere() =
+        GlobalScope.async(Dispatchers.Main) { Owner(activity).prove("Supprimer") }.also { later() }
+
+    /** Essai du 01/01/2027 : cinq mauvais doigts, puis neuf suppressions refusées d'un coup par « erreur 7 ». */
+    @Test fun aBlockedReaderStillLeavesThePhoneCode() {
+        for (locked in listOf(7, 9)) {
+            questions.clear()
+            val proof = elsewhere()
+            questions.single().error(locked)
+            assertFalse("pas de refus sans rien proposer", proof.isCompleted)
+            assertEquals("le code seul", phoneCode, questions.last().ways)
+            questions.last().accept(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
+            assertEquals(Proof.GIVEN, proof.getCompleted())
+        }
+    }
+
+    /** Une seule fois : ni boucle de questions, ni passage sans preuve. */
+    @Test fun aSecondRefusalIsARefusal() {
+        val proof = elsewhere()
+        questions.single().error(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT)
+        questions.last().error(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT)
+        assertEquals(2, questions.size)
+        assertEquals(Proof.REFUSED, proof.getCompleted())
+    }
+
+    @Test fun givingUpIsNotAskedTwice() {
+        val proof = elsewhere()
+        questions.single().error(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
+        assertEquals(Proof.REFUSED, proof.getCompleted())
+        assertEquals(1, questions.size)
+    }
 }

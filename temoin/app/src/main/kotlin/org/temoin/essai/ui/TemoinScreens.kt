@@ -26,6 +26,7 @@ import org.temoin.essai.first.Page
 import org.temoin.essai.first.Trial
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
+import org.temoin.essai.stop.TypedCode
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
 
@@ -64,6 +65,7 @@ fun TemoinScreens(window: MainActivity) {
         if (first.trial.value != Trial.Running) place = Place.FILM
         playing = null
         window.newCode(null)
+        window.deleting.close()
     }
     // Laissée sans réponse, la question sur l'autre ordinateur ne revient pas plus tard, à la place d'un autre écran.
     LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
@@ -91,6 +93,7 @@ fun TemoinScreens(window: MainActivity) {
             BackHandler { window.newCode(null) }
             NewCodeScreen(window::newCode) { window.newCode(null) }
         }
+        window.deleting.asked != null && !state.filming -> DeleteCode(window)
         here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS })
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
@@ -166,14 +169,34 @@ fun Film(window: CameraWindow, onVideos: () -> Unit, onSettings: () -> Unit) {
 @Composable
 private fun StopCode(window: CameraWindow, alert: String?) {
     val stopping = window.stopping
+    val typed = stopping.typed
     BackHandler(onBack = stopping::close)
+    StopCodeScreen(
+        alert, typed.wrong, codeWait(window, typed), typed.busy, stopping::type, stopping::finger, stopping::close,
+    )
+}
+
+@Composable
+private fun DeleteCode(window: MainActivity) {
+    val deleting = window.deleting
+    val typed = deleting.typed
+    BackHandler(onBack = deleting::close)
+    DeleteCodeScreen(
+        deleting.asked.orEmpty().size, typed.wrong, codeWait(window, typed), typed.busy, deleting::type,
+        deleting::finger, deleting::close,
+    )
+}
+
+/** Secondes à attendre avant le prochain code. */
+@Composable
+private fun codeWait(window: CameraWindow, typed: TypedCode): Int {
     val wait by produceState(window.app.stopCode.waitSeconds()) {
         while (true) {
-            if (!stopping.busy) value = window.app.stopCode.waitSeconds()
+            if (!typed.busy) value = window.app.stopCode.waitSeconds()
             delay(200)
         }
     }
-    StopCodeScreen(alert, stopping.wrong, wait, stopping.busy, stopping::type, stopping::finger, stopping::close)
+    return wait
 }
 
 @Composable
@@ -228,7 +251,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         back = onBack,
         play = onPlay,
         share = window::shareVideo,
-        delete = window::delete,
+        delete = window.deleting::ask,
         sendAgain = window::sendAgain.takeIf { shelter.link != null },
         shareDiagnostic = { window.shareDiagnostic(it.take) },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
