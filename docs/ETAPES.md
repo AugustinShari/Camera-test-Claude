@@ -241,9 +241,12 @@ Une semaine d'usage normal, avec un carnet des gênes. Ensuite : nom définitif,
 14. *(Décidé le 01/01/2027 : les alertes disent quoi faire et se touchent, avant la prise seulement. Livré dans « étape 7, essai 2 ».)*
 15. *(Décidé le 01/01/2027 : l'ordre des écrans ne change pas.)*
 16. Relier un autre ordinateur, ou retirer le sien, se fait encore avec le code du téléphone, qu'un proche peut connaître. Demander là aussi le code d'arrêt dès qu'il existe ? À décider avec la personne (01/01/2027, suite de D25).
+17. **Code de contrainte, comme dans la bêta** (choix de la personne, 01/01/2027 ; place dans cet ordre à fixer avec elle à la fin de la V1) : ce code montre un arrêt, et Témoin continue de filmer et d'envoyer. Elle sait que le point vert d'Android reste visible et peut trahir ; un avertissement clair le dira en créant le code. Variante proposée, non retenue : arrêter vraiment de filmer, finir l'envoi sans rien afficher, et faire semblant de supprimer.
+    - À reprendre de l'ancienne application (commit `d71c0a8`) : `CodeGuard`, `BioGate`, `SessionSummary.disguised`, `RecorderState.hide`, la notification qui ment de la même façon. Ce code ne remet jamais à zéro le compte des essais, est accepté partout où l'autre l'est (D25 comprise) sans rien changer, et n'efface rien.
+    - À régler avant : règle 6 de `CLAUDE.md` (menace, phrase, composant, essai), et un essai sur le Galaxy de tout ce qu'Android montre : point vert, volet, applications actives, chaleur, batterie.
 
 **V3, à décider après plusieurs mois d'usage**
 Direct vers une plateforme, commande vocale, horodatage certifié et rapport de preuve, C2PA, mode Pro, micros externes, S3, iPhone (demande un Mac et un compte Apple payant).
 
 **Seulement après des essais avec des personnes concernées**
-Faux arrêt par code de contrainte : le point vert d'Android peut le trahir, et la ruse découverte peut mettre en danger.
+Conseiller le code de contrainte (point 17) à d'autres que la personne : la ruse découverte peut mettre en danger.
