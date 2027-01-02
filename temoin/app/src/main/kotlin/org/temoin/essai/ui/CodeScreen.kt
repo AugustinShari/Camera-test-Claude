@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.temoin.essai.R
 import org.temoin.essai.stop.StopCode
+import org.temoin.essai.stop.Why
 
 /**
  * Arrêter la prise : le code, ou l'empreinte à sa place (F12). [wait] : secondes avant le prochain essai.
@@ -64,16 +65,21 @@ fun StopCodeScreen(
     SecondButton(stringResource(R.string.code_back), Modifier.fillMaxWidth(), onBack)
 }) { Keypad(!busy && wait == 0, onCode) }
 
-/** Supprimer [count] vidéos : le même code, ou l'empreinte à sa place (D25). */
+/** Supprimer [count] vidéos, ou changer d'ordinateur : le même code, ou l'empreinte à sa place (D25, D26). */
 @Composable
-fun DeleteCodeScreen(
-    count: Int, wrong: Boolean, wait: Int, busy: Boolean,
-    onCode: (String) -> Unit, onFinger: () -> Unit, onKeep: () -> Unit,
-) = Halves(R.string.delete_code_title, {
+fun OwnerCodeScreen(
+    why: Why, count: Int, wrong: Boolean, wait: Int, busy: Boolean,
+    onCode: (String) -> Unit, onFinger: () -> Unit, onNo: () -> Unit,
+) = Halves(R.string.ask_title, {
     Refused(wrong, wait)
-    Text(pluralStringResource(R.plurals.delete_code_text, count, count), fontSize = 17.sp, lineHeight = 23.sp)
-    MainButton(stringResource(R.string.delete_finger), Modifier.fillMaxWidth(), onFinger)
-    SecondButton(stringResource(R.string.delete_no), Modifier.fillMaxWidth(), onKeep)
+    val what = when (why) {
+        Why.DELETE -> pluralStringResource(R.plurals.ask_delete, count, count)
+        Why.LINK -> stringResource(R.string.ask_link)
+        Why.UNLINK -> stringResource(R.string.ask_unlink)
+    }
+    Text(what + " " + stringResource(R.string.ask_which), fontSize = 17.sp, lineHeight = 23.sp)
+    MainButton(stringResource(why.finger), Modifier.fillMaxWidth(), onFinger)
+    SecondButton(stringResource(why.no), Modifier.fillMaxWidth(), onNo)
 }) { Keypad(!busy && wait == 0, onCode) }
 
 /** Mauvais code, ou combien de temps attendre. */

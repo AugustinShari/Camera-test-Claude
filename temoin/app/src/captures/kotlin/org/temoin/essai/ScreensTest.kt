@@ -32,6 +32,7 @@ import org.temoin.essai.send.Mobile
 import org.temoin.essai.send.MobileChoice
 import org.temoin.essai.send.Outside
 import org.temoin.essai.send.Shelter
+import org.temoin.essai.stop.Why
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Unfinished
@@ -39,13 +40,14 @@ import org.temoin.essai.take.Video
 import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.ComputerOffers
 import org.temoin.essai.ui.ComputerPage
-import org.temoin.essai.ui.DeleteCodeScreen
 import org.temoin.essai.ui.DeleteScreen
+import org.temoin.essai.ui.DiagnosticCard
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
 import org.temoin.essai.ui.HelpScreen
 import org.temoin.essai.ui.NewCodeScreen
+import org.temoin.essai.ui.OwnerCodeScreen
 import org.temoin.essai.ui.PermissionScreen
 import org.temoin.essai.ui.PermissionsPage
 import org.temoin.essai.ui.QuickPage
@@ -114,10 +116,14 @@ class ScreensTest(private val sense: String, private val size: String) {
         )
         VideosScreen(videos, true, VideoActions(), at.toLocalDate())
     }
-    private fun settings(name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false) = show(name) {
+    private fun settings(
+        name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false,
+    ) = show(name) {
         SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
-            SettingsActions())
+            null, SettingsActions())
     }
+    @Test fun diagnosticKept() = show("18-diagnostic") { DiagnosticCard(true, SettingsActions()) }
+    @Test fun diagnosticCut() = show("18-diagnostic-coupe") { DiagnosticCard(false, SettingsActions()) }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
     @Test fun outsideScan() = settings("14-dehors-code", Shelter(Link.GOOD), Outside.COMPUTER_WITHOUT)
@@ -139,9 +145,13 @@ class ScreensTest(private val sense: String, private val size: String) {
     @Test fun codeWrong() = code("17-code-mauvais", wrong = true)
     @Test fun codeWait() = code("17-code-attente", wait = 28)
     private fun deleteCode(name: String, count: Int, wrong: Boolean = false) =
-        show(name) { DeleteCodeScreen(count, wrong, 0, false, {}, {}, {}) }
+        show(name) { OwnerCodeScreen(Why.DELETE, count, wrong, 0, false, {}, {}, {}) }
     @Test fun codeToDelete() = deleteCode("17-code-supprimer", 1)
     @Test fun codeToDeleteAll() = deleteCode("17-code-supprimer-tout", 12, wrong = true)
+    private fun linkCode(name: String, why: Why) =
+        show(name) { OwnerCodeScreen(why, 0, false, 0, false, {}, {}, {}) }
+    @Test fun codeToLink() = linkCode("17-code-relier", Why.LINK)
+    @Test fun codeToUnlink() = linkCode("17-code-retirer", Why.UNLINK)
     @Test fun codeNew() = show("17-code-nouveau") { NewCodeScreen({}, {}) }
     @Test fun codeThere() = settings("17-code-reglages", Shelter(null), code = true)
     @Test fun arrivedLightNext() = film("6-copie-legere-suite", TakeState.Done("a"),
@@ -209,6 +219,7 @@ class ScreensTest(private val sense: String, private val size: String) {
 
     @Test fun welcomeQuick() = show("19-page-4") { QuickPage(false, {}, {}) }
     @Test fun welcomeQuickThere() = show("19-page-4-pose") { QuickPage(true, {}, {}) }
+    @Test fun welcomeQuickOldCode() = show("19-page-4-ancien-code") { QuickPage(false, {}, {}, lostCode = true) }
     @Test fun welcomeQuickByHand() = show("19-page-4-a-la-main") { QuickPage(false, null, {}) }
 
     companion object {

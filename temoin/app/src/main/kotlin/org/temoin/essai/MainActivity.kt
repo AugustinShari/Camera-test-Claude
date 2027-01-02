@@ -20,7 +20,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.temoin.PairingCode
 import org.temoin.capture.Facing
-import org.temoin.essai.stop.DeleteAsk
+import org.temoin.essai.stop.Demand
+import org.temoin.essai.stop.OwnerAsk
+import org.temoin.essai.stop.Why
 import org.temoin.essai.take.Video
 import org.temoin.essai.ui.Alone
 import org.temoin.essai.ui.Place
@@ -99,32 +101,21 @@ class MainActivity : CameraWindow() {
      * dont l'adresse a changé. Pour un autre que le sien, on demande d'abord.
      */
     fun link(code: PairingCode) {
-        if (app.sending.isAnother(code)) stranger = code else asOwner(R.string.link_prove) { join(code) }
+        if (app.sending.isAnother(code)) stranger = code else join(code)
     }
 
-    private fun join(code: PairingCode) {
+    private fun join(code: PairingCode) = proving.ask(Demand(Why.LINK) {
         app.sending.link(code)
         checkComputer()
-    }
+    })
 
     fun replace(yes: Boolean) {
         val code = stranger ?: return
         stranger = null
-        if (yes) asOwner(R.string.link_prove) { join(code) }
+        if (yes) join(code)
     }
 
-    fun unlink() = asOwner(R.string.unlink_prove) { app.sending.unlink() }
-
-    /** Avec l'empreinte ou le code du téléphone : quelques secondes de téléphone emprunté ne doivent pas suffire. */
-    private fun asOwner(why: Int, action: () -> Unit) {
-        lifecycleScope.launch {
-            val proof = Owner(this@MainActivity).prove(getString(why))
-            app.diagnostics.note("ordinateur", "changement demandé, empreinte ou code : $proof")
-            // Sans verrouillage, ce téléphone n'a rien à demander : la confirmation déjà donnée suffit.
-            if (proof == Proof.GIVEN || proof == Proof.NO_LOCK) return@launch action()
-            say(getString(R.string.link_refused))
-        }
-    }
+    fun unlink() = proving.ask(Demand(Why.UNLINK) { app.sending.unlink() })
 
     /** L'empreinte vient d'être donnée : un nouveau code d'arrêt peut être tapé. */
     var choosingCode by mutableStateOf(false)
@@ -161,7 +152,7 @@ class MainActivity : CameraWindow() {
 
     override fun onStop() {
         choosingCode = false // quelqu'un d'autre pourrait reprendre le téléphone : redemander l'empreinte
-        deleting.leave()
+        proving.leave()
         super.onStop()
     }
 
@@ -228,8 +219,10 @@ class MainActivity : CameraWindow() {
     var changes by mutableStateOf(0)
         private set
 
-    /** Demande la preuve, puis supprime. */
-    val deleting = DeleteAsk(this, ::erase)
+    /** Supprimer, ou changer d'ordinateur : quelques secondes de téléphone emprunté ne doivent pas suffire. */
+    val proving = OwnerAsk(this)
+
+    fun delete(videos: List<Video>) = proving.ask(Demand(Why.DELETE, videos.size) { erase(videos) })
 
     private fun erase(videos: List<Video>) {
         lifecycleScope.launch {
@@ -251,16 +244,24 @@ class MainActivity : CameraWindow() {
         }
     }
 
+    /** Coupé : ce qui est déjà écrit est effacé, même la copie préparée pour un partage. */
+    fun keepDiagnostic(on: Boolean) {
+        app.keepDiagnostic(on)
+        lifecycleScope.launch(Dispatchers.IO) { shared.deleteRecursively() }
+    }
+
     suspend fun readDiagnostic(): List<String> = withContext(Dispatchers.IO) { bundle().readLines() }
 
-    private fun bundle(): File = File(cacheDir, "partage").let { dir ->
-        dir.deleteRecursively()
-        app.diagnostics.bundle(dir)
+    private val shared get() = File(cacheDir, "partage")
+
+    private fun bundle(): File {
+        shared.deleteRecursively()
+        return app.diagnostics.bundle(shared)
     }
 
     fun playFailed(video: Video, why: String) {
         app.diagnostics.note("lecture", "${video.take} : $why")
-        say(getString(R.string.play_failed))
+        say(getString(if (app.diagnostics.on.value) R.string.play_failed else R.string.play_failed_alone))
     }
 
     /**

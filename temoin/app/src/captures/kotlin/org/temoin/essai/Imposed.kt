@@ -15,5 +15,12 @@ fun TemoinApp.impose(state: TakeState) {
     shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
 }
 
+/** La prise arrêtée finit à part, en vrai temps. Sans attendre, elle ferait tomber l'essai suivant (02/01/2027). */
+fun TemoinApp.ended() {
+    val limit = System.currentTimeMillis() + 10_000
+    while (takes.state.value is TakeState.Finishing && System.currentTimeMillis() < limit) Thread.sleep(20)
+    check(takes.state.value !is TakeState.Finishing) { "toujours pas finie" }
+}
+
 /** Le premier lancement a été vu : Témoin s'ouvre sur Filmer. */
 fun TemoinApp.known() = first.finish()

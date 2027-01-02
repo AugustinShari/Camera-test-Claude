@@ -98,6 +98,7 @@
     <string name="trial_failed">La vidéo d\'essai a raté</string>
     <string name="welcome_quick">Ajouter le bouton rapide</string>
     <string name="welcome_quick_text">Il lance la vidéo en un geste, même téléphone verrouillé.</string>
+    <string name="welcome_old_code">Votre ancien code d\'arrêt ne sert plus. Recréez-le dans Réglages.</string>
     <string name="welcome_quick_add">Ajouter le bouton</string>
 
     <!-- Aide -->
@@ -171,12 +172,17 @@
     <string name="delete_no">Garder</string>
     <string name="delete_prove">Confirmez la suppression</string>
     <string name="delete_no_lock">Rien n\'est supprimé : activez d\'abord le verrouillage du téléphone (empreinte ou code).</string>
-    <string name="delete_only_code">L\'empreinte ne peut pas servir pour l\'instant : tapez votre code d\'arrêt.</string>
-    <string name="delete_code_title">Tapez votre code d\'arrêt</string>
-    <plurals name="delete_code_text">
-        <item quantity="one">%1$d vidéo sera supprimée de ce téléphone. Le code qui arrête une vidéo sert aussi ici, pas celui du téléphone.</item>
-        <item quantity="other">%1$d vidéos seront supprimées de ce téléphone. Le code qui arrête une vidéo sert aussi ici, pas celui du téléphone.</item>
+    <string name="ask_only_code">L\'empreinte ne peut pas servir pour l\'instant : tapez votre code d\'arrêt.</string>
+    <string name="ask_title">Tapez votre code d\'arrêt</string>
+    <plurals name="ask_delete">
+        <item quantity="one">%1$d vidéo sera supprimée de ce téléphone.</item>
+        <item quantity="other">%1$d vidéos seront supprimées de ce téléphone.</item>
     </plurals>
+    <string name="ask_link">Vos prochaines vidéos iront sur l\'ordinateur dont vous venez de scanner le carré.</string>
+    <string name="ask_unlink">Plus aucune vidéo ne partira vers votre ordinateur.</string>
+    <string name="ask_which">Le code qui arrête une vidéo sert aussi ici, pas celui du téléphone.</string>
+    <string name="link_finger">Relier avec mon empreinte</string>
+    <string name="unlink_finger">Retirer avec mon empreinte</string>
     <string name="delete_finger">Supprimer avec mon empreinte</string>
     <string name="delete_kept">Gardées : celles que l\'ordinateur n\'a plus.</string>
     <string name="delete_refused">Rien n\'a été supprimé.</string>
@@ -188,6 +194,7 @@
     <string name="share_video">Partager la vidéo</string>
     <string name="share_diagnostic">Partager le diagnostic</string>
     <string name="play_failed">Cette vidéo ne se lit pas. Partagez son diagnostic.</string>
+    <string name="play_failed_alone">Cette vidéo ne se lit pas.</string>
 
     <!-- Réglages -->
     <string name="settings">Réglages</string>
@@ -254,7 +261,7 @@
     <string name="quick_phone">Ouvrir les réglages du téléphone</string>
     <string name="quick_icon_remove">Retirer l\'icône</string>
     <string name="code">Code d\'arrêt</string>
-    <string name="code_text">Pour arrêter une vidéo ou en supprimer, Témoin demande votre empreinte, ou ce code si elle n\'est pas lue. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
+    <string name="code_text">Pour arrêter ou supprimer une vidéo, ou changer d\'ordinateur, Témoin demande votre empreinte, ou ce code si elle n\'est pas lue. Éteindre le téléphone ou forcer l\'arrêt de Témoin arrête la vidéo. Ouvrir l\'appareil photo coupe l\'image.</string>
     <string name="code_there">Un code protège l\'arrêt</string>
     <string name="code_create">Créer un code</string>
     <string name="code_change">Changer</string>
@@ -304,6 +311,9 @@
     <string name="diagnostic">Diagnostic</string>
     <string name="diagnostic_text">Il raconte ce que l\'application a fait. Il ne contient ni image, ni son, ni lieu. Rien ne part sans vous.</string>
     <string name="read_diagnostic">Lire avant de partager</string>
+    <string name="diagnostic_cut">Couper et effacer</string>
+    <string name="diagnostic_off">Coupé et effacé. Si Témoin tombe en panne, rien ne dira pourquoi.</string>
+    <string name="diagnostic_again">Rallumer</string>
     <string name="version">Version d\'essai (%1$s), non vérifiée par un tiers</string>
 
     <!-- Notification -->

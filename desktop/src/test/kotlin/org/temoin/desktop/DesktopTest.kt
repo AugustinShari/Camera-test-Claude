@@ -44,7 +44,7 @@ class ReceiverTest {
     @Test fun phoneLikeUploadWorksAndDeleteIsRefused() {
         val cfg = createTempDirectory().toFile()
         val r = Receiver(cfg) {}
-        r.folder = File(cfg, "reception"); r.port = 18000 + (System.nanoTime() % 1000).toInt()
+        r.folder = File(cfg, "reception"); r.port = freePort(18000)
         r.start()
         try {
             val base = "https://127.0.0.1:${r.port}"
@@ -100,7 +100,7 @@ class ReceiverTest {
     @Test fun onlyAGrowingManifestReplacesTheOriginal() {
         val cfg = createTempDirectory().toFile(); val got = java.util.Collections.synchronizedList(ArrayList<String>())
         val r = Receiver(cfg, { got += it.name.replace(Regex("-2.*"), "") }) {}
-        r.folder = File(cfg, "reception"); r.port = 19000 + (System.nanoTime() % 1000).toInt(); r.start()
+        r.folder = File(cfg, "reception"); r.port = freePort(19000); r.start()
         try {
             val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_11-00-00"
             fun call(m: String, path: String, body: String? = null) = http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}$path").header("Authorization", auth)
@@ -128,7 +128,7 @@ class ReceiverTest {
     /** Téléphone qui perd le réseau en plein envoi, 30 fois de suite : le récepteur reste disponible et ne garde aucun fichier incomplet. */
     @Test fun abandonedUploadsDoNotBlockTheReceiver() {
         val cfg = createTempDirectory().toFile(); val r = Receiver(cfg) {}
-        r.folder = File(cfg, "reception"); r.port = 17000 + (System.nanoTime() % 900).toInt(); r.start()
+        r.folder = File(cfg, "reception"); r.port = freePort(17000); r.start()
         val open = ArrayList<java.net.Socket>()
         try {
             val http = client(r.fingerprint()); val auth = Credentials.basic(r.user, r.password); val s = "/Temoin/2026-12-21_12-00-00"
@@ -147,7 +147,7 @@ class ReceiverTest {
     /** Un appareil hostile ouvre des centaines de connexions : le téléphone, lui, entre toujours. Et le journal garde la vraie adresse de chacun. */
     @Test fun oneHostileDeviceCannotBlockTheOthers() {
         val cfg = createTempDirectory().toFile(); val logs = java.util.Collections.synchronizedList(ArrayList<String>()); val r = Receiver(cfg) { logs += it }
-        r.folder = File(cfg, "reception"); r.port = 16000 + (System.nanoTime() % 900).toInt(); r.start()
+        r.folder = File(cfg, "reception"); r.port = freePort(16000); r.start()
         val hostile = ArrayList<java.net.Socket>()
         try {
             // Deux appareils d'essai sur la même machine : 127.0.0.2 (hostile) et 127.0.0.1 (téléphone).
@@ -167,7 +167,7 @@ class ReceiverTest {
     /** Refus en plein envoi d'un gros fichier : le téléphone lit bien la raison, au lieu d'une connexion cassée. */
     @Test fun refusalIsReadableEvenDuringALargeUpload() {
         val cfg = createTempDirectory().toFile(); val r = Receiver(cfg) {}
-        r.folder = File(cfg, "reception"); r.port = 15000 + (System.nanoTime() % 900).toInt(); r.start()
+        r.folder = File(cfg, "reception"); r.port = freePort(15000); r.start()
         try {
             val http = client(r.fingerprint()); val body = ByteArray(6_000_000).toRequestBody("video/mp4".toMediaType())
             repeat(5) { assertEquals(403, http.newCall(Request.Builder().url("https://127.0.0.1:${r.port}/interdit.mp4").header("Authorization", Credentials.basic(r.user, r.password)).put(body).build()).execute().use { it.code }) }

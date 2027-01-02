@@ -12,7 +12,8 @@ RACINE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__))
 R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
 LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes par prise, comme l'essai réel
 ETEINT, MINI = (165, 170) if LONG else (6, 12)
-APP, ICI = 'org.temoin.essai', '/data/local/tmp/essai'
+# La version définitive (TEMOIN_APP=org.temoin, compilée avec -Pdefinitif) garde les noms internes de la version d'essai.
+APP, CODE, ICI = os.environ.get('TEMOIN_APP') or 'org.temoin.essai', 'org.temoin.essai', '/data/local/tmp/essai'
 rates = []
 
 
@@ -31,7 +32,7 @@ def constat(texte, bon):
     if not bon: rates.append(texte)
 
 
-def essai(methode, paquet=APP, classe=f'{APP}.StageOneTest', **args):
+def essai(methode, paquet=APP, classe=f'{CODE}.StageOneTest', **args):
     plus = ' '.join(f'-e {k} {v}' for k, v in args.items())
     cible = classe + (f'#{methode}' if methode else '')
     s = adb('shell', f'am instrument -w -r {plus} -e class {cible} {paquet}.test/androidx.test.runner.AndroidJUnitRunner', timeout=400, ok=False)
@@ -123,13 +124,13 @@ def piece():
 
 def premier():
     """Étape 7 : les quatre pages du premier lancement, sans ordinateur ; puis Témoin comme neuf pour la suite."""
-    constat("premier lancement : autoriser, passer, filmer ; une seule fois, et à revoir depuis l'aide", essai('withoutComputer', classe=f'{APP}.StageSevenTest', nom='premier'))
+    constat("premier lancement : autoriser, passer, filmer ; une seule fois, et à revoir depuis l'aide", essai('withoutComputer', classe=f'{CODE}.StageSevenTest', nom='premier'))
     adb('shell', f'pm clear {APP}')
 
 
 def rapide():
     """Étape 5 : filmer en un geste, téléphone verrouillé par un code. Seul le vrai Galaxy dira ce que Samsung en fait."""
-    cinq = f'{APP}.StageFiveTest'; tuile = f'{APP}/.quick.QuickTile'; icone = f'{APP}/.Filmer'
+    cinq = f'{CODE}.StageFiveTest'; tuile = f'{APP}/{CODE}.quick.QuickTile'; icone = f'{APP}/{CODE}.Filmer'
     diag = lambda: (adb('shell', f'cat $(ls -t /data/data/{APP}/files/diagnostics/* | head -1)', ok=False))
     tous = lambda: adb('shell', f'cat $(ls -tr /data/data/{APP}/files/diagnostics/*)', ok=False)
     prises = lambda: int(adb('shell', f'ls /data/data/{APP}/files/prises 2>/dev/null | wc -l', ok=False) or 0)
@@ -141,7 +142,7 @@ def rapide():
     def photo(nom): adb('shell', f'screencap -p {ICI}/{nom}.png', ok=False)
     adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(3)
     ordre = adb('shell', 'settings get secure sysui_qs_tiles'); la = f'custom({tuile})' # ajoutée en dernière page : la mettre en première
-    if la not in ordre: la = f'custom({APP}/{APP}.quick.QuickTile)'
+    if la not in ordre: la = f'custom({APP}/{CODE.removeprefix(APP)}.quick.QuickTile)' # la même, en abrégé
     adb('shell', "settings put secure sysui_qs_tiles '" + ','.join([la] + [t for t in ordre.split(',') if t != la]) + "'"); time.sleep(3)
     try:
         constat('volet rapide, téléphone verrouillé : cinq départs, rien d\'autre à voir sans le code', essai('tileWhileLocked', classe=cinq, nom='rapide'))
@@ -171,11 +172,11 @@ def rapide():
             constat(f'icône ouverte par le téléphone, {nom} : elle filme ({re.findall(r'icône ouverte par .*', tous())[-1:]})', 'première image' in d and prises() == n + 1); arrete()
         constat('icône touchée sur l\'écran d\'accueil : elle filme', essai('theIconTouchedByThePersonFilms', classe=cinq, nom='accueil'))
         adb('shell', 'appops set org.temoin.capture.test SYSTEM_ALERT_WINDOW allow; input keyevent 3'); time.sleep(2)
-        constat('S5 : un faux écran dessiné par une autre application par-dessus Témoin est effacé (Android 12 et suivants)', essai('aFakeScreenOverTemoinIsErased', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest'))
+        constat('S5 : un faux écran dessiné par une autre application par-dessus Témoin est effacé (Android 12 et suivants)', essai('aFakeScreenOverTemoinIsErased', 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest', temoin=APP))
         for verrou in (False, True): # verrouillé, elle y arrive aussi si on l'autorise à s'afficher par-dessus les autres
             if verrou: verrouille()
             n = prises(); mot = 'verrouillé' if verrou else 'déverrouillé'
-            constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', all([essai(m, 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest') for m in ('theQuickWindowIsClosed', 'theIconOnlyOpensTemoin')])); time.sleep(3)
+            constat(f'S5, {mot} : la fenêtre rapide est fermée aux autres applications', all([essai(m, 'org.temoin.capture', 'org.temoin.capture.AnotherAppTest', temoin=APP) for m in ('theQuickWindowIsClosed', 'theIconOnlyOpensTemoin')])); time.sleep(3)
             dits = [x for x in re.findall(r'icône ouverte par .*', tous()) if 'shell' not in x and 'launcher' not in x and f'verrouillé : {str(verrou).lower()}' in x]
             constat(f'S5, {mot} : l\'icône ouverte par une autre application ne filme pas {dits}, {prises() - n} prise de plus', len(dits) >= 2 and all('READY' in x for x in dits) and prises() == n)
     finally: adb('shell', 'input keyevent 224; locksettings clear --old 1234; wm dismiss-keyguard', ok=False); time.sleep(2)
@@ -183,7 +184,7 @@ def rapide():
 
 def code():
     """Étape 6 : le code d'arrêt. Le doigt est posé sur le lecteur virtuel quand l'essai le demande."""
-    six = f'{APP}.StageSixTest'; tuile = f'{APP}/.quick.QuickTile'; fini = threading.Event(); adb('shell', 'logcat -c')
+    six = f'{CODE}.StageSixTest'; tuile = f'{APP}/{CODE}.quick.QuickTile'; fini = threading.Event(); adb('shell', 'logcat -c')
     def doigt():
         n = 0
         while not fini.is_set():
@@ -260,7 +261,7 @@ def main():
         constat('couché, caméra avant, rotation coupée dans les réglages', essai('filmScreenOffThenWatch', nom='avant', sens='couche', camera='avant'))
         adb('emu', 'sensor', 'set', 'acceleration', '0:9.81:0'); time.sleep(4)
         essai('killedWhileFilming', nom='tuee')
-        adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity'); time.sleep(8)
+        adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/{CODE}.MainActivity'); time.sleep(8)
         prises = recuperer(); constat(f'six prises gardées ({len(prises)})', len(prises) == 6)
         for p, (nom, couche, mini) in zip(prises, (('muet', False, 4), ('droit', False, MINI), ('tourne', True, 12), ('couche', True, MINI), ('avant', True, 12), ('tuee', False, 5))): video(p, nom, couche, mini)
         rapide()

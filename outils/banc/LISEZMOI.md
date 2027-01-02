@@ -98,7 +98,7 @@ outils/banc/android_reseaux.py RÉSULTATS PROGRAMMES  # la même chose entre deu
 - **Deux réseaux différents, vraie app Tailscale** (compilée depuis ses sources officielles) : liaison directe interdite, passage du Wi-Fi au
   réseau mobile, mode avion, Tailscale arrêté puis relancé, pendant une prise de plus de deux minutes. Aucun contenu ne sort de Tailscale.
 
-- **Mise à jour vers la clé privée** (`mise_a_jour.py`, Android 11, 13 et 16) : la vraie 0.9.0 est remplacée sans rien effacer. Sept fausses
+- **Mise à jour vers la clé privée** (`mise_a_jour.py`, Android 11, 13, 16 et 17) : la vraie 0.9.0, puis la 0.9.1, sont remplacées sans rien effacer. Sept fausses
   installations refusées : ancienne clé publique, clé inconnue, clé qui se dit héritière, avec ou sans retour en arrière, et après désinstallation.
   La version en ligne, signée avec la vraie clé, s'installe de même par-dessus la 0.9.0.
 

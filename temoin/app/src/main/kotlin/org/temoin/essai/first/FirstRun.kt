@@ -14,9 +14,6 @@ import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeController
 import org.temoin.essai.take.TakeState
 
-/** Témoin a été mis à jour depuis son installation : quelqu'un s'en sert déjà, même s'il a tout supprimé. */
-val Context.updated get() = packageManager.getPackageInfo(packageName, 0).run { lastUpdateTime != firstInstallTime }
-
 /** Les quatre pages du premier lancement, dans l'ordre. */
 enum class Page {
     PERMISSIONS, COMPUTER, TRIAL, QUICK;
@@ -56,13 +53,18 @@ sealed interface Trial {
 
 /**
  * Le premier lancement. [used] : Témoin a déjà filmé, ou est déjà relié. Une mise à jour ne le montre donc jamais à qui
- * s'en sert déjà : le jour venu, l'écran Filmer doit s'ouvrir tout de suite.
+ * s'en sert déjà : le jour venu, l'écran Filmer doit s'ouvrir tout de suite. Installée par-dessus la 0.9.1, elle le
+ * montre : rien n'en est repris, ni l'ordinateur relié, ni le code ([oldCode]).
  */
 class FirstRun(
     context: Context, private val takes: TakeController, private val journal: Journal,
     private val scope: CoroutineScope, used: Boolean,
 ) {
     private val saved = context.getSharedPreferences("premier-lancement", Context.MODE_PRIVATE)
+
+    /** Un code d'arrêt existait dans la 0.9.1, posée ici avant : sans un mot, la personne s'y fierait encore. */
+    val oldCode =
+        !context.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("stop_pin", null).isNullOrEmpty()
     private val flow = MutableStateFlow<Trial>(Trial.None)
     val trial: StateFlow<Trial> = flow.asStateFlow()
     private var run: Job? = null

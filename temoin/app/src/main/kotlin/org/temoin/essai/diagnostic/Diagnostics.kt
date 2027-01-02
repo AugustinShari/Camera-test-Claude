@@ -1,5 +1,8 @@
 package org.temoin.essai.diagnostic
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.temoin.contrat.Journal
 import java.io.File
 import java.io.FileOutputStream
@@ -22,12 +25,39 @@ class Diagnostics(private val dir: File, private val now: () -> LocalDateTime = 
     private var began = now()
     private var syncedNs = 0L
 
-    init { dir.mkdirs() }
+    /** Présent : la personne a coupé le diagnostic. */
+    private val cut = File(dir, "coupe")
+    private val kept: MutableStateFlow<Boolean>
+
+    /** Faux : plus rien n'est écrit. Seule la version définitive se coupe (cahier des charges, section 6). */
+    val on: StateFlow<Boolean> get() = kept.asStateFlow()
+
+    init {
+        dir.mkdirs()
+        kept = MutableStateFlow(!cut.exists())
+    }
+
+    /** Couper efface aussi ce qui est déjà écrit. Rallumé, rien ne s'écrit avant le prochain [begin]. */
+    fun keep(on: Boolean) {
+        kept.value = on
+        writer.execute {
+            file = null
+            if (on) cut.delete() else {
+                files().forEach { it.delete() }
+                try {
+                    cut.createNewFile()
+                } catch (_: IOException) {
+                    // mémoire pleine : coupé jusqu'à la prochaine ouverture, où l'écran Réglages le dira rallumé
+                }
+            }
+        }
+    }
 
     /** Commence un nouveau fichier. [name] : nom de la prise, ou null à l'ouverture de l'application. */
     fun begin(name: String?, header: List<String>) {
         val at = now()
         writer.execute {
+            if (!kept.value) return@execute
             began = at
             file = File(dir, fileName(name ?: FILE.format(at)))
             write("Témoin, fichier de diagnostic du ${DAY.format(at)}\n" +

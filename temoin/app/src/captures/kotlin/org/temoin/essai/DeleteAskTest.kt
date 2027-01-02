@@ -75,7 +75,7 @@ class DeleteAskTest {
     private fun see(text: Int) = screen.onNodeWithText(app.getString(text))
     private fun touch(text: Int) = see(text).performScrollTo().performClick().also { later() }
     private fun there(take: String) = File(app.filesDir, "prises/$take").exists()
-    private val keypad get() = see(R.string.delete_code_title)
+    private val keypad get() = see(R.string.ask_title)
 
     /** « Mes vidéos », la plus récente, « Supprimer du téléphone », « Supprimer ». */
     private fun ask(
@@ -84,8 +84,8 @@ class DeleteAskTest {
         if (code != null) app.stopCode.create(code)
         window = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN)).setup()
         later()
-        window.get().deleting.prove = { fingers++; byFinger() }
-        window.get().deleting.provePhone = { phones++; byPhone }
+        window.get().proving.prove = { fingers++; byFinger() }
+        window.get().proving.provePhone = { phones++; byPhone }
         see(R.string.videos).performClick()
         later()
         touchDelete()
@@ -122,7 +122,7 @@ class DeleteAskTest {
 
     @Test fun aBlockedReaderLeavesMyCode() {
         ask { Proof.NO_FINGER }
-        assertEquals(app.getString(R.string.delete_only_code), window.get().said?.text)
+        assertEquals(app.getString(R.string.ask_only_code), window.get().said?.text)
         type("4826")
         assertFalse(there(new))
         assertEquals(0, phones)
@@ -164,7 +164,7 @@ class DeleteAskTest {
     @Test fun keepingIsFinal() {
         val answer = CompletableDeferred<Proof>()
         ask { answer.await() }
-        window.get().deleting.type("4826")
+        window.get().proving.type("4826")
         touch(R.string.delete_no)
         keypad.assertDoesNotExist()
         answer.complete(Proof.GIVEN)
@@ -179,7 +179,7 @@ class DeleteAskTest {
         really()
         screen.onNodeWithText(app.getString(R.string.code_wait, "30 s").substringBefore(" 30"), substring = true)
             .assertExists()
-        window.get().deleting.type("4826")
+        window.get().proving.type("4826")
         really()
         assertTrue("même le bon attend", there(new))
     }
@@ -195,7 +195,7 @@ class DeleteAskTest {
         keypad.assertExists()
         app.impose(TakeState.Recording(0))
         keypad.assertDoesNotExist()
-        assertNull("et il ne revient pas après la prise", window.get().deleting.asked)
+        assertNull("et il ne revient pas après la prise", window.get().proving.asked)
         assertTrue(there(new))
     }
 

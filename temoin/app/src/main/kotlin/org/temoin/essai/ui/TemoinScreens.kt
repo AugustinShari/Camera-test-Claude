@@ -26,6 +26,7 @@ import org.temoin.essai.first.Page
 import org.temoin.essai.first.Trial
 import org.temoin.essai.send.MissingNotice
 import org.temoin.essai.send.Outside
+import org.temoin.essai.stop.Demand
 import org.temoin.essai.stop.TypedCode
 import org.temoin.essai.take.TakeState
 import org.temoin.essai.take.Video
@@ -65,14 +66,16 @@ fun TemoinScreens(window: MainActivity) {
         if (first.trial.value != Trial.Running) place = Place.FILM
         playing = null
         window.newCode(null)
-        window.deleting.close()
+        window.proving.close()
     }
     // Laissée sans réponse, la question sur l'autre ordinateur ne revient pas plus tard, à la place d'un autre écran.
     LaunchedEffect(place) { if (place != Place.SCAN) window.replace(false) }
     val video = playing.takeIf { !state.filming }
     val here = if (state.filming || place == Place.WELCOME && page == null) Place.FILM else place
     val welcome = page.takeIf { here == Place.WELCOME }
+    val demand = window.proving.asked.takeIf { !state.filming }
     when {
+        demand != null -> ProveByCode(window, demand) // même devant les quatre pages, qui relient aussi
         welcome != null && (window.cameraAllowed || welcome == Page.PERMISSIONS) ->
             Welcome(window, welcome, { next ->
                 if (next == null) {
@@ -93,7 +96,6 @@ fun TemoinScreens(window: MainActivity) {
             BackHandler { window.newCode(null) }
             NewCodeScreen(window::newCode) { window.newCode(null) }
         }
-        window.deleting.asked != null && !state.filming -> DeleteCode(window)
         here == Place.FILM -> Film(window, { place = Place.VIDEOS }, { place = Place.SETTINGS }, window::openSettings)
         place == Place.VIDEOS -> Videos(window, ::back) { playing = it }
         place == Place.SETTINGS -> Settings(window, ::back) { place = it }
@@ -178,13 +180,13 @@ private fun StopCode(window: CameraWindow, alert: String?) {
 }
 
 @Composable
-private fun DeleteCode(window: MainActivity) {
-    val deleting = window.deleting
-    val typed = deleting.typed
-    BackHandler(onBack = deleting::close)
-    DeleteCodeScreen(
-        deleting.asked.orEmpty().size, typed.wrong, codeWait(window, typed), typed.busy, deleting::type,
-        deleting::finger, deleting::close,
+private fun ProveByCode(window: MainActivity, demand: Demand) {
+    val proving = window.proving
+    val typed = proving.typed
+    BackHandler(onBack = proving::close)
+    OwnerCodeScreen(
+        demand.why, demand.count, typed.wrong, codeWait(window, typed), typed.busy, proving::type, proving::finger,
+        proving::close,
     )
 }
 
@@ -206,6 +208,8 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
     val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     val code by window.app.stopCode.exists.collectAsStateWithLifecycle()
+    val written by window.app.diagnostics.on.collectAsStateWithLifecycle()
+    val diagnostic = written.takeIf { BuildConfig.DEFINITIF || !written } // toujours écrit dans une version d'essai
     val actions = SettingsActions(
         back = onBack,
         link = { onPlace(Place.SCAN) },
@@ -219,6 +223,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         noCode = window::removeCode,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
+        record = window::keepDiagnostic,
         help = { onPlace(Place.HELP) },
     )
     val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
@@ -230,7 +235,9 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
             }
         }
     }
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, code, actions)
+    SettingsScreen(
+        BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, code, diagnostic, actions,
+    )
 }
 
 @Composable
@@ -238,6 +245,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+    val written by window.app.diagnostics.on.collectAsStateWithLifecycle()
     val repaired by window.app.takes.repaired.collectAsStateWithLifecycle()
     val videos by produceState<List<Video>?>(
         null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes, repaired,
@@ -252,9 +260,9 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         back = onBack,
         play = onPlay,
         share = window::shareVideo,
-        delete = window.deleting::ask,
+        delete = window::delete,
         sendAgain = window::sendAgain.takeIf { shelter.link != null },
-        shareDiagnostic = { window.shareDiagnostic(it.take) },
+        shareDiagnostic = { video: Video -> window.shareDiagnostic(video.take) }.takeIf { written },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
     )
     VideosScreen(videos, choice.waitsWifi, actions, refused = shelter.refused)

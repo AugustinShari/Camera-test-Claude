@@ -56,7 +56,9 @@ fun Welcome(window: MainActivity, page: Page, onPage: (Page?) -> Unit, onScan: (
         }
         Page.QUICK -> {
             val quick by app.quick.state.collectAsStateWithLifecycle()
-            QuickPage(quick.tile, if (QuickButtons.canAskTile) app.quick::askTile else null, next)
+            val code by app.stopCode.exists.collectAsStateWithLifecycle()
+            val lost = app.first.oldCode && !code
+            QuickPage(quick.tile, if (QuickButtons.canAskTile) app.quick::askTile else null, next, lost)
         }
     }
 }
@@ -184,9 +186,12 @@ fun TrialPage(
     }
 }
 
-/** [onAdd] null : cet Android ne sait pas le proposer, la personne le fait à la main. [there] : c'est fait. */
+/**
+ * [onAdd] null : cet Android ne sait pas le proposer, la personne le fait à la main. [there] : c'est fait.
+ * [lostCode] : le code d'arrêt de la 0.9.1 n'est pas repris.
+ */
 @Composable
-fun QuickPage(there: Boolean, onAdd: (() -> Unit)?, onNext: () -> Unit) {
+fun QuickPage(there: Boolean, onAdd: (() -> Unit)?, onNext: () -> Unit, lostCode: Boolean = false) {
     val start = Offer(R.string.welcome_start, onNext)
     val text = when {
         there -> R.string.quick_tile_first
@@ -198,6 +203,7 @@ fun QuickPage(there: Boolean, onAdd: (() -> Unit)?, onNext: () -> Unit) {
     val title = if (there) R.string.quick else R.string.welcome_quick
     WelcomePage(Page.QUICK, title, text, offers, { TilesPicture() }) {
         if (there) Ready(R.string.quick_tile_ready)
+        if (lostCode) Line(Icons.Warning, R.string.welcome_old_code, Colors.Wait)
     }
 }
 
