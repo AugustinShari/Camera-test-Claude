@@ -6,7 +6,7 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 1. Ce fichier.
 2. Pour lire l'essai de la personne : `LIRE-UN-DIAGNOSTIC.md`.
 3. Pour toucher au code : `CARTE-DU-CODE.md` (où est quoi, règles à ne pas défaire, commandes), puis seulement les fichiers désignés.
-4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D25) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
+4. Selon le besoin : une étape dans `ETAPES.md`, une décision (D1 à D26) ou une menace (S1 à S6) dans `CAHIER-DES-CHARGES.md`, un échange avec l'ordinateur dans `ECHANGE.md`, un piège dans `REPRISE.md`. Chercher par `grep`, ne pas tout relire.
 
 ## Où l'on en est
 - **Étapes 0 à 7 validées** (6 et 7 le 02/01/2027, diagnostic lu). En cours : **« Fin de la V1 »**.
@@ -17,7 +17,8 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 
 ## Prochaine action
 1. « Fin de la V1 » : plan dans `FIN-DE-LA-V1.md`, morceaux 1 à 6 sans décision, puis 8 à 11. Le point 7 est fait.
-2. Attendre ses réponses : semaine d'usage, point 16 de la liste d'attente.
+2. Semaine d'usage commencée le 02/01/2027, avec « étape 7, essai 2 » : à la fin, demander ses gênes et le diagnostic (avec un départ par la touche latérale).
+3. Point 16 décidé (D26) et codé, pas encore publié : il partira avec la 1.0.
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 

@@ -209,7 +209,7 @@ class StageSixTest {
         finger(2)
         assertEquals("le doigt d'un autre", before, left())
         phone.tap(By.pkg("com.android.systemui").text(text(R.string.code_type)))
-        phone.need(By.text(text(R.string.delete_code_title)))
+        phone.need(By.text(text(R.string.ask_title)))
         phone.photo("7-code-pour-supprimer")
         keys("1234")
         phone.need(By.text(text(R.string.code_wrong)))
