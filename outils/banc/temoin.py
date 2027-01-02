@@ -142,7 +142,7 @@ def rapide():
     def photo(nom): adb('shell', f'screencap -p {ICI}/{nom}.png', ok=False)
     adb('shell', f'cmd statusbar add-tile {tuile}; locksettings set-pin 1234'); time.sleep(3)
     ordre = adb('shell', 'settings get secure sysui_qs_tiles'); la = f'custom({tuile})' # ajoutée en dernière page : la mettre en première
-    if la not in ordre: la = f'custom({APP}/.quick.QuickTile)' # la même, en abrégé
+    if la not in ordre: la = f'custom({APP}/{CODE.removeprefix(APP)}.quick.QuickTile)' # la même, en abrégé
     adb('shell', "settings put secure sysui_qs_tiles '" + ','.join([la] + [t for t in ordre.split(',') if t != la]) + "'"); time.sleep(3)
     try:
         constat('volet rapide, téléphone verrouillé : cinq départs, rien d\'autre à voir sans le code', essai('tileWhileLocked', classe=cinq, nom='rapide'))

@@ -34,7 +34,7 @@ def installer(apk, *options):
 def fiche(app='org.temoin'): return adb('shell', 'dumpsys', 'package', app)
 def lancer():
     """L'app s'ouvre sans planter ; renvoie vrai si elle est toujours là 6 s après."""
-    ecran = 'org.temoin.essai.MainActivity' if 'org.temoin.essai.MainActivity' in fiche() else '.MainActivity' # la nouvelle garde les noms internes de l'essai
+    ecran = '.essai.MainActivity' if 'org.temoin/.essai.MainActivity' in fiche() else '.MainActivity' # la nouvelle garde les noms internes de l'essai
     adb('logcat', '-c', ok=False); adb('shell', f'am start -W -n org.temoin/{ecran}'); time.sleep(6)
     return bool(adb('shell', 'pidof org.temoin', ok=False)) and 'Process: org.temoin,' not in adb('logcat', '-d', ok=False)
 def montre(texte):
