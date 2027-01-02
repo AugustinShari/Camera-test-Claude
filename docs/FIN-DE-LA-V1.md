@@ -5,6 +5,7 @@
 **Décidé par la personne le 01/01/2027**
 - Ses vidéos de la 0.9.1 ne comptent pas : aucune reprise à écrire.
 - Points 13 à 15 : voir la liste d'attente d'`ETAPES.md`. Faits dans « étape 7, essai 2 ».
+- Étapes 6 et 7 validées le 02/01/2027 : la semaine d'usage peut commencer.
 
 **À savoir d'abord**
 - A. La version finale se pose **par-dessus la 0.9.1** (même identifiant), pas sur « Témoin essai ». Les vidéos de la 0.9.1 restent dans la mémoire du téléphone, mais ne sont plus visibles ni envoyées (déduit).
