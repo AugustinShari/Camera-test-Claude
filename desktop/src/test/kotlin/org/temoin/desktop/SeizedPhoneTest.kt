@@ -56,7 +56,7 @@ class SeizedPhoneTest {
     private val dir get() = File(r.folder, "Temoin/$s")
 
     @Before fun up() {
-        cfg = createTempDirectory("temoin").toFile(); r = Receiver(File(cfg, "reglages")) { logs += it }; r.folder = File(cfg, "reception"); r.port = 20000 + (System.nanoTime() % 5000).toInt(); r.checkEveryMs = 200; r.start()
+        cfg = createTempDirectory("temoin").toFile(); r = Receiver(File(cfg, "reglages")) { logs += it }; r.folder = File(cfg, "reception"); r.port = freePort(20000); r.checkEveryMs = 200; r.start()
         val fp = r.fingerprint()
         val tm = object : X509TrustManager {
             override fun checkClientTrusted(c: Array<X509Certificate>, a: String) = throw UnsupportedOperationException(); override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
@@ -414,7 +414,7 @@ class SeizedPhoneTest {
         assumeTrue(!seen.isLoopbackAddress && !Receiver.isTailscale(seen))
         java.net.ServerSocket(0).use { echo ->
             Thread { while (!echo.isClosed) runCatching { echo.accept().use { it.getOutputStream().write(7) } } }.apply { isDaemon = true; start() }
-            val port = 26000 + (System.nanoTime() % 900).toInt()
+            val port = freePort(26000)
             Gate(port, echo.localPort, strangers = 0) {}.use { g ->
                 fun enter() = runCatching { java.net.Socket(me, port).use { it.soTimeout = 3_000; it.getInputStream().read() } }.getOrDefault(-1)
                 assertEquals(-1, enter()); g.trust(seen.hostAddress); assertEquals(7, enter())
@@ -428,7 +428,7 @@ class SeizedPhoneTest {
         assumeTrue(me != null); fun from(a: java.net.InetAddress?, port: Int) = java.net.Socket().apply { soTimeout = 3_000; a?.let { bind(java.net.InetSocketAddress(it, 0)) }; connect(java.net.InetSocketAddress(me, port), 2_000) }
         java.net.ServerSocket(0).use { echo ->
             Thread { while (!echo.isClosed) runCatching { val c = echo.accept(); Thread { runCatching { c.getOutputStream().write(7); c.getInputStream().read(); c.close() } }.start() } }.apply { isDaemon = true; start() }
-            val port = 27000 + (System.nanoTime() % 900).toInt()
+            val port = freePort(27000)
             Gate(port, echo.localPort, strangers = 4) {}.use {
                 // Un seul appareil ici : ses propres connexions ne se chassent pas entre elles, il est limité comme avant.
                 val held = List(4) { from(me, port) }; held.forEach { assertEquals(7, it.getInputStream().read()) }
