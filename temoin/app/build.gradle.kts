@@ -1,4 +1,4 @@
-// L'application : écrans, service, diagnostic. S'installe à côté de la 0.9.1 sans toucher à ses vidéos.
+// L'application : écrans, service, diagnostic. La version d'essai s'installe à côté de la 0.9.1.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,15 +8,20 @@ plugins {
 // ./gradlew -Pcaptures :temoin:app:testDebugUnitTest --tests '*ScreensTest' : rend chaque écran en image, sans téléphone.
 val captures = providers.gradleProperty("captures").isPresent
 
+// ./gradlew -Pdefinitif … : la version distribuée, « Témoin », qui s'installe par-dessus la 0.9.1 (numéro 14). Les noms
+// internes (org.temoin.essai) restent : les changer ferait perdre le bouton du volet et la touche latérale.
+val definitif = providers.gradleProperty("definitif").isPresent
+
 android {
     namespace = "org.temoin.essai"
     compileSdk = 36
     defaultConfig {
-        applicationId = "org.temoin.essai"
+        applicationId = if (definitif) "org.temoin" else "org.temoin.essai"
         minSdk = 30
         targetSdk = 36 // à partir de 37, joindre l'ordinateur en Wi-Fi demande une autorisation (ACCESS_LOCAL_NETWORK)
-        versionCode = 13
-        versionName = "étape 7, essai 2"
+        versionCode = if (definitif) 15 else 13
+        versionName = if (definitif) "1.0" else "étape 7, essai 2"
+        buildConfigField("boolean", "DEFINITIF", "$definitif")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Clé de TEST publique, pour le téléphone virtuel seulement. Ce qui est distribué est signé à part.
@@ -35,6 +40,8 @@ android {
         }
     }
     testBuildType = if (captures) "debug" else "release" // l'essai porte sur l'application distribuée
+    // Les ressources d'un type de compilation passent devant celles de src/main.
+    if (definitif) listOf("debug", "release").forEach { sourceSets.getByName(it).res.srcDir("src/definitif/res") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

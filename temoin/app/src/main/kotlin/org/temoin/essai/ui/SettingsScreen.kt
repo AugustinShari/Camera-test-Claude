@@ -43,17 +43,18 @@ class SettingsActions(
     val noCode: () -> Unit = {},
     val share: () -> Unit = {},
     val read: () -> Unit = {},
+    val record: (Boolean) -> Unit = {},
     val help: () -> Unit = {},
 )
 
 /**
  * [checking] : une vérification demandée par la personne est en cours. [outside] : null sans ordinateur relié.
- * [code] : un code d'arrêt existe.
+ * [code] : un code d'arrêt existe. [diagnostic] : il s'écrit, ou il est coupé ; null, il ne se coupe pas.
  */
 @Composable
 fun SettingsScreen(
     version: String, shelter: Shelter, checking: Boolean, outside: Outside?, choice: MobileChoice,
-    vibration: Vibration, code: Boolean, actions: SettingsActions,
+    vibration: Vibration, code: Boolean, diagnostic: Boolean?, actions: SettingsActions,
 ) = Column(
     Modifier.fillMaxSize().background(Colors.Back).safeDrawingPadding().verticalScroll(rememberScrollState()),
 ) {
@@ -79,12 +80,7 @@ fun SettingsScreen(
             }
         }
     }
-    Panel {
-        Text(stringResource(R.string.diagnostic), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
-        SecondButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), actions.share)
-        SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), actions.read)
-    }
+    DiagnosticCard(diagnostic, actions)
     Panel {
         Heading(R.string.help)
         Text(stringResource(R.string.help_text), fontSize = 16.sp)
@@ -92,6 +88,22 @@ fun SettingsScreen(
     }
     Text(stringResource(R.string.version, version), Modifier.padding(horizontal = 24.dp),
         color = Colors.Mute, fontSize = 14.sp)
+}
+
+@Composable
+private fun DiagnosticCard(on: Boolean?, actions: SettingsActions) = Panel {
+    Heading(R.string.diagnostic)
+    if (on == false) {
+        Text(stringResource(R.string.diagnostic_off), fontSize = 16.sp)
+        SecondButton(stringResource(R.string.diagnostic_again), Modifier.fillMaxWidth()) { actions.record(true) }
+        return@Panel
+    }
+    Text(stringResource(R.string.diagnostic_text), fontSize = 16.sp)
+    SecondButton(stringResource(R.string.share_diagnostic), Modifier.fillMaxWidth(), actions.share)
+    SecondButton(stringResource(R.string.read_diagnostic), Modifier.fillMaxWidth(), actions.read)
+    if (on != null) {
+        SecondButton(stringResource(R.string.diagnostic_cut), Modifier.fillMaxWidth()) { actions.record(false) }
+    }
 }
 
 /** Un sujet, dans son cadre. */

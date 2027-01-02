@@ -9,15 +9,15 @@ privée, que **vous seul** possédez.
 1. Sur la page de [`creer-la-cle.html`](creer-la-cle.html), cliquez sur « Download raw file », puis ouvrez le fichier téléchargé avec Chrome,
    Edge ou Firefox. La page fonctionne sans Internet et ne peut rien envoyer.
 2. Suivez ses quatre étapes : créer la clé, enregistrer une copie de secours et la vérifier, coller la clé dans GitHub, inscrire l'empreinte.
-3. L'application signée arrive sur la page de téléchargement une vingtaine de minutes plus tard. Rien d'autre à lancer.
+3. Plus rien à faire : la clé servira à la prochaine publication demandée.
 
 La clé est un secret de l'**environnement `publication`**, limité à la branche `main` (*Settings › Environments*), et non un secret de tout le
 dépôt : une autre branche ne peut ni l'utiliser ni la lire. L'empreinte va dans `empreinte.txt`, à côté de ce fichier : plus aucune autre clé
 n'est alors acceptée. Les majuscules et les deux-points n'ont pas d'importance.
 
-Une version n'est signée et publiée que si on le demande : *Actions › Compilation › Run workflow*, en donnant dans « publier »
-les 40 caractères du commit accepté. Un simple changement du code ne publie rien.
-Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**.
+Une version n'est signée et publiée que si on le demande : *Actions › Version à installer › Run workflow*, en donnant les
+40 caractères du commit accepté, et en cochant « definitif » pour la version définitive. Un simple changement du code ne publie rien.
+Tant que le secret n'existe pas, la publication s'arrête et le dit.
 
 | Si… | Alors |
 |---|---|
@@ -26,10 +26,10 @@ Tant que le secret n'existe pas, la compilation réussit mais **ne publie rien**
 | la clé est volée | Même procédure. Prévenez aussi les utilisateurs : le voleur peut fabriquer de fausses mises à jour. |
 | la clé est mal copiée, ou ce n'est pas la bonne | La compilation s'arrête et le dit. Rien n'est publié. |
 
-Changer de clé après une perte ou un vol : supprimez la page de téléchargement (*Releases › Dernière version de test › Delete*) et
-`empreinte.txt`, puis créez la nouvelle clé. Sans ces deux gestes, la compilation refuse toute autre clé que la première.
+Changer de clé après une perte ou un vol : supprimez `empreinte.txt`, créez la nouvelle clé, puis demandez à changer la tâche
+« Version à installer » : elle refuse toute autre clé que celle de la 0.9.1 en ligne.
 
-`ordinateur-en-ligne.txt` donne la somme SHA-256 du logiciel Windows accepté et déposé sur la page « Version d'essai ». La tâche « Version d'essai à
+`ordinateur-en-ligne.txt` donne la somme SHA-256 du logiciel Windows accepté et déposé sur la page « Version d'essai ». La tâche « Version à
 installer » ne le reprend que s'il est exactement celui-là. **À mettre à jour après chaque publication où « ordinateur » était coché**, d'après le
 `SHA256SUMS` écrit par la tâche.
 

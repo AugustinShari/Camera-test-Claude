@@ -45,7 +45,7 @@ class VideoActions(
     val back: () -> Unit = {},
     val play: (Video) -> Unit = {},
     val share: (Video) -> Unit = {},
-    val shareDiagnostic: (Video) -> Unit = {},
+    val shareDiagnostic: ((Video) -> Unit)? = {}, // null : le diagnostic est coupé
     val delete: (List<Video>) -> Unit = {},
     /** Null : aucun ordinateur relié. */
     val sendAgain: ((Video) -> Unit)? = null,
@@ -111,7 +111,9 @@ private fun VideoCard(
         if (video.unfinished == null) {
             SecondButton(stringResource(R.string.share_video), Modifier.weight(1f)) { actions.share(video) }
         }
-        SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { actions.shareDiagnostic(video) }
+        actions.shareDiagnostic?.let { share ->
+            SecondButton(stringResource(R.string.share_diagnostic), Modifier.weight(1f)) { share(video) }
+        }
     }
     if (video.where == Whereabouts.PHONE_ONLY && video.unfinished == null) actions.sendAgain?.let { send ->
         SecondButton(stringResource(R.string.send_again), Modifier.fillMaxWidth()) { send(video) }

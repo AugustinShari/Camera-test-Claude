@@ -115,10 +115,14 @@ class ScreensTest(private val sense: String, private val size: String) {
         )
         VideosScreen(videos, true, VideoActions(), at.toLocalDate())
     }
-    private fun settings(name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false) = show(name) {
+    private fun settings(
+        name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false, diagnostic: Boolean? = null,
+    ) = show(name) {
         SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
-            SettingsActions())
+            diagnostic, SettingsActions())
     }
+    @Test fun diagnosticKept() = settings("18-diagnostic", Shelter(Link.GOOD), diagnostic = true)
+    @Test fun diagnosticCut() = settings("18-diagnostic-coupe", Shelter(Link.GOOD), diagnostic = false)
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
     @Test fun outsideScan() = settings("14-dehors-code", Shelter(Link.GOOD), Outside.COMPUTER_WITHOUT)

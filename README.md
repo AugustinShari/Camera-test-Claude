@@ -1,124 +1,102 @@
 # Témoin
 
-Filmer en une seconde, et mettre la vidéo à l'abri **pendant** qu'on filme. Même si le téléphone est pris, cassé
-ou éteint, ce qui a été filmé est déjà ailleurs : sur votre ordinateur, votre NAS ou votre cloud.
+> **La 1.0 n'est pas encore publiée.** Cette page décrit la version 1.0, pas la 0.9.1 encore en ligne.
 
-Application libre et gratuite (MPL-2.0), dans l'esprit de [Haven](https://guardianproject.github.io/haven/) :
-pas de compte, pas de publicité, pas de mouchard, aucun service payant.
+**J'appuie, ça filme, et la vidéo est déjà à l'abri ailleurs.** Témoin envoie la vidéo sur votre ordinateur Windows **pendant** que vous filmez.
+Si le téléphone est pris, cassé ou éteint, ce qui est déjà « à l'abri » reste sur l'ordinateur.
 
-> **Version de test, en cours de refonte.** La 0.9.1 a réussi un premier essai sur un vrai téléphone (Galaxy S25 Ultra) et un ordinateur Windows : filmer, relier,
-> rattraper une coupure. Défaut connu : téléphone couché, l'image est mal orientée. Ne vous y fiez pas pour un usage vital.
-> La nouvelle version se construit par étapes : [cahier des charges](docs/CAHIER-DES-CHARGES.md), [étapes](docs/ETAPES.md), [diagrammes](docs/DIAGRAMMES.md).
+Application libre et gratuite : aucun compte Témoin, aucun service payant, aucun mouchard.
+
+## À savoir avant de s'y fier
+
+- **L'ordinateur doit être allumé, hors veille, avec Témoin ouvert.** Sinon la vidéo attend sur le téléphone, et se perd avec lui.
+- **Sans réseau, rien ne part.** Les dernières secondes, pas encore envoyées, sont perdues si le téléphone l'est.
+- **Éteindre le téléphone ou forcer l'arrêt de Témoin arrête la vidéo.** Ouvrir l'appareil photo coupe l'image. Aucun code ne l'empêche.
+- **Témoin ne cache pas qu'il filme.** Le point vert et la notification d'Android restent visibles.
+- **Une vidéo encore sur un téléphone pris déverrouillé n'est pas protégée.** Désinstaller Témoin efface ses vidéos du téléphone.
+- **L'ordinateur n'est pas protégé par Témoin.** Volé ou piraté, il montre vos vidéos. Activez le chiffrement du disque de Windows.
+- **Témoin ne prouve pas que la scène est vraie**, et ne garantit aucune valeur devant un tribunal.
+- **Personne d'extérieur au projet n'a vérifié le code.** Essayé sur un seul vrai téléphone : voir « Ce qui a été essayé ».
+
+Toutes les limites connues, et comment signaler une faille : [SECURITY.md](SECURITY.md).
+
+## Ce que fait Témoin
+
+- **Filmer**, caméra arrière ou avant, choisie avant. La vidéo continue écran éteint. Pour arrêter, gardez le doigt appuyé.
+- **Filmer en un geste**, même téléphone verrouillé, avec le bouton « Filmer » du volet rapide. Après un redémarrage, déverrouillez d'abord le téléphone une fois.
+- **Envoyer pendant la vidéo.** L'écran dit combien est « déjà à l'abri », ou pourquoi rien ne part.
+- **Rattraper tout seul.** Après une coupure, l'envoi reprend sans ouvrir Témoin. Après un redémarrage aussi, dès que le téléphone est déverrouillé.
+- **Une seule vidéo par prise** sur l'ordinateur. Un double-clic suffit pour la lire.
+- **Supprimer du téléphone sans toucher à l'ordinateur.** « Mes vidéos » dit si une autre copie existe. L'ordinateur garde la sienne.
+- **Vous prévenir** si une vidéo est supprimée de l'ordinateur. Cet avis chiffré passe par Google, qui voit seulement qu'un message passe, et quand.
+
+**Le code d'arrêt est facultatif** : Réglages, « Code d'arrêt ». Il faut une empreinte enregistrée sur le téléphone.
+
+| Pour… | Avec un code d'arrêt | Sans code d'arrêt |
+|---|---|---|
+| arrêter une vidéo | votre empreinte, sinon ce code | un appui long suffit |
+| supprimer une vidéo du téléphone, ou changer d'ordinateur | votre empreinte, sinon ce code | votre empreinte, sinon le code du téléphone |
+
+Cinq mauvais codes, et il faut attendre. La vidéo continue pendant ce temps.
+**Qui connaît le code de votre téléphone peut y ajouter son doigt**, et passer ainsi. Donnez un verrouillage à votre téléphone : sans lui et sans code d'arrêt, changer d'ordinateur ne demande aucune preuve.
 
 ## Installer
 
-Tout se trouve sur la page [Dernière version de test](https://github.com/AugustinShari/Camera-test-Claude/releases/tag/derniere-version) :
+Il faut un téléphone Android 11 ou plus récent, et un ordinateur Windows. Tout est sur la [page de téléchargement](https://github.com/AugustinShari/Camera-test-Claude/releases/latest) :
 
 | Appareil | Fichier |
 |---|---|
-| Téléphone Android 11 ou plus récent | `temoin-….apk` |
-| Ordinateur Windows | `Temoin-ordinateur-Windows.msi` |
-| Mac (puce Apple) | `Temoin-ordinateur-macOS.dmg` |
-| Ordinateur Linux (Debian, Ubuntu) | `Temoin-ordinateur-Linux.deb` |
+| Téléphone | `temoin-1.0.apk` |
+| Ordinateur | `Temoin-ordinateur-Windows.msi` |
 
-À partir de la version 0.9.1, l'application Android est signée avec une clé privée : Android refuse toute mise à jour qui ne vient pas d'elle. Si la page
-n'affiche pas d'empreinte, la version proposée est encore signée avec l'ancienne clé de test, que tout le monde connaît. Pour la toute première
-installation, comparez l'empreinte affichée sur la page avec celle de votre APK ([comment vérifier](outils/signature/LISEZMOI.md#vérifier-ce-que-lon-installe)).
-Les logiciels d'ordinateur ne sont pas signés (ces certificats sont payants) : Windows et Mac demandent une confirmation.
+- Le logiciel Windows n'est pas signé : Windows demande une confirmation. Si le pare-feu demande une autorisation, acceptez.
+- L'application est signée. Pour contrôler vos fichiers : [vérifier ce que l'on installe](outils/signature/LISEZMOI.md#vérifier-ce-que-lon-installe) et [l'empreinte attendue](outils/signature/empreinte.txt).
 
-## Relier le téléphone à l'ordinateur
+**Vous avez la 0.9.1 ?** La 1.0 s'installe par-dessus. Vos anciennes vidéos restent dans la mémoire du téléphone, mais **vous ne les verrez plus et elles ne partiront plus**.
+Avant d'installer, vérifiez dans « Historique » qu'elles sont toutes « à l'abri ». Il faudra ensuite relier à nouveau l'ordinateur.
+La 1.0 n'envoie que vers un ordinateur Windows : les autres destinations et protections de la 0.9.1 n'y sont plus.
 
-1. Ouvrez Témoin sur l'ordinateur : un QR code s'affiche.
-2. Sur le téléphone : **Assistant › Mon ordinateur › Scanner le QR code**. C'est tout, aucune adresse à taper.
+## Commencer
 
-**Pour que cela marche aussi dehors** (4G, autre Wi-Fi), installez [Tailscale](https://tailscale.com/download), gratuit, sur l'ordinateur
-et sur le téléphone, avec le même compte. Témoin vous guide des deux côtés, puis le QR code se met à jour tout seul : scannez-le une
-nouvelle fois. Rien à ouvrir sur votre box. Tailscale peut être remplacé par un serveur [Headscale](https://headscale.net) à vous.
+1. Sur l'ordinateur, ouvrez Témoin, onglet « Relier un téléphone ». Un carré (QR code) s'affiche. Ne le montrez à personne : il contient un mot de passe.
+2. Sur le téléphone, suivez les pages du premier lancement : autorisations, ordinateur, vidéo d'essai, bouton rapide.
+3. Vérifiez que la vidéo d'essai est « Bien arrivée », puis ouvrez-la sur l'ordinateur : « Mes enregistrements », « Ouvrir le dossier des vidéos ».
 
-L'ordinateur doit être allumé et hors veille. Sinon, les vidéos attendent sur le téléphone et partent toutes seules plus tard.
+Témoin ne s'ouvre pas tout seul au démarrage de Windows : **rouvrez-le chaque fois**. Fermer sa fenêtre n'arrête pas la réception. « Quitter », sur le point rouge près de l'horloge, l'arrête.
 
-## Une seule vidéo par enregistrement
+**Dehors, en 4G ou 5G**, il faut [Tailscale](https://tailscale.com/download) sur le téléphone et sur l'ordinateur, avec le même compte. C'est gratuit. Réglages, « Dehors, en 4G ou 5G », vous guide.
+Au départ, seule une copie légère part dehors. La haute qualité attend le Wi-Fi. « Choisir ce qui part » permet de changer.
 
-Le téléphone envoie de petits morceaux pendant la prise. L'ordinateur les recolle **tout seul** en un seul fichier, sans perte de qualité,
-dans le dossier `Videos` et dans l'onglet « Mes enregistrements » :
+**Téléphone perdu ou volé ?** Attendez que la vidéo en cours soit arrivée. Puis, sur l'ordinateur : « Relier un téléphone », « Autres options », « Changer le mot de passe de réception ».
+Ce téléphone ne pourra plus rien envoyer. Il ne pouvait déjà ni lire ni effacer ce qui est arrivé.
 
-- Une version légère part en priorité ; la haute qualité la remplace dès qu'elle est arrivée en entier.
-- Si le téléphone est détruit, tout ce qui est arrivé est assemblé quand même. La vidéo principale est celle des deux versions qui montre
-  le plus de la prise ; l'autre est rangée à côté si elle montre autre chose.
-- Les morceaux que rien n'annonçait et qui arrivent après la fin de la prise ne sont jamais mélangés à la vidéo : ils vont dans un fichier « suite non verifiee ».
-- « Complète » n'est affiché que si chaque morceau est arrivé et vérifié. Sinon, le logiciel dit ce qui manque.
-- Vidéos chiffrées : elles s'assemblent après la saisie de votre clé de secours, qui n'est jamais enregistrée sur l'ordinateur.
+**Un défaut ?** Réglages, « Partager le diagnostic ». Ce fichier raconte ce que l'application a fait, sans image, ni son, ni lieu. Rien ne part sans vous, et un réglage permet de le couper.
 
-Passer de la caméra arrière à la caméra avant en cours de prise donne une deuxième partie, car l'image change de sens.
+## Ce qui a été essayé
 
-Sur un ordinateur sans écran : `Temoin --sans-fenetre --code` affiche le code à coller dans l'application.
+- **En vrai, sur un seul téléphone** (Galaxy S25 Ultra, Android 17) **et un ordinateur Windows**, avec des versions d'essai : filmer écran éteint, téléphone verrouillé, coupure de réseau, redémarrage, 4G avec Tailscale, code d'arrêt, suppression.
+- **Téléphone éteint de force chez soi, pendant une vidéo d'environ 20 secondes** : environ 1,4 seconde manquait sur l'ordinateur. Un seul essai.
+- **Sur téléphones virtuels** : Android 11 et Android 17. Android 11 n'a jamais été essayé sur un vrai téléphone.
+- **Pas essayé en vrai** : un autre modèle de téléphone, une vidéo de plus de 3 min 10 s environ, l'extinction forcée en 4G. En réseau mobile lent, rien ne prouve que la haute qualité suive.
 
-## Ce qui est protégé, et ce qui ne l'est pas
-
-| Situation | Ce qui se passe |
-|---|---|
-| Téléphone volé, saisi ou détruit | Ce qui est arrivé ne peut plus être lu, modifié ni effacé depuis le téléphone, même avec le mot de passe. Un faux envoi est refusé ou rangé à part. |
-| Quelqu'un écoute le réseau | Tout est chiffré (HTTPS, et Tailscale en plus). L'application n'envoie rien à un serveur dont elle ne reconnaît pas le certificat. |
-| Un appareil se fait passer pour votre ordinateur ou votre NAS | Seul le certificat approuvé est accepté (ou, pour un NAS joint par son nom public, un certificat officiel à ce nom exact). L'application vous prévient que l'identité a changé, et n'envoie rien. |
-| Appareil pirate sur le Wi-Fi de l'ordinateur | Il ne peut rien lire. S'il inonde l'ordinateur de connexions, l'envoi ralentit un peu mais continue, même si l'ordinateur vient de redémarrer. |
-| Fausse mise à jour de Témoin | Refusée par Android, sauf si elle est signée avec votre clé privée. Un téléphone resté en version 0.9.0 n'est protégé qu'après sa mise à jour. |
-| Autre application malveillante sur le téléphone | Elle ne peut ni lancer une prise, ni lire les vidéos, ni recouvrir l'écran de Témoin (à partir d'Android 12). |
-| On vous force à arrêter | Un code de contrainte fait croire à l'arrêt ; l'enregistrement et l'envoi continuent. Voir plus bas. |
-| Changer le code d'arrêt, les destinations ou la clé | Demande l'empreinte digitale, lue par le téléphone lui-même. |
-| Quelqu'un essaie des codes au hasard | Cinq essais, puis une attente de 30 secondes qui s'allonge jusqu'à 5 minutes. La prise continue. |
-| **Ordinateur** volé ou piraté | **Non protégé**, sauf si vous activez le chiffrement dans l'application. |
-| Téléphone saisi **pendant** la prise | Ce qui est envoyé après la saisie peut être faux. Le journal de l'ordinateur donne l'heure d'arrivée de chaque morceau. |
-
-**Le faux arrêt, en pratique.** Pendant la prise, un appui long sur le bouton rouge demande un code. Votre *code d'arrêt* arrête vraiment.
-Votre *code de contrainte* affiche l'écran d'une app à l'arrêt alors que la prise continue ; l'historique la montre comme terminée. Si on vous
-oblige à la retirer du téléphone, entrez ce même code : l'écran fait semblant, rien n'est effacé. Elle reste cachée jusqu'à ce que vous entriez votre code d'arrêt. Pour arrêter ensuite, refaites un appui long sur le bouton et entrez votre code d'arrêt. Limite d'Android, qu'aucune application ne peut lever : le **point
-vert** de la caméra, en haut de l'écran, et la notification permanente restent visibles. Quelqu'un qui les connaît peut comprendre.
-
-**Ce que ces protections ne font pas.** Aucune application ne résiste à toutes les attaques. Un téléphone piraté en profondeur (logiciel
-espion, accès « root ») voit tout ce que vous voyez. Celui qui observe le réseau ne lit rien, mais peut deviner qu'un envoi est en cours.
-Sur un NAS ou un cloud, un compte qui a le droit d'écraser des fichiers permet d'écraser vos vidéos : seul l'ordinateur l'interdit toujours.
-Celui qui tient votre téléphone déverrouillé et connaît le mot de passe de l'ordinateur peut y envoyer
-un faux enregistrement entier, ou remplir le disque (500 Mo restent toujours libres). Il ne peut pas toucher à ce qui est déjà arrivé, et le
-journal de l'ordinateur montre l'heure de chaque arrivée.
-
-Chaque morceau porte une empreinte SHA-256 enchaînée à la précédente, et l'ensemble est daté par une autorité d'horodatage (RFC 3161).
-L'onglet « Vérifier et déchiffrer » produit un rapport lisible par un tiers : il nomme chaque morceau que le téléphone n'a pas garanti, et ce qui
-manque, au lieu de dire seulement « intact » ou « suspect ». Tant que l'autorité d'horodatage n'est pas reconnue par l'ordinateur, il dit que la date
-n'est pas prouvée.
-
-## Essais du pair à pair
-
-- **Réseau** : un téléphone en 4G et un ordinateur derrière une box, simulés, avec le vrai Tailscale et le vrai code d'envoi : coupures,
-  changement de réseau, 4G faible, téléphone détruit, et huit familles d'attaques.
-- **Android** : à chaque modification, l'application est installée sur un Android 11 et un Android 16 virtuels, reliée au vrai logiciel
-  d'ordinateur, et filme pendant des coupures. On vérifie que la vidéo reçue contient toutes les images filmées et se lit d'un bout à l'autre.
-- **Mises à jour** : sur Android 11, 13 et 16, la version 0.9.0 est mise à jour sans rien perdre, et sept fausses installations sont refusées.
-
-Résultats et limites dans [`outils/banc`](outils/banc/LISEZMOI.md).
-
-## Utiliser un NAS ou un cloud
-
-**NAS** (Synology, QNAP, TerraMaster, Nextcloud…) : activez WebDAV en HTTPS, créez un compte réservé à l'application avec le seul droit
-d'écrire, puis **Assistant › Mon NAS** : l'application cherche le NAS sur le Wi-Fi et propose ses dossiers. **Cloud** : tout stockage compatible S3.
-
-Chaque enregistrement arrive dans `Temoin/<date_heure>/` : la vidéo entière `<date_heure>.mp4`, les `morceaux/`, la `version-legere/`,
-les empreintes (`manifest.json`) et l'horodatage (`manifest.tsr`). Les vidéos chiffrées finissent par `.age`
-(format ouvert [age](https://age-encryption.org)).
+Détail de chaque essai : [docs/ETAPES.md](docs/ETAPES.md).
 
 ## Compiler
 
+Il faut le JDK 21 et le SDK Android (plateforme 36).
+
 ```
-# JDK 21 et SDK Android (plateforme 36)
-./gradlew :app:assembleRelease                       # application : app/build/outputs/apk/release/app-release.apk
+./gradlew :temoin:app:assembleRelease                # version d'essai
+./gradlew -Pdefinitif :temoin:app:assembleRelease    # version définitive
 ./gradlew :desktop:run                               # logiciel d'ordinateur
-./gradlew testDebugUnitTest lintDebug :core:test :desktop:test
+./gradlew :core:test :temoin:contrat:test :temoin:envoi:test :desktop:test
+./gradlew -Pcaptures :temoin:app:testDebugUnitTest   # écrans et sécurité, dans un Android imité
 ```
 
-L'APK que vous compilez est signé avec une clé de test : il ne s'installe pas par-dessus la version publiée. Chaque bibliothèque est comparée
-à l'empreinte notée dans `gradle/verification-metadata.xml` ; une bibliothèque remplacée arrête la compilation.
+L'application que vous compilez est signée avec une clé de test publique : elle ne s'installe pas par-dessus la version publiée.
 
-L'état du développement et la suite prévue sont dans [docs/ETAPES.md](docs/ETAPES.md).
+## En savoir plus
 
-## Licence
+[Cahier des charges](docs/CAHIER-DES-CHARGES.md) · [Diagrammes](docs/DIAGRAMMES.md) · [Étapes et essais](docs/ETAPES.md) · [Échange entre le téléphone et l'ordinateur](docs/ECHANGE.md) · [Carte du code](docs/CARTE-DU-CODE.md)
 
-[MPL-2.0](LICENSE). Contributions sous DCO (`git commit -s`).
+Licence [MPL-2.0](LICENSE). Contributions sous DCO (`git commit -s`).

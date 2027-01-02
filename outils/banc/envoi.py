@@ -14,7 +14,9 @@ R = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'resultats-android')
 LONG = os.environ.get('LONG') == 'oui' # avant de proposer une étape : trois minutes écran éteint, une minute avant l'extinction
 ETEINT, AVANT_COUPURE, RUE = (165, 60, 60) if LONG else (8, 25, 8)
 PETITE = 'Copie légère, puis haute qualité en Wi-Fi;Petite (360p)' # un téléphone virtuel n'a pas de carte graphique : la HD le ralentirait partout
-APP, ICI, PC = 'org.temoin.essai', '/data/local/tmp/essai', f'{R}/pc'
+# La version définitive (TEMOIN_APP=org.temoin, compilée avec -Pdefinitif) garde les noms internes de la version d'essai.
+APP, CODE = os.environ.get('TEMOIN_APP') or 'org.temoin.essai', 'org.temoin.essai'
+ICI, PC = '/data/local/tmp/essai', f'{R}/pc'
 rates = []
 
 
@@ -90,7 +92,7 @@ def essai(methode, gestes={}, classe='StageTwoTest', **args):
             if not fini: print('      lecture du journal interrompue, reprise', flush=True); time.sleep(1)
     fil = threading.Thread(target=suivre, daemon=True); fil.start()
     plus = ' '.join(f"-e {k} '{v}'" for k, v in args.items())
-    s = adb('shell', f'am instrument -w -r {plus} -e class {APP}.{classe}#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
+    s = adb('shell', f'am instrument -w -r {plus} -e class {CODE}.{classe}#{methode} {APP}.test/androidx.test.runner.AndroidJUnitRunner', timeout=500, ok=False)
     time.sleep(0.5); fini.append(1); lecture[0].terminate()
     bon = bool(re.search(r'^OK \(\d+ tests?\)', s, re.M))
     if not bon: print('\n'.join(l for l in s.splitlines() if re.search(r'stack=|Error|Exception|at org\.temoin|crash', l))[:2500])
@@ -143,7 +145,7 @@ def demarrages(n):
     for l in re.findall(rf'.*(?:Start proc \d+:{re.escape(APP)}/|Scheduling restart of.*{re.escape(APP)}|Killing \d+:{re.escape(APP)}/).*', lire(f'{R}/logcat.txt'))[-n:]: print('      ' + l[:260], flush=True)
 
 
-def bouton_tenu(): return 'ConnectionRecord' in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False)
+def bouton_tenu(): return 'ConnectionRecord' in adb('shell', f'dumpsys activity services {APP}/{CODE}.quick.QuickTile', ok=False)
 
 
 def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys jobscheduler', ok=False))
@@ -151,14 +153,14 @@ def reveils(): return re.findall(r'JOB #\S+ .*CatchUpJob', adb('shell', 'dumpsys
 
 def prevenir(effacer):
     """Témoin fermé, sans rien qui tourne : l'avis passe par le vrai service de Google, puis la notification s'affiche."""
-    adb('shell', f'am start -n {APP}/.MainActivity'); fin = time.time() + 60
+    adb('shell', f'am start -n {APP}/{CODE}.MainActivity'); fin = time.time() + 60
     while time.time() < fin and '"url"' not in lire(f'{PC}/reglages/avis.json'): time.sleep(0.5)
     if not constat("le téléphone a dit à l'ordinateur où le prévenir", '"url"' in lire(f'{PC}/reglages/avis.json')): return effacer()
     adb('shell', 'input keyevent HOME'); time.sleep(4); debut = time.time()
     # Bouton rapide posé par l'essai du premier lancement : le volet d'Android tient Témoin un moment, et le rouvre s'il est tué entre-temps.
     while time.time() < debut + 90 and bouton_tenu(): time.sleep(1)
     if not constat(f"batterie : le volet d'Android ne tient plus Témoin ouvert pour son bouton rapide, {time.time() - debut:.0f} s après", not bouton_tenu()):
-        print('\n'.join('      ' + l.strip()[:200] for l in adb('shell', f'dumpsys activity services {APP}/.quick.QuickTile', ok=False).splitlines()[:40]))
+        print('\n'.join('      ' + l.strip()[:200] for l in adb('shell', f'dumpsys activity services {APP}/{CODE}.quick.QuickTile', ok=False).splitlines()[:40]))
     adb('shell', f'am kill {APP}'); time.sleep(3)
     ouvert, prevus, avis = adb('shell', 'pidof', APP, ok=False), reveils(), avis_affiche()
     if not constat(f'Témoin est fermé, aucun réveil prévu, aucune notification {[bool(ouvert), prevus, avis]}', not ouvert and not prevus and not avis): demarrages(6)
@@ -360,7 +362,7 @@ def derouler(code):
     if constat('filmer écran éteint, ordinateur muet, puis sans réseau : la phrase dit vrai à chaque fois', essai('filmThroughCuts', nom='coupures', eteint=ETEINT)):
         arrivee('avec coupures', prises()[-1], 25)
     essai('killedWhileFilming', nom='tuee'); tuee = prises()[-1]
-    adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/.MainActivity')
+    adb('shell', f'am force-stop {APP}; sleep 1; am start -n {APP}/{CODE}.MainActivity')
     arrivee('application tuée puis rouverte', tuee, 6, coupee=True)
     renvoyer(True); renvoyer(False); supprimees = prises(); supprimer(); redemarre(); rue(); choix()
     dits = [p for p in supprimees if os.path.exists(f'{PC}/reception/Temoin/{p}/retiree-du-telephone.txt')]

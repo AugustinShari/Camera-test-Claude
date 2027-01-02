@@ -17,6 +17,10 @@ on:
         type: choice
         options: ['', piece, premier, rapide, code, envoi]
         default: ''
+      definitif:
+        description: "La version définitive (org.temoin) au lieu de la version d'essai"
+        type: boolean
+        default: false
 
 concurrency:
   group: temoin-${{ github.ref }}
@@ -39,7 +43,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - run: ./gradlew --no-daemon -Pcaptures :temoin:app:testDebugUnitTest --tests '*QuickActivityTest*' --tests '*SecurityTest*' --tests '*StillTrueTest*' --tests '*Vibration*' --tests '*Stop*' --tests '*OwnerTest*' --tests '*DeleteAskTest*' --tests '*LinkAskTest*' --tests '*FirstRun*'
+      - run: ./gradlew --no-daemon -Pcaptures ${{ inputs.definitif && '-Pdefinitif' || '' }} :temoin:app:testDebugUnitTest --tests '*QuickActivityTest*' --tests '*SecurityTest*' --tests '*StillTrueTest*' --tests '*Vibration*' --tests '*Stop*' --tests '*OwnerTest*' --tests '*DeleteAskTest*' --tests '*LinkAskTest*' --tests '*FirstRun*' --tests '*DiagnosticCut*'
 
   telephone:
     strategy:
@@ -59,7 +63,7 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
       - name: Compilation
-        run: ./gradlew --no-daemon :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest :temoin:capture:assembleDebugAndroidTest :desktop:classes
+        run: ./gradlew --no-daemon ${{ inputs.definitif && '-Pdefinitif' || '' }} :temoin:app:assembleRelease :temoin:app:assembleReleaseAndroidTest :temoin:media:assembleDebugAndroidTest :temoin:capture:assembleDebugAndroidTest :desktop:classes
       - name: Téléphone virtuel
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
@@ -70,6 +74,7 @@ jobs:
         env:
           LONG: ${{ inputs.long && 'oui' || '' }}
           SEUL: ${{ inputs.seul }}
+          TEMOIN_APP: ${{ inputs.definitif && 'org.temoin' || '' }}
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" python3 -u outils/banc/${{ matrix.essai }}.py resultats-android
       - name: Écrans et journal
         if: always()

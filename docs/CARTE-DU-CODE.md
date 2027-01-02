@@ -65,7 +65,9 @@ fin de prise : Library.finish → OneVideo → TakeVideo → une seule vidéo su
 | Essais pour téléphone, compilation seule | `./gradlew --offline -q :temoin:app:compileReleaseAndroidTestKotlin` (`media` et `capture` : `compileDebugAndroidTestKotlin`) |
 | Résultat, sans le journal | `python3 outils/reprise/resultats.py temoin/app/build/test-results/testDebugUnitTest` ; `python3 outils/reprise/lignes.py` |
 | Téléphones virtuels, une heure | tâche « Nouvelle application », `long` ; ou `seul` = `rapide`, dix minutes. Puis `outils/reprise/essais-github.sh COMMIT DOSSIER` en arrière-plan |
-| Vrai Windows | tâche « Compilation », `publier` vide |
+| Vrai Windows | tâche « Compilation » |
+| Version définitive (`org.temoin`, 1.0) | `-Pdefinitif` avec n'importe quelle commande de `:temoin:app` ; textes dans `src/definitif/res` ; `BuildConfig.DEFINITIF`. Tâche « Nouvelle application », `definitif` ; bancs : `TEMOIN_APP=org.temoin` |
+| Par-dessus la 0.9.0 et la 0.9.1, fausses mises à jour | tâche « Essai sur un vrai Android », `pardessus` (`outils/banc/mise_a_jour.py`) |
 
 Un envoi sur `main` sans `[skip ci]` dans le message lance les deux tâches et annule celle en cours. Rediriger toujours la sortie de Gradle dans un fichier et n'en lire que `grep "^e:\|wrong" -A2`.
 
@@ -76,7 +78,7 @@ Un envoi sur `main` sans `[skip ci]` dans le message lance les deux tâches et a
 | Assemblage ordinaire, corbeille | `AssemblerTest`, `TrashTest`, `DesktopTest` |
 | Coupures, dossiers disparus, ordinateur changé | `temoin/envoi` : `DisappearedTest`, `BadNetworkTest`, `MovedOrSlowTest`, `LightCopyTest` (`Bench` = vrai ordinateur, `Pipe` = réseau que l'on coupe) |
 | Vidéo unique, place, morceaux | `OneVideoTest` |
-| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `DeleteAskTest`, `LinkAskTest`, `OwnerTest`, `SecurityTest`, `StillTrueTest`, `FirstRunTest` ; `app.impose(état)` remplace la caméra, `app.known()` passe le premier lancement |
+| Départ rapide, autorisations, phrases restées fausses | `temoin/app/src/captures` : `QuickActivityTest`, `VibrationTest`, `StopCodeTest`, `StopAskTest`, `DeleteAskTest`, `LinkAskTest`, `OwnerTest`, `SecurityTest`, `StillTrueTest`, `FirstRunTest`, `DiagnosticCutTest` ; `app.impose(état)` remplace la caméra, `app.known()` passe le premier lancement |
 | Vrai système Android | `temoin/app/src/androidTest` : `StageOneTest`, `StageTwoTest`, `StageFiveTest`, `StageSixTest`, `StageSevenTest`, conduits par `outils/banc/temoin.py` et `envoi.py` |
 
 Écrire l'essai d'abord, le voir échouer pour la bonne raison, puis corriger.

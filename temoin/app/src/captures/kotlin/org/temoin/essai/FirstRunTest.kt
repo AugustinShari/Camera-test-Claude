@@ -25,7 +25,6 @@ import org.temoin.PairingCode
 import org.temoin.essai.first.FirstRun
 import org.temoin.essai.first.Page
 import org.temoin.essai.first.Trial
-import org.temoin.essai.first.updated
 import org.temoin.essai.quick.QuickActivity
 import org.temoin.essai.take.Failure
 import org.temoin.essai.take.TakeState
@@ -237,13 +236,14 @@ class FirstRunTest {
         assertFalse(app.first.tells(TakeState.Done("essai")))
     }
 
-    @Test fun anUpdateMeansSomeoneUsesIt() {
+    /** La 1.0 par-dessus la 0.9.1 n'en reprend rien : sans ces pages, pas d'ordinateur relié, et rien ne le disait. */
+    @Test fun installedOverTheOldOneItIsShown() {
         val info = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName)
         info.firstInstallTime = 5
-        info.lastUpdateTime = 5
-        assertFalse(app.updated)
         info.lastUpdateTime = 6
-        assertTrue(app.updated)
+        app.getSharedPreferences("premier-lancement", 0).edit().clear().commit()
+        app.onCreate()
+        assertTrue(app.first.needed)
     }
 
     /** Il part par le partage d'Android : rien d'autre que l'adresse de la page. */

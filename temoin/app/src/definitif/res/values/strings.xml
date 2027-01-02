@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ce qui change dans la version distribuée (-Pdefinitif) ; tout le reste vient de src/main. -->
+<resources>
+    <string name="app_name">Témoin</string>
+    <string name="installer_page" translatable="false">https://github.com/AugustinShari/Camera-test-Claude/releases/latest</string>
+    <string name="version">Version %1$s, non vérifiée par un tiers</string>
+</resources>

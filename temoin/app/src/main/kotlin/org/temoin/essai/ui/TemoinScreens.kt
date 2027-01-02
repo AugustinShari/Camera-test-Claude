@@ -208,6 +208,8 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
     val vibration by window.app.buzz.state.collectAsStateWithLifecycle()
     val code by window.app.stopCode.exists.collectAsStateWithLifecycle()
+    val written by window.app.diagnostics.on.collectAsStateWithLifecycle()
+    val diagnostic = written.takeIf { BuildConfig.DEFINITIF || !written } // toujours écrit dans une version d'essai
     val actions = SettingsActions(
         back = onBack,
         link = { onPlace(Place.SCAN) },
@@ -221,6 +223,7 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
         noCode = window::removeCode,
         share = { window.shareDiagnostic(null) },
         read = { onPlace(Place.DIAGNOSTIC) },
+        record = window::keepDiagnostic,
         help = { onPlace(Place.HELP) },
     )
     val outside by produceState<Outside?>(null, shelter.link == null, window.checking) {
@@ -232,7 +235,9 @@ private fun Settings(window: MainActivity, onBack: () -> Unit, onPlace: (Place) 
             }
         }
     }
-    SettingsScreen(BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, code, actions)
+    SettingsScreen(
+        BuildConfig.VERSION_NAME, shelter, window.checking, outside, choice, vibration, code, diagnostic, actions,
+    )
 }
 
 @Composable
@@ -240,6 +245,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
     val library = window.app.takes.library
     val shelter by window.app.sending.state.collectAsStateWithLifecycle()
     val choice by window.app.sending.choice.collectAsStateWithLifecycle()
+    val written by window.app.diagnostics.on.collectAsStateWithLifecycle()
     val repaired by window.app.takes.repaired.collectAsStateWithLifecycle()
     val videos by produceState<List<Video>?>(
         null, shelter.arrived, shelter.light, shelter.lost, shelter.link == null, window.changes, repaired,
@@ -256,7 +262,7 @@ private fun Videos(window: MainActivity, onBack: () -> Unit, onPlay: (Video) -> 
         share = window::shareVideo,
         delete = window::delete,
         sendAgain = window::sendAgain.takeIf { shelter.link != null },
-        shareDiagnostic = { window.shareDiagnostic(it.take) },
+        shareDiagnostic = { video: Video -> window.shareDiagnostic(video.take) }.takeIf { written },
         picture = { withContext(Dispatchers.IO) { library.picture(it) } },
     )
     VideosScreen(videos, choice.waitsWifi, actions, refused = shelter.refused)

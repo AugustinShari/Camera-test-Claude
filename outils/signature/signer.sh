@@ -47,7 +47,7 @@ fi
   --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false --out "$T/signe.apk" "$ENTREE"
 
 # Contrôle du résultat, comme le ferait chaque version d'Android prise en charge.
-for api in 30 31 32 33 34 35 36; do
+for api in 30 31 32 33 34 35 36 37; do
   VU=$("$SIGNATURE" verify --min-sdk-version $api --max-sdk-version $api --print-certs "$T/signe.apk" | sed -n 's/.*certificate SHA-256 digest: *//p' | sort -u)
   [ "$VU" = "$EMPREINTE" ] || non "sur Android API $api, l'APK serait reconnu par une autre clé ($VU)."
 done

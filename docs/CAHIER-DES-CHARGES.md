@@ -28,7 +28,7 @@ Premiers utilisateurs : la personne qui dirige le projet et ses proches.
 | F8 | Marcher aussi dans la rue, en 4G ou 5G | une copie légère arrive pendant la prise, la haute qualité ensuite |
 | F9 | Une seule vidéo par prise sur l'ordinateur | un double-clic suffit pour la lire |
 | F10 | Dire clairement si la vidéo est à l'abri | la personne répond juste sans aide |
-| F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées ; la seule copie ne se retire qu'avec l'empreinte digitale |
+| F11 | Retrouver ses vidéos, les lire, les retirer du téléphone | seules les vidéos de Témoin sont touchées ; la seule copie ne se retire qu'avec l'empreinte digitale, ou le code qui la remplace (D25) |
 | F12 | Protéger l'arrêt par un code, si on le souhaite. Le créer ou le changer demande l'empreinte digitale, lue par le téléphone | un mauvais code n'arrête rien ; l'empreinte digitale peut remplacer le code à chaque arrêt, donc aussi quand il est oublié (D23) |
 | F13 | Fournir un fichier de diagnostic à chaque utilisation (section 6) | un bouton suffit pour le partager, même après une panne |
 
@@ -86,7 +86,7 @@ Menace : S6, quelqu'un de pressé qui a le téléphone en main. La personne voit
 - **Contenu :** version de l'application, modèle et version d'Android, heure de chaque événement, délai entre l'appui et la première image, images et sons perdus, orientation, changements de réseau, retard d'envoi, reprises, batterie, température, place libre, erreurs complètes.
 - **Jamais dedans :** image, son, position, mot de passe, code, clé, nom de réseau Wi-Fi, adresse, numéro de téléphone, contact. Un test automatique le vérifie.
 - **Rien n'est envoyé tout seul.** Un bouton « Partager le diagnostic », dans Réglages et sur chaque vidéo. Le fichier est lisible avant le partage. Les 20 derniers sont gardés.
-- **Toujours actif dans les versions d'essai.** Dans la version finale, il reste sur le téléphone et chacun peut le couper.
+- **Toujours actif dans les versions d'essai.** Dans la version finale, il reste sur le téléphone et chacun peut le couper, dans Réglages : ce qui était écrit est alors effacé.
 - Les fichiers reçus ne sont jamais déposés dans le dépôt, qui est public.
 
 ## 7. La sécurité
@@ -159,7 +159,7 @@ Logo : gardé tel quel, seulement adapté aux formes d'icônes d'Android.
 
 - **D'Android 11 à la version la plus récente** (Android 17 aujourd'hui). Chaque étape est essayée sur émulateur aux deux bouts. Pour descendre plus bas : l'enregistrement demande au moins Android 9 ou 10, l'empreinte digitale serait alors à passer par la bibliothèque `androidx.biometric`. L'étape 6 garde le composant d'Android, déjà éprouvé sur le Galaxy et suffisant dès Android 11.
 - Android seul, en Kotlin et Jetpack Compose. Modules et règles dans `CLAUDE.md`.
-- **Le logiciel d'ordinateur actuel (1.3.1), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos (D15), l'avis au téléphone (D16), demandés par la personne, et à l'étape 4 deux règles sur la copie légère. On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
+- **Le logiciel d'ordinateur (1.3.1 au départ, 1.5.1 aujourd'hui), version Windows, est gardé tel quel pendant la V1**, sauf la suppression des vidéos (D15), l'avis au téléphone (D16), demandés par la personne, et à l'étape 4 deux règles sur la copie légère. On ne refait qu'un côté à la fois. L'échange entre les deux est écrit dans un document et dans le module `contrat`.
 - **Le moteur actuel est repris** (prise de vue, découpage, envoi, assemblage) : il a réussi l'essai réel de l'étape 0. Les écrans, les réglages et l'état de l'application sont refaits.
 - Pendant la construction, l'application s'appelle `org.temoin.essai` : elle s'installe **à côté** de la 0.9.1 sans toucher à ses vidéos. Le nom définitif `org.temoin` et la clé de signature actuelle reviennent à la V1 acceptée.
 - **Même dépôt GitHub**, nouveau dossier `temoin/`. La clé de signature, son réglage et l'historique y sont déjà.

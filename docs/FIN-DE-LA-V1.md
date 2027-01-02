@@ -7,6 +7,17 @@
 - Points 13 à 15 : voir la liste d'attente d'`ETAPES.md`. Faits dans « étape 7, essai 2 ».
 - Étapes 6 et 7 validées le 02/01/2027 : la semaine d'usage peut commencer.
 
+**Fait le 02/01/2027, essais rapides bons**
+- Option `-Pdefinitif` (identifiant, nom, version 1.0 numéro 15, lien, phrase de version). Les noms internes `org.temoin.essai` **restent** : les changer ferait perdre le bouton du volet et la touche latérale du téléphone, sans rien apporter à l'écran.
+- B corrigé : le premier lancement se montre par-dessus la 0.9.1 (`installedOverTheOldOneItIsShown`). D fait : « Couper et effacer », dans la seule version définitive.
+- C corrigé : `compilation.yml` ne publie plus rien. La publication définitive passe par `essai-telephone.yml`, `definitif` coché : identité, numéro au-dessus de toutes les versions en ligne, essais d'écrans obligatoires, installateur Windows repris octet pour octet, page `v1.0` définitive. Contrôles essayés en local avec une clé jetable. La page `derniere-version` n'est plus jamais supprimée : son étiquette garde l'ancienne base.
+- `mise_a_jour.py` : 0.9.0, 0.9.1, puis 1.0, avec Android 17 ; `README.md`, `SECURITY.md`, `PAGE-DE-TELECHARGEMENT.md` écrits.
+- Par défaut, dit à la personne le 02/01/2027 : « 1.0 » ; ni Mac ni Linux sur la page ; garder « Témoin essai » pour la V2.
+
+**Reste :** semaine d'usage (depuis le 02/01/2027), ses gênes, suppression de `app/` (section 2), trois réglages de GitHub à faire par elle (signalement privé d'une faille, alertes sur les bibliothèques, analyse du code), essais longs avec `definitif`, accord, publication. Retirer la note du haut de `README.md`.
+
+*La suite date du 01/01/2027, avant ces changements : numéros de ligne et défauts A à D compris.*
+
 **À savoir d'abord**
 - A. La version finale se pose **par-dessus la 0.9.1** (même identifiant), pas sur « Témoin essai ». Les vidéos de la 0.9.1 restent dans la mémoire du téléphone, mais ne sont plus visibles ni envoyées (déduit).
 - B. Posée par-dessus la 0.9.1, elle **saute le premier lancement** : `updated` compare les dates d'installation (`T/first/FirstRun.kt:18`, `T/TemoinApp.kt:66`). Défaut à corriger.

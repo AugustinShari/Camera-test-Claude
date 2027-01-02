@@ -16,7 +16,7 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. « Fin de la V1 » : plan dans `FIN-DE-LA-V1.md`, morceaux 1 à 6 sans décision, puis 8 à 11. Le point 7 est fait.
+1. « Fin de la V1 » : ce qui est fait et ce qui reste, en haut de `FIN-DE-LA-V1.md`.
 2. Semaine d'usage commencée le 02/01/2027, avec « étape 7, essai 2 » : à la fin, demander ses gênes et le diagnostic (avec un départ par la touche latérale).
 3. Point 16 décidé (D26) et codé, pas encore publié : il partira avec la 1.0.
 
@@ -31,7 +31,7 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 
 ## Publier (seulement après son accord, à chaque fois)
 1. `git rev-parse HEAD` = la version acceptée, essais bons sur ce même code. `versionCode` et `versionName` augmentés (`temoin/app/build.gradle.kts`).
-2. Tâche « Version d'essai à installer » (`essai-telephone.yml`) : `accord` = les 40 caractères du commit, `ordinateur` coché seulement si le logiciel Windows change.
+2. Tâche « Version à installer » (`essai-telephone.yml`) : `accord` = les 40 caractères du commit, `definitif` coché pour la 1.0 (page `v1.0`, texte dans `PAGE-DE-TELECHARGEMENT.md`, jamais remplacée une fois en ligne), `ordinateur` coché seulement si le logiciel Windows change.
 3. **Elle s'arrête à « waiting »** : la personne valide elle-même sur la page de la tâche (« Review deployments », « publication », « Approve and deploy »). Ne jamais valider à sa place.
 4. Vérifier la page et les attestations. Si `ordinateur` était coché : inscrire la somme de l'installateur dans `outils/signature/ordinateur-en-ligne.txt`, pousser.
 

@@ -7,7 +7,6 @@ import kotlinx.coroutines.launch
 import org.temoin.essai.diagnostic.Diagnostics
 import org.temoin.essai.diagnostic.PhoneFacts
 import org.temoin.essai.first.FirstRun
-import org.temoin.essai.first.updated
 import org.temoin.essai.quick.Buzz
 import org.temoin.essai.quick.QuickButtons
 import org.temoin.essai.send.MissingNotice
@@ -63,9 +62,15 @@ class TemoinApp : Application() {
         takes = TakeController(this, diagnostics, facts, library, sending, buzz)
         quick = QuickButtons(this, diagnostics)
         val scope = MainScope() // aussi longtemps que Témoin vit
-        val used = updated || sending.linked || !prises.list().isNullOrEmpty()
+        val used = sending.linked || !prises.list().isNullOrEmpty()
         first = FirstRun(this, takes, diagnostics, scope, used)
         scope.launch(Dispatchers.Main.immediate) { buzz.follow(takes.state, sending.state) }
+    }
+
+    /** Coupé, il est aussi effacé ; rallumé, il repart de zéro. */
+    fun keepDiagnostic(on: Boolean) {
+        diagnostics.keep(on)
+        if (on) diagnostics.begin(null, PhoneFacts(this).header())
     }
 
     /** Un plantage est écrit en entier avant que l'application ne tombe. */

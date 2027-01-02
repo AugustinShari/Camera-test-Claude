@@ -24,7 +24,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AnotherAppTest {
     private val context = InstrumentationRegistry.getInstrumentation().context
-    private fun ask(name: String) = Intent().setComponent(ComponentName("org.temoin.essai", name))
+    private val temoin = InstrumentationRegistry.getArguments().getString("temoin") ?: "org.temoin.essai"
+    private fun ask(name: String) = Intent().setComponent(ComponentName(temoin, name))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     @Test fun theQuickWindowIsClosed() {

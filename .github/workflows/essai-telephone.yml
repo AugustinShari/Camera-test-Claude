@@ -1,7 +1,9 @@
-name: Version d'essai à installer
+name: Version à installer
+run-name: ${{ inputs.definitif && 'VERSION DÉFINITIVE, par-dessus la 0.9.1' || 'Version d''essai, à côté' }}
 
 # Prépare la nouvelle application (dossier temoin/) pour le téléphone de la personne : compilée ici, signée avec sa clé, déposée sur la page
-# « Version d'essai ». Lancée à la main, et seulement avec son accord. La page de la 0.9.1 (« derniere-version ») n'est pas touchée.
+# « Version d'essai », ou sur celle de la version définitive (« v1.0 »), jamais remplacée une fois en ligne. Lancée à la main, et seulement avec son
+# accord. La page de la 0.9.1 (« derniere-version ») n'est pas touchée.
 on:
   workflow_dispatch:
     inputs:
@@ -11,6 +13,10 @@ on:
         required: true
       ordinateur:
         description: "Le logiciel Windows change aussi (sinon, celui en ligne est gardé tel quel)"
+        type: boolean
+        default: false
+      definitif:
+        description: "La version définitive, qui remplace la 0.9.1 (sinon, la version d'essai, à côté)"
         type: boolean
         default: false
 
@@ -46,7 +52,7 @@ jobs:
       - name: Tests et compilation
         run: >
           ./gradlew --no-daemon :core:test :desktop:test :temoin:contrat:test :temoin:envoi:test :temoin:media:testReleaseUnitTest :temoin:capture:testReleaseUnitTest
-          :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease -PsansSignature
+          :temoin:app:testReleaseUnitTest :temoin:app:lintRelease :temoin:app:assembleRelease -PsansSignature ${{ inputs.definitif && '-Pdefinitif' || '' }}
       - name: Aucun test d'assemblage sauté
         run: |
           python3 - <<'FIN'
@@ -63,6 +69,21 @@ jobs:
           path: temoin/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
+
+  # Tous les écrans et toutes les règles de sécurité, dans un Android imité : rien n'est signé si l'un d'eux rate.
+  ecrans:
+    needs: accord
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - run: ./gradlew --no-daemon -Pcaptures ${{ inputs.definitif && '-Pdefinitif' || '' }} :temoin:app:testDebugUnitTest
 
   # Le logiciel Windows qui va avec : même réglages et même liaison que la version installée, qu'il remplace.
   ordinateur:
@@ -126,8 +147,8 @@ jobs:
 
   # Seul ce travail voit la clé, et il n'exécute aucun code venu d'ailleurs.
   signature:
-    needs: [compilation, ordinateur]
-    if: ${{ !cancelled() && needs.compilation.result == 'success' && needs.ordinateur.result == (inputs.ordinateur && 'success' || 'skipped') }}
+    needs: [compilation, ecrans, ordinateur]
+    if: ${{ !cancelled() && needs.compilation.result == 'success' && needs.ecrans.result == 'success' && needs.ordinateur.result == (inputs.ordinateur && 'success' || 'skipped') }}
     concurrency:
       group: publication
       cancel-in-progress: false
@@ -167,22 +188,58 @@ jobs:
           (cd recu-ordinateur && sha256sum -c ../outils/signature/ordinateur-en-ligne.txt)
           gh attestation verify recu-ordinateur/Temoin-ordinateur-Windows-essai.msi -R "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/essai-telephone.yml" \
             --source-ref refs/heads/main --deny-self-hosted-runners
+      # Le fichier reçu est-il bien la version demandée ? La définitive passe au-dessus de la 0.9.1 (numéro 14), et ne remplace jamais une version déjà en ligne.
+      - name: La bonne version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFINITIF: ${{ inputs.definitif }}
+        run: |
+          fiche() { "$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)" dump badging "$1" | sed -n '/^package: /p'; }
+          FICHE=$(fiche recu/app-release-unsigned.apk); echo "$FICHE"
+          lire() { sed -n "s/.* $1='\([^']*\)'.*/\1/p" <<< "$FICHE"; }
+          VERSION=$(lire versionName); NUMERO=$(lire versionCode); IDENTITE=$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$FICHE")
+          non() { echo "::error::$1 Rien n'est signé."; exit 1; }
+          if [ "$DEFINITIF" = true ]; then
+            [ "$IDENTITE" = org.temoin ] || non "Ce n'est pas la version définitive ($IDENTITE)."
+            [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || non "Numéro de version inattendu : « $VERSION »."
+            ENLIGNE=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.prerelease | not) | .tag_name')
+            ! grep -qxF "v$VERSION" <<< "$ENLIGNE" || non "La version $VERSION est déjà en ligne."
+            # Toutes les versions définitives déjà en ligne, et la 0.9.1 : le numéro doit monter, sinon les téléphones refusent la mise à jour.
+            mkdir enligne; for t in derniere-version $ENLIGNE; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'temoin-*.apk' -D enligne; done
+            for f in enligne/*.apk; do
+              AVANT=$(fiche "$f" | sed -n "s/.* versionCode='\([0-9]*\)'.*/\1/p"); echo "$f : $AVANT"
+              [ "$NUMERO" -gt "$AVANT" ] || non "Le numéro $NUMERO ne dépasse pas celui de $f ($AVANT)."
+            done
+            echo "APK=temoin-$VERSION.apk" >> "$GITHUB_ENV"; echo "MSI=Temoin-ordinateur-Windows.msi" >> "$GITHUB_ENV"
+          else
+            [ "$IDENTITE" = org.temoin.essai ] || non "Ce n'est pas la version d'essai ($IDENTITE)."
+            echo "APK=temoin-essai.apk" >> "$GITHUB_ENV"; echo "MSI=Temoin-ordinateur-Windows-essai.msi" >> "$GITHUB_ENV"
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Signature
         env:
           CLE_SIGNATURE: ${{ secrets.CLE_SIGNATURE }}
+          DEFINITIF: ${{ inputs.definitif }}
         run: |
           mkdir publie
-          NOUVELLE=oui outils/signature/signer.sh recu/app-release-unsigned.apk temoin-essai.apk
-          mv temoin-essai.apk publie/; cp recu-ordinateur/Temoin-ordinateur-Windows-essai.msi publie/; (cd publie && sha256sum *.apk *.msi > SHA256SUMS && cat SHA256SUMS)
+          # Définitive : la clé prend la suite de celle de la 0.9.1 en ligne. Essai : la clé seule, sans lien avec l'ancienne.
+          if [ "$DEFINITIF" = true ]; then outils/signature/signer.sh recu/app-release-unsigned.apk "$APK" "$(ls enligne/temoin-0.9.1.apk)"
+          else NOUVELLE=oui outils/signature/signer.sh recu/app-release-unsigned.apk "$APK"; fi
+          mv "$APK" publie/; cp recu-ordinateur/Temoin-ordinateur-Windows-essai.msi "publie/$MSI"; (cd publie && sha256sum *.apk *.msi > SHA256SUMS && cat SHA256SUMS)
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
-          subject-path: ${{ inputs.ordinateur && 'publie/*' || 'publie/temoin-essai.apk' }}
+          subject-path: ${{ inputs.ordinateur && 'publie/*' || 'publie/*.apk' }}
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          DEFINITIF: ${{ inputs.definitif }}
         run: |
-          VERSION=$(grep versionName temoin/app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
+          if [ "$DEFINITIF" = true ]; then
+            { cat docs/PAGE-DE-TELECHARGEMENT.md; echo; echo "Compilée depuis ${GITHUB_SHA::7}. Empreinte de la clé de l'application : \`$(cat "$APK.empreinte")\`"; } > notes.md
+            gh release create "v$VERSION" publie/* --latest --target "$GITHUB_SHA" --title "Témoin $VERSION" --notes-file notes.md
+            exit 0
+          fi
           printf '%s\n' "Version d'essai ($VERSION), compilée depuis ${GITHUB_SHA::7}. Elle s'installe à côté de Témoin 0.9.1 et ne touche pas à ses vidéos." "" \
             "Elle filme et envoie la vidéo pendant la prise à l'ordinateur relié, en Wi-Fi à la maison, et dehors en 4G ou 5G avec Tailscale. Sans ordinateur relié, rien n'est envoyé. L'ordinateur prévient le téléphone quand une vidéo n'y est plus : ce message passe, chiffré, par le service de notification de Google. Le logiciel Windows ci-dessous remplace celui déjà installé, et garde vidéos et réglages. Quittez d'abord l'ancien : clic droit sur le point rouge près de l'horloge, puis Quitter." "" \
             "Empreinte de la clé :" "\`$(cat temoin-essai.apk.empreinte)\`" > notes.md

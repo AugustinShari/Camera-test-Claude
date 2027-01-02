@@ -7,6 +7,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.temoin.essai.diagnostic.Diagnostics
+import java.io.File
 import java.time.LocalDateTime
 
 class DiagnosticsTest {
@@ -58,6 +59,27 @@ class DiagnosticsTest {
         d.begin(null, emptyList())
         d.flush()
         assertEquals(20, d.files().size)
+    }
+
+    /** Cahier des charges, section 6 : « chacun peut le couper ». Ce qui était écrit part aussi. */
+    @Test fun onceCutNothingIsWrittenAndNothingIsLeft() {
+        d.begin(null, emptyList())
+        d.note("essai", "avant")
+        d.keep(false)
+        d.note("essai", "après")
+        d.begin("2026-12-24_15-00-00_abcdefgh", listOf("Galaxy"))
+        d.noteEnd("arrêt")
+        d.flush()
+        assertEquals(emptyList<File>(), d.files())
+        val next = Diagnostics(folder.root) { clock.plusHours(1) }
+        assertFalse("il le reste, Témoin rouvert", next.on.value)
+        next.begin(null, emptyList())
+        next.keep(true)
+        next.begin(null, emptyList())
+        next.note("essai", "de nouveau")
+        next.flush()
+        assertTrue("de nouveau" in next.files().single().readText())
+        assertTrue(Diagnostics(folder.root).on.value)
     }
 
     @Test fun theReasonOfACrashGoesToThePreviousFile() {

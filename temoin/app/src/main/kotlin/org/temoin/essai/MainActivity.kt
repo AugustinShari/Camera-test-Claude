@@ -244,16 +244,24 @@ class MainActivity : CameraWindow() {
         }
     }
 
+    /** Coupé : ce qui est déjà écrit est effacé, même la copie préparée pour un partage. */
+    fun keepDiagnostic(on: Boolean) {
+        app.keepDiagnostic(on)
+        lifecycleScope.launch(Dispatchers.IO) { shared.deleteRecursively() }
+    }
+
     suspend fun readDiagnostic(): List<String> = withContext(Dispatchers.IO) { bundle().readLines() }
 
-    private fun bundle(): File = File(cacheDir, "partage").let { dir ->
-        dir.deleteRecursively()
-        app.diagnostics.bundle(dir)
+    private val shared get() = File(cacheDir, "partage")
+
+    private fun bundle(): File {
+        shared.deleteRecursively()
+        return app.diagnostics.bundle(shared)
     }
 
     fun playFailed(video: Video, why: String) {
         app.diagnostics.note("lecture", "${video.take} : $why")
-        say(getString(R.string.play_failed))
+        say(getString(if (app.diagnostics.on.value) R.string.play_failed else R.string.play_failed_alone))
     }
 
     /**

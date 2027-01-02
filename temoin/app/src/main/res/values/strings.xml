@@ -193,6 +193,7 @@
     <string name="share_video">Partager la vidéo</string>
     <string name="share_diagnostic">Partager le diagnostic</string>
     <string name="play_failed">Cette vidéo ne se lit pas. Partagez son diagnostic.</string>
+    <string name="play_failed_alone">Cette vidéo ne se lit pas.</string>
 
     <!-- Réglages -->
     <string name="settings">Réglages</string>
@@ -309,6 +310,9 @@
     <string name="diagnostic">Diagnostic</string>
     <string name="diagnostic_text">Il raconte ce que l\'application a fait. Il ne contient ni image, ni son, ni lieu. Rien ne part sans vous.</string>
     <string name="read_diagnostic">Lire avant de partager</string>
+    <string name="diagnostic_cut">Couper et effacer</string>
+    <string name="diagnostic_off">Coupé et effacé. Si Témoin tombe en panne, rien ne dira pourquoi.</string>
+    <string name="diagnostic_again">Rallumer</string>
     <string name="version">Version d\'essai (%1$s), non vérifiée par un tiers</string>
 
     <!-- Notification -->
