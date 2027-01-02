@@ -14,7 +14,7 @@ Mis à jour le 02/01/2027. À lire en premier. À corriger après chaque morceau
 - **Ce qu'elle change.** Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée. Aussi : « 1 min 12 s déjà à l'abri », alertes rouges à toucher avant la prise.
 - Essais : Android imité 320, essais simples 55, aucun raté. Téléphones virtuels, essai long sur `861f61c` : tout bon. Une partie refaite : sur Android 17, le toucher qui suivait la question du micro n'était pas arrivé à Témoin ; l'essai attend désormais que la question soit partie.
 - **Version 1.0 prête dans le code, pas publiée.** Relue par deux agents le 02/01/2027 : aucun moyen de changer d'ordinateur ou de supprimer sans preuve, ni de signer autre chose que la version acceptée. Corrigé ensuite : une question laissée ouverte ne change plus rien pendant une prise ; l'ancien code d'arrêt de la 0.9.1 est annoncé perdu ; `definitif` et `ordinateur` ne se cochent plus ensemble.
-- Ses essais : Android imité 345, aucun raté. Téléphones virtuels avec `definitif`, Android 11 et 17, sur `08bc008` : tout bon. Par-dessus la 0.9.1 (`pardessus`, Android 11, 13, 16, 17) sur `c4e2760` : elle s'ouvre, fausses mises à jour refusées ; une ligne ratée, mauvaise phrase attendue par l'outil, corrigée depuis et relancée.
+- Ses essais, tous bons sur `cfc3e64` : Android imité 345 ; téléphones virtuels avec `definitif`, Android 11 et 17 ; par-dessus la 0.9.0 et la 0.9.1 (`pardessus`), Android 11, 13, 16 et 17. Jamais posée sur un vrai téléphone.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
