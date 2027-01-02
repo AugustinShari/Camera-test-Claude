@@ -61,6 +61,6 @@ gh attestation verify temoin-….apk -R AugustinShari/Camera-test-Claude        
 
 ## Essai
 
-`outils/banc/mise_a_jour.py ANCIENNE.apk`, lancé à chaque modification sur Android 11, 13 et 16 : part de la vraie 0.9.0, installe la
-nouvelle version avec une clé privée d'essai, contrôle que rien n'est effacé, puis tente sept fausses installations. Toutes sont refusées.
+`outils/banc/mise_a_jour.py 0.9.0.apk 0.9.1.apk`, lancé à la main (tâche « Essai sur un vrai Android », case `pardessus`) et avant toute version
+définitive, sur Android 11, 13, 16 et 17 : part de la vraie 0.9.0, puis de la 0.9.1, installe la nouvelle version avec une clé privée d'essai, contrôle que rien n'est effacé, puis tente sept fausses installations. Toutes sont refusées.
 La version en ligne, signée avec la vraie clé, est ensuite installée de la même façon par-dessus la 0.9.0.

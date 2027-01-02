@@ -37,6 +37,7 @@ Dites la version, le modèle du téléphone, ce que vous avez fait et ce qui s'e
 - Sur certains téléphones, Android juge le visage aussi sûr que l'empreinte : votre visage arrête alors aussi la vidéo.
 - Téléphone sans verrouillage ni code d'arrêt : changer d'ordinateur ne demande aucune preuve. Supprimer y est refusé.
 - Les vidéos encore présentes sur un téléphone pris déverrouillé ne sont pas protégées. Désinstaller Témoin les efface, sans empreinte.
+- Après une 0.9.1, les vidéos de celle-ci restent dans le téléphone sans se voir, tant que ses données ne sont pas effacées (voir la [page d'accueil](README.md#installer)).
 - Qui tient le téléphone verrouillé peut filmer avec le bouton rapide, et arrêter une vidéo lancée ainsi s'il n'y a pas de code d'arrêt.
 - Android 11 ne sait pas effacer le faux écran qu'une autre application poserait sur Témoin. Seul un toucher qui le traverse y est refusé.
 - L'accès à la caméra, coupé dans le volet d'Android pendant une vidéo, donnerait des images noires sans alerte. Pas encore essayé.

@@ -31,6 +31,10 @@ jobs:
     env:
       ACCEPTE: ${{ inputs.accord }}
     steps:
+      # Un nouveau logiciel Windows passe d'abord par une version d'essai : la définitive reprend celui qui a été essayé, et la suivante aussi.
+      - if: ${{ inputs.definitif && inputs.ordinateur }}
+        run: |
+          echo "::error::Le logiciel Windows ne change pas dans une version définitive : publier d'abord une version d'essai avec lui. Rien n'est signé."; exit 1
       - run: |
           [ "$ACCEPTE" = "$GITHUB_SHA" ] || { echo "::error::L'accord porte sur « $ACCEPTE », pas sur cette version ($GITHUB_SHA). Rien n'est signé."; exit 1; }
 
@@ -202,8 +206,10 @@ jobs:
           if [ "$DEFINITIF" = true ]; then
             [ "$IDENTITE" = org.temoin ] || non "Ce n'est pas la version définitive ($IDENTITE)."
             [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+)+$ ]] || non "Numéro de version inattendu : « $VERSION »."
-            ENLIGNE=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.prerelease | not) | .tag_name')
-            ! grep -qxF "v$VERSION" <<< "$ENLIGNE" || non "La version $VERSION est déjà en ligne."
+            ENLIGNE=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select((.prerelease or .draft) | not) | .tag_name')
+            # L'étiquette suffit : restée sans page, elle ferait montrer le code source d'un autre jour.
+            ETIQUETTES=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+            ! grep -qxF "refs/tags/v$VERSION" <<< "$ETIQUETTES" || non "La version $VERSION est déjà en ligne, ou son étiquette existe déjà."
             # Toutes les versions définitives déjà en ligne, et la 0.9.1 : le numéro doit monter, sinon les téléphones refusent la mise à jour.
             mkdir enligne; for t in derniere-version $ENLIGNE; do gh release download "$t" -R "$GITHUB_REPOSITORY" -p 'temoin-*.apk' -D enligne; done
             for f in enligne/*.apk; do
@@ -229,6 +235,13 @@ jobs:
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: ${{ inputs.ordinateur && 'publie/*' || 'publie/*.apk' }}
+      # La page d'essai est supprimée puis refaite : si cela rate au milieu, les fichiers acceptés restent ici.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: publie-${{ github.run_attempt }}
+          path: publie/
+          if-no-files-found: error
+          retention-days: 30
       - name: Page de téléchargement
         env:
           GH_TOKEN: ${{ github.token }}

@@ -9,7 +9,7 @@ plugins {
 val captures = providers.gradleProperty("captures").isPresent
 
 // ./gradlew -Pdefinitif … : la version distribuée, « Témoin », qui s'installe par-dessus la 0.9.1 (numéro 14). Les noms
-// internes (org.temoin.essai) restent : les changer ferait perdre le bouton du volet et la touche latérale.
+// internes (org.temoin.essai) restent : les changer toucherait 90 fichiers sans rien apporter à l'écran.
 val definitif = providers.gradleProperty("definitif").isPresent
 
 android {

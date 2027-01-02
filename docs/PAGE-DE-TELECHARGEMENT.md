@@ -12,6 +12,11 @@
 - Toutes les limites : [SECURITY.md](https://github.com/AugustinShari/Camera-test-Claude/blob/main/SECURITY.md).
 
 ## Vous avez la 0.9.1 ?
-Cette version s'installe par-dessus. Les anciennes vidéos restent dans la mémoire du téléphone, mais **vous ne les verrez plus et elles ne partiront plus** : vérifiez d'abord, dans « Historique », qu'elles sont toutes à l'abri. Il faudra relier à nouveau l'ordinateur. Le logiciel Windows remplace celui déjà installé, et garde vidéos et réglages : quittez d'abord l'ancien (clic droit sur le point rouge près de l'horloge, puis « Quitter »).
+1. **Avant :** vérifiez, dans « Historique », que toutes vos vidéos sont à l'abri. Les anciennes restent dans la mémoire du téléphone, mais **vous ne les verrez plus et elles ne partiront plus**.
+2. **Installez** la nouvelle version par-dessus, sans désinstaller : Android vérifie ainsi qu'elle vient bien du même projet.
+3. **Facultatif, pour effacer les anciennes vidéos et reprendre leur place**, avant d'ouvrir Témoin : Paramètres d'Android, Applications, Témoin, Stockage, puis « Effacer les données ». Plus tard, cela effacerait aussi les nouvelles.
+4. **À refaire :** relier l'ordinateur, **recréer votre code d'arrêt**, remettre le bouton « Filmer » et la touche latérale. Rien de tout cela n'est repris.
+
+Le logiciel Windows remplace celui déjà installé, et garde vidéos et réglages : quittez d'abord l'ancien (clic droit sur le point rouge près de l'horloge, puis « Quitter »).
 
 Mode d'emploi : [page d'accueil du projet](https://github.com/AugustinShari/Camera-test-Claude#readme). Le logiciel Windows n'est pas signé : Windows demande une confirmation.

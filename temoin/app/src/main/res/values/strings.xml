@@ -98,6 +98,7 @@
     <string name="trial_failed">La vidéo d\'essai a raté</string>
     <string name="welcome_quick">Ajouter le bouton rapide</string>
     <string name="welcome_quick_text">Il lance la vidéo en un geste, même téléphone verrouillé.</string>
+    <string name="welcome_old_code">Votre ancien code d\'arrêt ne sert plus. Recréez-le dans Réglages.</string>
     <string name="welcome_quick_add">Ajouter le bouton</string>
 
     <!-- Aide -->

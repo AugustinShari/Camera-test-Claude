@@ -90,8 +90,9 @@ fun SettingsScreen(
         color = Colors.Mute, fontSize = 14.sp)
 }
 
+/** [on] null : une version d'essai, qui le garde toujours. */
 @Composable
-private fun DiagnosticCard(on: Boolean?, actions: SettingsActions) = Panel {
+fun DiagnosticCard(on: Boolean?, actions: SettingsActions) = Panel {
     Heading(R.string.diagnostic)
     if (on == false) {
         Text(stringResource(R.string.diagnostic_off), fontSize = 16.sp)

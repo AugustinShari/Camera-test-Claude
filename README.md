@@ -52,8 +52,11 @@ Il faut un téléphone Android 11 ou plus récent, et un ordinateur Windows. Tou
 - Le logiciel Windows n'est pas signé : Windows demande une confirmation. Si le pare-feu demande une autorisation, acceptez.
 - L'application est signée. Pour contrôler vos fichiers : [vérifier ce que l'on installe](outils/signature/LISEZMOI.md#vérifier-ce-que-lon-installe) et [l'empreinte attendue](outils/signature/empreinte.txt).
 
-**Vous avez la 0.9.1 ?** La 1.0 s'installe par-dessus. Vos anciennes vidéos restent dans la mémoire du téléphone, mais **vous ne les verrez plus et elles ne partiront plus**.
-Avant d'installer, vérifiez dans « Historique » qu'elles sont toutes « à l'abri ». Il faudra ensuite relier à nouveau l'ordinateur.
+**Vous avez la 0.9.1 ?** La 1.0 s'installe par-dessus, sans désinstaller.
+- Vos anciennes vidéos restent dans la mémoire du téléphone, mais **vous ne les verrez plus et elles ne partiront plus**. Avant d'installer, vérifiez dans « Historique » qu'elles sont toutes « à l'abri ».
+- Pour les effacer et reprendre leur place, avant d'ouvrir la 1.0 : Paramètres d'Android, Applications, Témoin, Stockage, puis « Effacer les données ». Plus tard, cela effacerait aussi les nouvelles.
+- **Votre code d'arrêt n'est pas repris : recréez-le.** Il faut aussi relier l'ordinateur, et remettre le bouton « Filmer » et la touche latérale.
+
 La 1.0 n'envoie que vers un ordinateur Windows : les autres destinations et protections de la 0.9.1 n'y sont plus.
 
 ## Commencer

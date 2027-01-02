@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -146,14 +147,42 @@ class LinkAskTest {
         assertEquals("la page est restée", Page.COMPUTER, app.first.page.value)
     }
 
-    /** Une prise commence ailleurs : ni clavier par-dessus, ni ordinateur changé après coup. */
+    /** Une prise commence ailleurs : plus de clavier, et le doigt posé après coup ne change pas d'ordinateur. */
     @Test fun aTakeCancelsTheQuestion() {
         val window = open()
+        val answer = CompletableDeferred<Proof>()
+        window.proving.prove = { answer.await() }
         window.link(code('A'))
         later()
         app.impose(TakeState.Recording(0))
         keypad.assertDoesNotExist()
         assertNull(window.proving.asked)
+        answer.complete(Proof.GIVEN)
+        really()
         assertFalse(app.sending.linked)
+    }
+
+    /** La touche latérale couvre Réglages : son écran ne s'y redessine plus, et la question d'Android reste ouverte. */
+    private fun answeredBehindATake() {
+        app.sending.link(code('A'))
+        val settings = Robolectric.buildActivity(MainActivity::class.java, Intent("SETTINGS")).setup()
+        later()
+        val answer = CompletableDeferred<Proof>()
+        settings.get().proving.prove = { answer.await() }
+        settings.get().proving.provePhone = { answer.await() }
+        settings.get().unlink()
+        later()
+        settings.pause().stop()
+        app.impose(TakeState.Recording(1))
+        answer.complete(Proof.GIVEN)
+        really()
+        assertTrue("l'envoi de cette vidéo continue", app.sending.linked)
+    }
+
+    @Test fun nothingChangesBehindATake() = answeredBehindATake()
+
+    @Test fun norWithoutAStopCode() {
+        app.stopCode.remove()
+        answeredBehindATake()
     }
 }

@@ -1,6 +1,6 @@
 # Reprendre ici
 
-Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
+Mis à jour le 02/01/2027. À lire en premier. À corriger après chaque morceau de travail terminé. Doit rester court : l'histoire va dans `HISTORIQUE.md`.
 
 ## Quoi lire, et rien de plus
 1. Ce fichier.
@@ -13,6 +13,8 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 - En ligne depuis le 02/01/2027 : « étape 7, essai 2 » (`versionCode` 13), compilée depuis `ea701f9`, signature vérifiée après coup, et ordinateur Windows 1.5.1, inchangé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
 - **Ce qu'elle change.** Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée. Aussi : « 1 min 12 s déjà à l'abri », alertes rouges à toucher avant la prise.
 - Essais : Android imité 320, essais simples 55, aucun raté. Téléphones virtuels, essai long sur `861f61c` : tout bon. Une partie refaite : sur Android 17, le toucher qui suivait la question du micro n'était pas arrivé à Témoin ; l'essai attend désormais que la question soit partie.
+- **Version 1.0 prête dans le code, pas publiée.** Relue par deux agents le 02/01/2027 : aucun moyen de changer d'ordinateur ou de supprimer sans preuve, ni de signer autre chose que la version acceptée. Corrigé ensuite : une question laissée ouverte ne change plus rien pendant une prise ; l'ancien code d'arrêt de la 0.9.1 est annoncé perdu ; `definitif` et `ordinateur` ne se cochent plus ensemble.
+- Ses essais : Android imité 345, aucun raté. Téléphones virtuels avec `definitif`, Android 11 et 17, sur `08bc008` : tout bon. Par-dessus la 0.9.1 (`pardessus`, Android 11, 13, 16, 17) sur `c4e2760` : elle s'ouvre, fausses mises à jour refusées ; une ligne ratée, mauvaise phrase attendue par l'outil, corrigée depuis et relancée.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
@@ -30,10 +32,11 @@ Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « T�
 - Une question courte appelle une réponse courte. Dire où l'on en est quand un travail dure.
 
 ## Publier (seulement après son accord, à chaque fois)
-1. `git rev-parse HEAD` = la version acceptée, essais bons sur ce même code. `versionCode` et `versionName` augmentés (`temoin/app/build.gradle.kts`).
-2. Tâche « Version à installer » (`essai-telephone.yml`) : `accord` = les 40 caractères du commit, `definitif` coché pour la 1.0 (page `v1.0`, texte dans `PAGE-DE-TELECHARGEMENT.md`, jamais remplacée une fois en ligne), `ordinateur` coché seulement si le logiciel Windows change.
+1. `git rev-parse HEAD` = la version acceptée, essais bons sur ce même code ; pour une définitive, aussi l'essai `pardessus` : la tâche de publication ne le vérifie pas. `versionCode` et `versionName` augmentés (`temoin/app/build.gradle.kts`).
+2. Tâche « Version à installer » (`essai-telephone.yml`) : `accord` = les 40 caractères du commit, `definitif` coché pour la 1.0 (page `v1.0`, texte dans `PAGE-DE-TELECHARGEMENT.md`, jamais remplacée une fois en ligne), `ordinateur` coché seulement si le logiciel Windows change, et jamais avec `definitif` : un nouveau logiciel passe d'abord par une version d'essai.
 3. **Elle s'arrête à « waiting »** : la personne valide elle-même sur la page de la tâche (« Review deployments », « publication », « Approve and deploy »). Ne jamais valider à sa place.
 4. Vérifier la page et les attestations. Si `ordinateur` était coché : inscrire la somme de l'installateur dans `outils/signature/ordinateur-en-ligne.txt`, pousser.
+5. Après la 1.0 : ajouter à la main, dans le texte de la page `derniere-version`, une phrase et un lien vers la 1.0 (le lien partagé par la 0.9.1 mène là), sans toucher à ses fichiers.
 
 ## Défauts connus, à ne pas rechercher de nouveau
 - **Caméra avant figée sur Android 17 virtuel**, environ une fois sur trois : la caméra virtuelle s'arrête 1 à 2 s après le départ, avec l'ancien code comme avec le nouveau. Témoin la voit en 9 s et la relance. Donne deux lignes ratées, « avant : … s » et « avant : son de … ».

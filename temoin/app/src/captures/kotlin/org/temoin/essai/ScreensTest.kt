@@ -41,6 +41,7 @@ import org.temoin.essai.take.Whereabouts
 import org.temoin.essai.ui.ComputerOffers
 import org.temoin.essai.ui.ComputerPage
 import org.temoin.essai.ui.DeleteScreen
+import org.temoin.essai.ui.DiagnosticCard
 import org.temoin.essai.ui.DiagnosticScreen
 import org.temoin.essai.ui.FilmActions
 import org.temoin.essai.ui.FilmScreen
@@ -116,13 +117,13 @@ class ScreensTest(private val sense: String, private val size: String) {
         VideosScreen(videos, true, VideoActions(), at.toLocalDate())
     }
     private fun settings(
-        name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false, diagnostic: Boolean? = null,
+        name: String, shelter: Shelter, outside: Outside? = null, code: Boolean = false,
     ) = show(name) {
         SettingsScreen(BuildConfig.VERSION_NAME, shelter, false, outside, MobileChoice(), Vibration.ALWAYS, code,
-            diagnostic, SettingsActions())
+            null, SettingsActions())
     }
-    @Test fun diagnosticKept() = settings("18-diagnostic", Shelter(Link.GOOD), diagnostic = true)
-    @Test fun diagnosticCut() = settings("18-diagnostic-coupe", Shelter(Link.GOOD), diagnostic = false)
+    @Test fun diagnosticKept() = show("18-diagnostic") { DiagnosticCard(true, SettingsActions()) }
+    @Test fun diagnosticCut() = show("18-diagnostic-coupe") { DiagnosticCard(false, SettingsActions()) }
     @Test fun outsideInstall() = settings("14-dehors-installer", Shelter(Link.GOOD), Outside.NOT_INSTALLED)
     @Test fun outsideOff() = settings("14-dehors-eteint", Shelter(Link.GOOD), Outside.OFF)
     @Test fun outsideScan() = settings("14-dehors-code", Shelter(Link.GOOD), Outside.COMPUTER_WITHOUT)
@@ -218,6 +219,7 @@ class ScreensTest(private val sense: String, private val size: String) {
 
     @Test fun welcomeQuick() = show("19-page-4") { QuickPage(false, {}, {}) }
     @Test fun welcomeQuickThere() = show("19-page-4-pose") { QuickPage(true, {}, {}) }
+    @Test fun welcomeQuickOldCode() = show("19-page-4-ancien-code") { QuickPage(false, {}, {}, lostCode = true) }
     @Test fun welcomeQuickByHand() = show("19-page-4-a-la-main") { QuickPage(false, null, {}) }
 
     companion object {

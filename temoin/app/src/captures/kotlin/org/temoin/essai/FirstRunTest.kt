@@ -246,6 +246,20 @@ class FirstRunTest {
         assertTrue(app.first.needed)
     }
 
+    /** Un code créé dans la 0.9.1 ne vaut plus rien : sans un mot, la personne s'y fierait le jour venu. */
+    @Test fun theOldStopCodeIsSaidLost() {
+        allow()
+        app.getSharedPreferences("settings", 0).edit().putString("stop_pin", "4826").commit()
+        app.getSharedPreferences("premier-lancement", 0).edit().clear().commit()
+        app.onCreate()
+        open()
+        touch(R.string.welcome_later)
+        see(R.string.welcome_old_code).assertExists()
+        app.stopCode.create("4826")
+        later()
+        see(R.string.welcome_old_code).assertDoesNotExist()
+    }
+
     /** Il part par le partage d'Android : rien d'autre que l'adresse de la page. */
     @Test fun theInstallerIsSentAsALink() {
         allow()

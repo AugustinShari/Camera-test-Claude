@@ -78,6 +78,7 @@ class QuickActivityTest {
         assertEquals(150, buzz)
         app.takes.onProblem(Problem.STORAGE_FULL)
         assertEquals("ne filme plus", 900, buzz)
+        app.ended()
     }
 
     @Test fun withoutTheCameraAllowedItSaysSo() {

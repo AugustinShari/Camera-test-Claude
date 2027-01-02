@@ -78,6 +78,7 @@ class VibrationTest {
         assertEquals("ça filme, sans bruit", 0, felt)
         app.takes.onProblem(Problem.STORAGE_FULL)
         assertEquals("ne filme plus", 900, felt)
+        app.ended()
     }
 
     @Test fun neverMeansNever() {
@@ -88,6 +89,7 @@ class VibrationTest {
         app.impose(TakeState.Recording(0))
         app.takes.onProblem(Problem.STORAGE_FULL)
         assertEquals(0, felt)
+        app.ended()
     }
 
     /** Sans vibration, la personne ne peut plus dire ce qu'elle a senti : le diagnostic le dit à sa place. */

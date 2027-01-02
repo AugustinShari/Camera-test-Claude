@@ -93,18 +93,23 @@ class OwnerAsk(private val window: CameraWindow) {
             val proof = provePhone(window.getString(demand.why.prove))
             demand.note("empreinte ou code du téléphone : $proof")
             when {
-                proof == Proof.GIVEN -> demand.action()
+                proof == Proof.GIVEN -> act(demand)
                 proof != Proof.NO_LOCK -> window.say(window.getString(demand.why.refused))
                 demand.why == Why.DELETE -> window.say(window.getString(R.string.delete_no_lock))
                 // Sans verrouillage, ce téléphone n'a rien à demander : la confirmation déjà donnée suffit.
-                else -> demand.action()
+                else -> act(demand)
             }
         }
     }
 
     private fun done(demand: Demand) {
         asked = null
-        demand.action()
+        act(demand)
+    }
+
+    /** Une prise a pu commencer par la touche latérale, question ouverte : ni ordinateur ni vidéo ne changent alors. */
+    private fun act(demand: Demand) {
+        if (window.app.takes.state.value.filming) demand.note("abandonné : une vidéo est en cours") else demand.action()
     }
 
     private fun Demand.note(text: String) = window.app.diagnostics.note(why.topic, text)
