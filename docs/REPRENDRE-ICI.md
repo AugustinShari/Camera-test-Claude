@@ -10,15 +10,14 @@ Mis à jour le 01/01/2027. À lire en premier. À corriger après chaque morceau
 
 ## Où l'on en est
 - Étapes 0, 1, 2, 3, 3 bis, 4 et **5 validées**. **Les 6 et 7 sont essayées sur son téléphone, sans « validé »** : bonnes, deux corrections demandées le 01/01/2027 (voir `ETAPES.md`).
-- En ligne depuis le 30/12/2026 : « étape 7, essai 1 » (`versionCode` 12), compilée depuis `f757a02`, et ordinateur Windows 1.5.1, inchangé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
-- **Écrite, pas encore publiée : « étape 7, essai 2 »** (`versionCode` 13). Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée. Aussi : « 1 min 12 s déjà à l'abri », alertes rouges à toucher avant la prise.
+- En ligne depuis le 02/01/2027 : « étape 7, essai 2 » (`versionCode` 13), compilée depuis `ea701f9`, signature vérifiée après coup, et ordinateur Windows 1.5.1, inchangé. https://github.com/AugustinShari/Camera-test-Claude/releases/tag/version-essai
+- **Ce qu'elle change.** Supprimer : code d'arrêt à la place du code du téléphone (D25), et lecteur bloqué réparé. Vibration : deux fois quand la vidéo ne part pas (D22). Relue par trois agents : aucun contournement ; une fausse alerte de vibration corrigée. Aussi : « 1 min 12 s déjà à l'abri », alertes rouges à toucher avant la prise.
 - Essais : Android imité 320, essais simples 55, aucun raté. Téléphones virtuels, essai long sur `861f61c` : tout bon. Une partie refaite : sur Android 17, le toucher qui suivait la question du micro n'était pas arrivé à Témoin ; l'essai attend désormais que la question soit partie.
 - Pièges appris par les relectures de sécurité : fin de `REPRISE.md`.
 
 ## Prochaine action
-1. Obtenir l'accord de publier « étape 7, essai 2 » : intégrer la demande de fusion n° 4, attendre les essais de `main`, puis lancer la publication.
-2. Son essai n° 2 (`ETAPES.md`, étape 7), puis « validé » pour la 6 et pour la 7, chacune séparément.
-3. « Fin de la V1 », commencée à sa demande : tout est dans `FIN-DE-LA-V1.md` (ce qui change, ce qui casse, plan, décisions à prendre).
+1. Attendre l'essai réel de « étape 7, essai 2 » et son diagnostic, le lire, puis demander « validé » (`ETAPES.md`) pour l'étape 6 et pour l'étape 7, séparément.
+2. « Fin de la V1 », commencée à sa demande : tout est dans `FIN-DE-LA-V1.md` (ce qui change, ce qui casse, plan, décisions à prendre).
 
 Demandé aussi, sans urgence : pourcentages de batterie de Tailscale et de « Témoin essai » ; avis sur la netteté de la copie légère en HD.
 
